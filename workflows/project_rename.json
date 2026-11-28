@@ -1,0 +1,55 @@
+{
+  "name": "Scheff Project Rename",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "project-rename",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "scheff-project-rename"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate the token and both slug shapes. Refuses same-slug\n// no-ops and anything that would resolve outside 04_Projects/.\n// Matches capture_resolve.json / project_update.json slug shape:\n// kebab-case alphanumeric, starts with letter/digit, max 40 chars.\n\nconst expected = $env.N8N_PROJECT_RENAME_WEBHOOK_TOKEN;\nconst headers = $input.first().json.headers || {};\nconst received = headers['x-scheff-token'] || headers['X-Scheff-Token'];\nif (!expected || received !== expected) {\n  throw new Error('Unauthorized: invalid or missing X-Scheff-Token header');\n}\n\nconst body = $input.first().json.body || {};\n\nconst slugShape = /^[a-z0-9][a-z0-9-]{0,39}$/;\n\nconst oldSlug = String(body.old_slug || '').trim();\nif (!oldSlug) throw new Error('Bad request: old_slug is required');\nif (!slugShape.test(oldSlug)) {\n  throw new Error('Bad request: old_slug must be kebab-case alphanumeric, max 40 chars');\n}\n\nconst newSlug = String(body.new_slug || '').trim();\nif (!newSlug) throw new Error('Bad request: new_slug is required');\nif (!slugShape.test(newSlug)) {\n  throw new Error('Bad request: new_slug must be kebab-case alphanumeric, max 40 chars');\n}\n\nif (oldSlug === newSlug) {\n  throw new Error('Bad request: old_slug and new_slug are identical (no-op)');\n}\n\nconst projectsDir = '/vault/ScheffVault/04_Projects';\nconst inboxDir = '/vault/ScheffVault/00_Inbox';\nconst archiveDir = '/vault/ScheffVault/99_Archive';\n\nreturn [{ json: { oldSlug, newSlug, projectsDir, inboxDir, archiveDir } }];"
+      },
+      "id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
+      "name": "Verify and Validate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Atomic slug rename. Four steps:\n//   1. Rename 04_Projects/<old>.md → 04_Projects/<new>.md\n//   2. Rewrite the project's own front-matter `slug:` field\n//   3. Rename the sibling revisions directory 04_Projects/<old>/ →\n//      04_Projects/<new>/ if it exists (holds revision snapshots)\n//   4. Scan every capture in 00_Inbox and 99_Archive, updating\n//      `project_resolved` and `project_suggestion_slug` from <old>\n//      → <new> where they match\n//\n// Preflight (before touching anything): source must exist, and\n// BOTH target names (file AND revisions dir) must NOT exist —\n// halts before a partial rename could leave the vault inconsistent.\n\nconst fs = require('fs');\n\nconst input = $input.first().json;\nconst { oldSlug, newSlug, projectsDir, inboxDir, archiveDir } = input;\n\nconst oldProjectFile = projectsDir + '/' + oldSlug + '.md';\nconst newProjectFile = projectsDir + '/' + newSlug + '.md';\nconst oldRevDir = projectsDir + '/' + oldSlug;\nconst newRevDir = projectsDir + '/' + newSlug;\n\n// Preflight — everything checked before any mutation.\nif (!fs.existsSync(oldProjectFile)) {\n  throw new Error('project not found: 04_Projects/' + oldSlug + '.md');\n}\nif (fs.existsSync(newProjectFile)) {\n  throw new Error('target project file already exists: 04_Projects/' + newSlug + '.md');\n}\nif (fs.existsSync(newRevDir)) {\n  throw new Error('target revisions dir already exists: 04_Projects/' + newSlug + '/');\n}\n\n// 1. Rename the project file.\nfs.renameSync(oldProjectFile, newProjectFile);\n\n// 2. Rewrite `slug:` in the project's front matter. Surgical\n//    single-line replace so the rest of the front matter (status,\n//    created_at, seed metadata) is preserved verbatim.\n{\n  const raw = fs.readFileSync(newProjectFile, 'utf8');\n  const fmMatch = raw.match(/^---\\n([\\s\\S]*?)\\n---\\n?([\\s\\S]*)$/);\n  if (fmMatch) {\n    let fm = fmMatch[1];\n    // Handle bare, quoted, and single-quoted forms.\n    const reSlug = /^slug:\\s*[\"']?[^\"'\\n]*[\"']?\\s*$/m;\n    if (reSlug.test(fm)) {\n      fm = fm.replace(reSlug, 'slug: ' + newSlug);\n    } else {\n      // Legacy project without an explicit slug field — inject one.\n      fm = fm + (fm.endsWith('\\n') ? '' : '\\n') + 'slug: ' + newSlug;\n    }\n    const rebuilt = '---\\n' + fm + '\\n---\\n' + fmMatch[2];\n    fs.writeFileSync(newProjectFile, rebuilt);\n  }\n}\n\n// 3. Rename the revisions directory if present. Absent on projects\n//    that have never been edited via the article surface (only the\n//    seed project template exists).\nif (fs.existsSync(oldRevDir)) {\n  fs.renameSync(oldRevDir, newRevDir);\n}\n\n// 4. Sweep captures. Matches ONLY the exact old slug — a substring\n//    like `old-slug-2` won't be affected. Handles bare, double-quoted,\n//    and single-quoted values in the same regex.\nfunction updateCapturesInDir(dir) {\n  if (!fs.existsSync(dir)) return 0;\n  let files;\n  try { files = fs.readdirSync(dir); } catch (_) { return 0; }\n  let updated = 0;\n  const reResolved = new RegExp(\n    '^(project_resolved:\\\\s*[\"\\']?)' + oldSlug + '([\"\\']?\\\\s*)$', 'm');\n  const reSuggested = new RegExp(\n    '^(project_suggestion_slug:\\\\s*[\"\\']?)' + oldSlug + '([\"\\']?\\\\s*)$', 'm');\n  for (const f of files) {\n    if (!f.endsWith('.md')) continue;\n    const abs = dir + '/' + f;\n    let raw;\n    try { raw = fs.readFileSync(abs, 'utf8'); } catch (_) { continue; }\n    const fmMatch = raw.match(/^---\\n([\\s\\S]*?)\\n---\\n?([\\s\\S]*)$/);\n    if (!fmMatch) continue;\n    let fm = fmMatch[1];\n    let changed = false;\n    if (reResolved.test(fm)) {\n      fm = fm.replace(reResolved, '$1' + newSlug + '$2');\n      changed = true;\n    }\n    if (reSuggested.test(fm)) {\n      fm = fm.replace(reSuggested, '$1' + newSlug + '$2');\n      changed = true;\n    }\n    if (changed) {\n      const rebuilt = '---\\n' + fm + '\\n---\\n' + fmMatch[2];\n      fs.writeFileSync(abs, rebuilt);\n      updated++;\n    }\n  }\n  return updated;\n}\n\nconst inboxUpdates = updateCapturesInDir(inboxDir);\nconst archiveUpdates = updateCapturesInDir(archiveDir);\n\nreturn [{ json: {\n  old_slug: oldSlug,\n  new_slug: newSlug,\n  captures_updated: inboxUpdates + archiveUpdates,\n  inbox_updates: inboxUpdates,\n  archive_updates: archiveUpdates,\n} }];"
+      },
+      "id": "c3d4e5f6-a7b8-9012-cdef-234567890123",
+      "name": "Apply Rename",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Verify and Validate", "type": "main", "index": 0 }]]
+    },
+    "Verify and Validate": {
+      "main": [[{ "node": "Apply Rename", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": true,
+    "executionTimeout": 60
+  },
+  "tags": []
+}

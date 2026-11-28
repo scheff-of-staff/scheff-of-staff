@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Projects — Scheff of Staff</title>
+    <link rel="icon" href="/static/favicon.png">
+    <link rel="stylesheet" href="/static/tokens.css">
+    <style>
+        body {
+            font-family: var(--font-sans);
+            background: var(--color-page-bg);
+            color: var(--color-text-main);
+            margin: 0;
+            min-height: 100vh;
+            line-height: 1.55;
+        }
+        header.site {
+            background: var(--color-nav-bg);
+            color: var(--color-nav-text);
+            padding: var(--space-4) var(--space-6);
+            display: flex;
+            align-items: center;
+            gap: var(--space-4);
+        }
+        header.site img.logo { width: 36px; height: 36px; display: block; }
+        header.site h1 {
+            font-size: 1.125rem;
+            font-weight: var(--font-weight-heading);
+            margin: 0;
+            letter-spacing: 0.01em;
+        }
+        header.site nav { margin-left: auto; display: flex; gap: var(--space-4); font-size: 0.9rem; }
+        header.site nav a { color: var(--color-nav-text); text-decoration: none; opacity: 0.85; }
+        header.site nav a:hover { opacity: 1; text-decoration: underline; }
+        header.site nav a.current { opacity: 1; border-bottom: 2px solid var(--color-accent); padding-bottom: 2px; }
+
+        main {
+            max-width: var(--layout-max-content);
+            margin: 0 auto;
+            padding: var(--space-8) var(--space-6) var(--space-12);
+        }
+        h1.page-title {
+            font-family: var(--font-display);
+            font-size: 2rem;
+            font-weight: 500;
+            letter-spacing: -0.015em;
+            color: var(--color-primary);
+            margin: 0 0 var(--space-2);
+        }
+        p.page-hint {
+            color: var(--color-text-muted);
+            margin: 0 0 var(--space-8);
+            font-size: 0.95rem;
+        }
+        section.bucket {
+            margin-bottom: var(--space-8);
+        }
+        section.bucket h2 {
+            font-size: 1.15rem;
+            font-weight: var(--font-weight-heading);
+            color: var(--color-primary);
+            margin: 0 0 var(--space-3);
+            display: flex;
+            align-items: baseline;
+            gap: var(--space-3);
+            border-bottom: 1px solid var(--color-border);
+            padding-bottom: var(--space-2);
+        }
+        section.bucket h2 .count {
+            font-size: 0.85rem;
+            font-weight: 400;
+            color: var(--color-text-muted);
+        }
+        ul.project-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+        ul.project-list li { border-bottom: 1px solid var(--color-border); }
+        ul.project-list li a {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: var(--space-3);
+            align-items: baseline;
+            padding: var(--space-3) 0;
+            color: var(--color-text-main);
+            text-decoration: none;
+        }
+        ul.project-list li a:hover {
+            background: var(--color-bg-sec);
+            padding-left: var(--space-3);
+            padding-right: var(--space-3);
+            margin: 0 calc(-1 * var(--space-3));
+            border-radius: var(--radius-sm);
+        }
+        ul.project-list .title {
+            font-weight: 500;
+            color: var(--color-primary);
+        }
+        ul.project-list .slug {
+            font-family: var(--font-mono);
+            font-size: 0.82rem;
+            color: var(--color-text-muted);
+            margin-left: var(--space-2);
+        }
+        ul.project-list .badge-status {
+            font-size: 0.75rem;
+            padding: 0.15em 0.6em;
+            border-radius: var(--radius-full);
+            background: var(--color-bg-sec);
+            color: var(--color-text-muted);
+            font-weight: 500;
+            text-transform: lowercase;
+        }
+        ul.project-list .badge-status.active   { background: #e0f1e6; color: #1f5e34; }
+        ul.project-list .badge-status.done     { background: #e4ecf3; color: #2f4a63; }
+        ul.project-list .badge-status.paused   { background: #fff1cc; color: #7a5800; }
+        ul.project-list .badge-status.archived { background: #efeae3; color: #6a5b3f; }
+
+        /* Research projects carry a second pill naming the kind and
+           the fine-grained research state ("research · awaiting-input")
+           so the index answers "does anything need me?" without
+           opening each project. awaiting-input fills with the accent —
+           it is the one state that means the operator is the blocker. */
+        ul.project-list .badge-kind {
+            font-size: 0.7rem;
+            font-family: var(--font-mono);
+            letter-spacing: 0.04em;
+            padding: 0.15em 0.6em;
+            border-radius: var(--radius-full);
+            background: var(--color-bg-base);
+            color: var(--color-accent-hover);
+            border: 1px solid var(--color-accent);
+            margin-right: var(--space-2);
+            white-space: nowrap;
+        }
+        ul.project-list .badge-kind.awaiting-input {
+            background: var(--color-accent);
+            color: var(--color-text-light);
+        }
+        ul.project-list .badge-kind.done,
+        ul.project-list .badge-kind.failed,
+        ul.project-list .badge-kind.parked-budget {
+            color: var(--color-text-muted);
+            border-color: var(--color-border);
+        }
+        ul.project-list li.dim a .title { color: var(--color-text-muted); }
+        p.empty { color: var(--color-text-muted); font-style: italic; }
+        /* New research — a disclosure above the project buckets so the
+           page stays a list first; the form only takes space when asked.
+           Token colours only; the error tint borrows the accent. */
+        details.new-research {
+            border: 1px solid var(--color-border);
+            border-left: 3px solid var(--color-accent);
+            border-radius: var(--radius-sm);
+            padding: var(--space-3) var(--space-4);
+            margin: 0 0 var(--space-8);
+            background: var(--color-card-bg);
+        }
+        details.new-research summary {
+            cursor: pointer;
+            font-weight: 600;
+            color: var(--color-accent-hover);
+        }
+        details.new-research summary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+        .nr-form { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
+        .nr-form label { display: grid; gap: var(--space-1); font-size: 0.85rem; color: var(--color-text-muted); }
+        .nr-form input, .nr-form select, .nr-form textarea {
+            font: inherit;
+            font-size: 0.95rem;
+            color: var(--color-text-main);
+            background: var(--color-bg-base);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            padding: var(--space-2) var(--space-3);
+        }
+        .nr-form textarea { min-height: 6rem; resize: vertical; }
+        .nr-form input:focus-visible, .nr-form select:focus-visible, .nr-form textarea:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+        .nr-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+        .nr-actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+        .nr-actions button {
+            font: inherit;
+            font-size: 0.9rem;
+            padding: var(--space-2) var(--space-4);
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--color-accent);
+            background: var(--color-accent);
+            color: var(--color-text-light);
+            cursor: pointer;
+        }
+        .nr-actions button:hover { background: var(--color-accent-hover); }
+        .nr-actions .htmx-indicator { display: none; font-size: 0.85rem; color: var(--color-text-muted); }
+        .nr-actions.htmx-request .htmx-indicator { display: inline; }
+        .nr-hint { font-size: 0.8rem; color: var(--color-text-muted); margin: 0; }
+        .nr-form label.nr-check { gap: var(--space-1); }
+        .nr-form label.nr-check > span:first-child { display: flex; align-items: center; gap: var(--space-2); color: var(--color-text-main); font-size: 0.95rem; }
+        .nr-form label.nr-check input { width: auto; padding: 0; accent-color: var(--color-accent); }
+        .nr-check-hint { font-size: 0.8rem; color: var(--color-text-muted); }
+        .form-result { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); font-size: 0.9rem; }
+        .form-result.ok { background: var(--color-bg-sec); color: var(--color-primary); }
+        .form-result.ok a { color: var(--color-accent-hover); font-weight: 600; }
+        .form-result.err { background: var(--color-bg-base); color: var(--color-accent-hover); border: 1px solid var(--color-accent); }
+        @media (max-width: 600px) { .nr-row { grid-template-columns: 1fr; } }
+
+
+        @media (max-width: 600px) {
+            main { padding: var(--space-6) var(--space-4); }
+        }
+    </style>
+</head>
+<body>
+    <header class="site">
+        <img class="logo" src="/static/logo.png" alt="">
+        <h1>Scheff of Staff</h1>
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="/inbox">Inbox</a>
+            <a href="/reading">Reading</a>
+            <a href="/projects" class="current">Projects</a>
+            <a href="/search">Search</a>
+            <a href="/help">Help</a>
+            {{if openWebUIURL}}<a href="{{openWebUIURL}}" class="nav-external" title="Open the sibling OpenWebUI chat surface">Chat ↗</a>{{end}}
+        </nav>
+    </header>
+    <main>
+        <h1 class="page-title">Projects</h1>
+        <p class="page-hint">
+            All projects in <code>04_Projects/</code>, grouped by status.
+            Click any project to see its rolled-up captures, edit the body, or change its status.
+            New projects are usually created automatically when you resolve a capture's "looks like a new project" banner from the
+            <a href="/inbox">inbox</a>.
+        </p>
+        {{if .ResearchEnabled}}
+        <details class="new-research">
+            <summary>+ New research</summary>
+            <form class="nr-form" hx-post="/api/research-create" hx-target="#nr-result" hx-swap="innerHTML"
+                  hx-indicator=".nr-actions"
+                  hx-on::after-request="if (event.detail.successful && document.querySelector('#nr-result .ok')) { this.reset(); }">
+                <label>Title
+                    <input name="title" required maxlength="100" placeholder="e.g. Entanglement swapping at metro scale">
+                </label>
+                <label>What do you want to know?
+                    <textarea name="request" maxlength="8000" placeholder="The question, the angle you care about, anything to include or avoid. A sentence or two is enough; more context gives a better report."></textarea>
+                </label>
+                <div class="nr-row">
+                    <label>Depth
+                        <select name="level">
+                            <option value="brief">Brief — quick answer, ~$1</option>
+                            <option value="standard" selected>Standard — sectioned report, ~$3</option>
+                            <option value="deep">Deep — counter-evidence and open questions, ~$8</option>
+                        </select>
+                    </label>
+                    <label>Budget cap, USD (optional)
+                        <input name="budget_usd" inputmode="decimal" placeholder="defaults by depth">
+                    </label>
+                </div>
+                <label class="nr-check"><span><input type="checkbox" name="validate" value="on" checked> Independent review</span>
+                    <span class="nr-check-hint">A second model checks every finding against its sources and the researcher revises from that feedback. Recommended. Untick to save roughly half the cost; the report will be marked unreviewed.</span>
+                </label>
+                <label>Seed URLs (optional, one per line)
+                    <textarea name="seeds" placeholder="https://… sources you already want included"></textarea>
+                </label>
+                <div class="nr-actions">
+                    <button type="submit">Start research</button>
+                    <span class="htmx-indicator">Creating…</span>
+                </div>
+                <p class="nr-hint">Same as emailing your +research address: the project appears below as <em>requested</em> and the runner starts within a couple of minutes.</p>
+                <div id="nr-result" aria-live="polite"></div>
+            </form>
+        </details>
+        {{else}}
+        <p class="page-hint">Research isn't set up here: it needs the research network (forager and scheff-runner), which fetches the live web. See <code>docs/research-network.md</code>.</p>
+        {{end}}
+
+
+        {{define "project-bucket"}}
+        {{if .Items}}
+        <section class="bucket">
+            <h2>{{.Label}} <span class="count">{{len .Items}}</span></h2>
+            <ul class="project-list">
+                {{range .Items}}
+                <li{{if or (eq .Status "done") (eq .Status "archived")}} class="dim"{{end}}>
+                    <a href="/project?slug={{.Slug}}">
+                        <span><span class="title">{{.Title}}</span><span class="slug">{{.Slug}}</span></span>
+                        <span>{{if eq .Kind "research"}}<span class="badge-kind {{.ResearchStatus}}" title="Research project{{if .Level}} · {{.Level}}{{end}}{{if .ResearchStatus}} · {{.ResearchStatus}}{{end}}">research{{if .ResearchStatus}} · {{.ResearchStatus}}{{end}}</span>{{end}}<span class="badge-status {{.Status}}">{{.Status}}</span></span>
+                    </a>
+                </li>
+                {{end}}
+            </ul>
+        </section>
+        {{end}}
+        {{end}}
+
+        {{template "project-bucket" (dict "Label" "Active" "Items" .Active)}}
+        {{template "project-bucket" (dict "Label" "Paused" "Items" .Paused)}}
+        {{template "project-bucket" (dict "Label" "Done" "Items" .Done)}}
+        {{template "project-bucket" (dict "Label" "Archived" "Items" .Archived)}}
+
+        {{if and (not .Active) (not .Paused) (not .Done) (not .Archived)}}
+        <p class="empty">No projects yet. Capture something from the <a href="/inbox">inbox</a> and resolve its project suggestion to create the first one.</p>
+        {{end}}
+    </main>
+    <script src="/static/htmx.min.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+---
+# Defaults for role docker.
+# docker_log_max_size, docker_log_max_files, docker_live_restore, and
+# docker_userland_proxy come from group_vars/control_plane.yml.
+
+docker_apt_keyrings_dir: /etc/apt/keyrings
+docker_apt_key_path: /etc/apt/keyrings/docker.asc
+docker_apt_key_url: https://download.docker.com/linux/ubuntu/gpg
+docker_apt_repo_url: https://download.docker.com/linux/ubuntu
+
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
+
+# Maps ansible_facts["architecture"] to Docker's repo arch name.
+docker_arch_map:
+  x86_64: amd64
+  aarch64: arm64

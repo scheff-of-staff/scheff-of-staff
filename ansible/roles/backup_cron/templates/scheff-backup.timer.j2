@@ -1,0 +1,13 @@
+# Managed by Ansible role backup_cron. Edits will be overwritten.
+
+[Unit]
+Description=Daily backup of Scheff of Staff
+
+[Timer]
+OnCalendar={{ backup_cron_schedule }}
+Persistent=true
+RandomizedDelaySec={{ backup_cron_randomized_delay }}
+Unit=scheff-backup.service
+
+[Install]
+WantedBy=timers.target

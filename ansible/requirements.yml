@@ -1,0 +1,17 @@
+---
+# Galaxy collection dependencies for the Scheff of Staff control plane.
+# Install with:
+#   ansible-galaxy collection install -r ansible/requirements.yml
+
+collections:
+  # Docker engine / compose modules (used by role `docker` in A5).
+  - name: community.docker
+    version: ">=3.10.0,<4.0.0"
+
+  # General-purpose modules (ufw, etc.) — used by `base_os` in A2.
+  - name: community.general
+    version: ">=9.0.0,<11.0.0"
+
+  # POSIX-specific modules (mount, sysctl, authorized_key on some paths).
+  - name: ansible.posix
+    version: ">=1.5.4,<2.0.0"

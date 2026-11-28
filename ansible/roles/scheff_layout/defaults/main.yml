@@ -1,0 +1,63 @@
+---
+# Defaults for role scheff_layout.
+
+# Subdirectories created under {{ scheff_root }}, owned by scheff_user.
+scheff_layout_subdirs:
+  - config
+  - data
+  - vault
+  - backups
+  - scripts
+  - logs
+
+# Per-service data subdirectories that need uid 1000 ownership so the
+# n8n and openwebui containers (which run as their built-in `node` /
+# unprivileged user, both uid 1000) can write into the bind mount.
+# Without these, Docker creates the dirs on first compose-up as
+# root:root and the containers fail with EACCES.
+scheff_layout_uid1000_data_subdirs:
+  - n8n
+  - open-webui
+  - intake
+
+# Path on the controller (laptop) where this repo lives.
+# Resolved relative to ansible/site.yml so the role works from any cwd.
+scheff_layout_repo_root: "{{ playbook_dir }}/.."
+
+# Repo subdirectories synced verbatim to the host on every run.
+#
+# vault-template/ is included so operators can copy seed templates
+# (new contact files, new note templates, etc.) into the live vault
+# without first going back to the controller. The role's separate
+# "Initialize ScheffVault from template" task still seeds the live
+# vault on first deploy from this directory — re-syncing here just
+# keeps the seed source available for post-bootstrap copies.
+scheff_layout_synced_dirs:
+  - compose
+  - config
+  - design
+  - scripts
+  - spa
+  - vault-template
+  - workflows
+
+# Repo root files synced verbatim to the host on every run. The Makefile
+# is the documented entrypoint for `make up`, `make ps`, etc. — it lives
+# at repo root rather than under any of the synced subdirectories.
+scheff_layout_synced_files:
+  - Makefile
+
+# Whether to enable scheff-stack.service so the stack auto-starts on
+# boot. Default true: once Sub-project B's compose content is in place,
+# reboots bring the stack up automatically.
+scheff_layout_enable_stack_unit: true
+
+# Whether to actually start the stack at end of the play (after enabling
+# the systemd unit). Set false during dry-runs / staging when you only
+# want to deploy the files but not bring the services up.
+scheff_layout_start_stack: true
+
+# Whether to run scripts/tailscale-serve-setup.sh after the stack is up.
+# Idempotent — the script no-ops if serve rules are already in place.
+# Set false if Tailscale isn't on this host (rare).
+scheff_layout_configure_tailscale_serve: true

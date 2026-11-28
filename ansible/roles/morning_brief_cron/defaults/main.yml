@@ -1,0 +1,22 @@
+---
+# Defaults for role morning_brief_cron.
+
+# When the daily brief fires. systemd OnCalendar format. Default is
+# 07:00 local time (the host TZ is set by base_os from
+# vault_scheff_timezone). Change to e.g. "*-*-* 06:30:00" for a
+# 6:30 wake-up, or "Mon-Fri *-*-* 07:00:00" for weekdays only.
+morning_brief_cron_schedule: "*-*-* 07:00:00"
+
+# Randomised delay added to the scheduled fire time (seconds). Helps
+# avoid pile-on if/when more than one Scheff instance exists. Small
+# default since we only have one host today.
+morning_brief_cron_random_delay: "300"
+
+# Whether to enable the timer at deploy time. Set false to install
+# the unit files but not auto-start them — useful during a debug
+# window when you don't want a 7 a.m. surprise.
+morning_brief_cron_enable: true
+
+# Hours window passed to the morning-brief webhook. Workflow clamps
+# to [1, 48] anyway; this is just the wake-up default.
+morning_brief_cron_hours: 24

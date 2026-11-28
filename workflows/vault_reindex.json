@@ -1,0 +1,57 @@
+{
+  "name": "Scheff Vault Reindex",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vault-reindex",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "d1e2f3a4-b5c6-7890-def0-123456789abc",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 240],
+      "webhookId": "scheff-vault-reindex"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{"field": "cronExpression", "expression": "0 3 * * *"}]
+        }
+      },
+      "id": "e2f3a4b5-c6d7-8901-ef01-23456789abcd",
+      "name": "Schedule (03:00 daily)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Vault-wide reindex for the RAG Layer 1 semantic search.\n//\n// Two triggers feed this single Code node:\n//   1. Webhook (POST /webhook/vault-reindex, token-guarded) — used\n//      by the SPA's 'Re-index vault' button.\n//   2. Schedule (nightly 03:00 local time) — keeps the index fresh\n//      so morning search hits the previous day's captures.\n//\n// The Code node walks the indexable vault folders, embeds each\n// document via LiteLLM's /embeddings endpoint (openai-embed alias\n// wraps openai/text-embedding-3-small), and upserts to Qdrant with a\n// deterministic UUID-shape ID derived from rel_path — so a re-run\n// overwrites in place rather than duplicating.\n//\n// One Code node instead of the usual [Trigger → HTTP Request →\n// HTTP Request] chain because n8n's HTTP Request node doesn't\n// batch, and the vault has hundreds of files. Calling /embeddings\n// in batches of 20 (rather than once per file) cuts the wall clock\n// dramatically and stays within LiteLLM's rate limits.\n//\n// Skipped: revisions/ (historical snapshots — dilute results),\n// sources/ (article research — already in-context via the article\n// Chat panel), chat.md (per-project chat history — not semantic\n// content), 99_Archive/ (shelved, not typically relevant), dot-\n// files (editor state).\n\nconst fs = require('fs');\nconst path = require('path');\nconst http = require('http');\nconst crypto = require('crypto');\n// URL isn't a global in @n8n/vm2's sandbox — must be require'd from 'url'\n// even though it's a Node global elsewhere. 'url' is in\n// NODE_FUNCTION_ALLOW_BUILTIN on the n8n container.\nconst { URL } = require('url');\n\n// Only enforce the token when the trigger is a webhook. Schedule\n// trigger produces items without HTTP headers; that path is trusted\n// (comes from n8n itself, not the network).\nconst first = $input.first().json;\nconst isWebhook = first && first.headers !== undefined;\nif (isWebhook) {\n  const expected = $env.N8N_VAULT_REINDEX_WEBHOOK_TOKEN;\n  const received = (first.headers['x-scheff-token'] || first.headers['X-Scheff-Token']);\n  if (!expected || received !== expected) {\n    throw new Error('Unauthorized: invalid or missing X-Scheff-Token header');\n  }\n}\n\nconst VAULT = '/vault/ScheffVault';\nconst LITELLM = 'http://litellm:4000';\nconst QDRANT = $env.QDRANT_URL || 'http://qdrant:6333';\nconst COLLECTION = 'scheff_vault';\nconst EMBED_MODEL = 'openai-embed';\nconst EMBED_DIM = 1536;\nconst BATCH = 20;\n// text-embedding-3-small handles ~8K tokens ≈ 30K chars conservatively;\n// 24K leaves room for tokenizer overhead + concatenated title.\nconst MAX_TEXT_CHARS = 24000;\n\nfunction httpJSON(method, url, headers, body) {\n  return new Promise((resolve, reject) => {\n    const u = new URL(url);\n    const options = {\n      hostname: u.hostname,\n      port: u.port || 80,\n      path: u.pathname + (u.search || ''),\n      method: method,\n      headers: Object.assign({'Content-Type': 'application/json'}, headers || {}),\n      timeout: 45000,\n    };\n    const req = http.request(options, function(res) {\n      const chunks = [];\n      res.on('data', function(c) { chunks.push(c); });\n      res.on('end', function() {\n        const raw = Buffer.concat(chunks).toString('utf8');\n        if (res.statusCode < 200 || res.statusCode >= 300) {\n          reject(new Error('HTTP ' + res.statusCode + ' ' + method + ' ' + url + ': ' + raw.slice(0, 400)));\n          return;\n        }\n        try { resolve(raw ? JSON.parse(raw) : {}); }\n        catch (e) { reject(new Error('bad JSON from ' + url + ': ' + raw.slice(0, 400))); }\n      });\n    });\n    req.on('error', reject);\n    req.on('timeout', function() { req.destroy(new Error('request timeout: ' + url)); });\n    if (body !== undefined && body !== null) req.write(JSON.stringify(body));\n    req.end();\n  });\n}\n\n// Ensure the collection exists. PUT is idempotent — Qdrant returns\n// success if a collection with matching config already exists, and\n// 409/'already exists' otherwise (caught and treated as success).\nasync function ensureCollection() {\n  try {\n    await httpJSON('PUT', QDRANT + '/collections/' + COLLECTION, {}, {\n      vectors: { size: EMBED_DIM, distance: 'Cosine' },\n    });\n  } catch (e) {\n    if (!/already exists|Conflict|409/i.test(e.message)) throw e;\n  }\n}\n\nfunction walkInto(abs, relRoot, out) {\n  let entries;\n  try { entries = fs.readdirSync(abs, { withFileTypes: true }); }\n  catch (_) { return; }\n  for (const ent of entries) {\n    if (ent.name.startsWith('.')) continue;\n    if (ent.name === 'revisions' || ent.name === 'sources') continue;\n    if (ent.name === 'chat.md') continue;\n    if (ent.isDirectory()) {\n      walkInto(abs + '/' + ent.name, relRoot + '/' + ent.name, out);\n      continue;\n    }\n    if (!ent.name.endsWith('.md')) continue;\n    const relPath = relRoot + '/' + ent.name;\n    try {\n      const stat = fs.statSync(abs + '/' + ent.name);\n      const raw = fs.readFileSync(abs + '/' + ent.name, 'utf8');\n      const parsed = parseFrontMatter(raw);\n      out.push({\n        rel_path: relPath,\n        title: parsed.title || ent.name.replace(/\\.md$/, ''),\n        body: prepareBody(parsed.body, relRoot),\n        kind: inferKind(relRoot),\n        category: parsed.fm.category || '',\n        project_slug: parsed.fm.project_resolved || parsed.fm.slug || '',\n        mtime: stat.mtime.toISOString(),\n      });\n    } catch (_) { /* unreadable file: skip */ }\n  }\n}\n\nfunction parseFrontMatter(raw) {\n  const m = raw.match(/^---\\n([\\s\\S]*?)\\n---\\n?([\\s\\S]*)$/);\n  if (!m) return { fm: {}, body: raw, title: '' };\n  const fm = {};\n  for (const line of m[1].split('\\n')) {\n    const kv = line.match(/^([a-z_][a-z0-9_]*):\\s*(.*)$/i);\n    if (!kv) continue;\n    let val = kv[2].trim();\n    val = val.replace(/^[\"'](.*)[\"']$/, '$1');\n    fm[kv[1]] = val;\n  }\n  const h1 = m[2].match(/^#\\s+(.+)$/m);\n  const title = h1 ? h1[1].trim() : (fm.title || '');\n  return { fm: fm, body: m[2], title: title };\n}\n\nfunction prepareBody(body, relRoot) {\n  if (relRoot.indexOf('04_Projects') === 0) {\n    const logIdx = body.search(/^## Log\\b/m);\n    if (logIdx >= 0) body = body.substring(0, logIdx);\n  }\n  const trimmed = body.trim();\n  return trimmed.length > MAX_TEXT_CHARS ? trimmed.substring(0, MAX_TEXT_CHARS) : trimmed;\n}\n\nfunction inferKind(relRoot) {\n  if (relRoot.indexOf('00_Inbox') === 0) return 'capture';\n  if (relRoot.indexOf('01_Daily') === 0) return 'daily';\n  if (relRoot.indexOf('04_Projects') === 0) return 'project';\n  if (relRoot.indexOf('05_Briefs') === 0) return 'brief';\n  if (relRoot.indexOf('06_Reference') === 0) return 'reference';\n  return 'other';\n}\n\n// UUID-v4-shape ID derived deterministically from rel_path via md5.\n// Same path → same ID → upsert overwrites in place instead of\n// duplicating on re-index.\nfunction idFor(relPath) {\n  const h = crypto.createHash('md5').update(relPath).digest('hex');\n  return h.slice(0,8) + '-' + h.slice(8,12) + '-4' + h.slice(13,16) +\n         '-8' + h.slice(17,20) + '-' + h.slice(20,32);\n}\n\n// Excerpt for the search UI. Strip front matter, headings, and\n// markdown emphasis characters — cap at ~200 chars. Purely for\n// display; not what the embedding is computed over.\nfunction excerpt(body) {\n  const s = body.replace(/^---[\\s\\S]*?---/, '')\n                .replace(/^#+\\s+/gm, '')\n                .replace(/[*_`]/g, '')\n                .replace(/\\n+/g, ' ')\n                .trim();\n  return s.length > 200 ? s.substring(0, 200) + '…' : s;\n}\n\nasync function run() {\n  await ensureCollection();\n\n  const items = [];\n  const scanFolders = ['00_Inbox', '01_Daily', '04_Projects', '05_Briefs', '06_Reference', '07_Reading'];\n  for (const folder of scanFolders) {\n    const dir = VAULT + '/' + folder;\n    if (!fs.existsSync(dir)) continue;\n    walkInto(dir, folder, items);\n  }\n\n  if (items.length === 0) {\n    return { indexed: 0, batches: 0, collection: COLLECTION, note: 'vault is empty' };\n  }\n\n  const litellmAuth = { Authorization: 'Bearer ' + $env.LITELLM_MASTER_KEY };\n  let indexed = 0;\n  let batches = 0;\n\n  for (let i = 0; i < items.length; i += BATCH) {\n    const batch = items.slice(i, i + BATCH);\n    // Prepend title so the embedding accounts for it — otherwise a\n    // one-line capture like 'Reminder: pay rent' with an empty body\n    // gets a null-ish vector.\n    const inputs = batch.map(function(it) {\n      const concat = (it.title ? it.title + '\\n\\n' : '') + it.body;\n      return concat.slice(0, MAX_TEXT_CHARS);\n    });\n    const embedResp = await httpJSON('POST', LITELLM + '/embeddings', litellmAuth, {\n      model: EMBED_MODEL,\n      input: inputs,\n    });\n    if (!embedResp.data || embedResp.data.length !== batch.length) {\n      throw new Error('embed response size mismatch: got ' +\n        (embedResp.data ? embedResp.data.length : 'nothing') +\n        ' for ' + batch.length + ' inputs');\n    }\n    const points = batch.map(function(it, k) {\n      return {\n        id: idFor(it.rel_path),\n        vector: embedResp.data[k].embedding,\n        payload: {\n          rel_path: it.rel_path,\n          title: it.title,\n          excerpt: excerpt(it.body),\n          kind: it.kind,\n          category: it.category,\n          project_slug: it.project_slug,\n          mtime: it.mtime,\n        },\n      };\n    });\n    await httpJSON('PUT', QDRANT + '/collections/' + COLLECTION + '/points?wait=true', {}, {\n      points: points,\n    });\n    indexed += batch.length;\n    batches += 1;\n  }\n\n  return { indexed: indexed, batches: batches, collection: COLLECTION };\n}\n\nreturn run().then(function(result) { return [{ json: result }]; });"
+      },
+      "id": "f3a4b5c6-d7e8-9012-f012-3456789abcde",
+      "name": "Walk + Embed + Upsert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 320]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Walk + Embed + Upsert", "type": "main", "index": 0 }]]
+    },
+    "Schedule (03:00 daily)": {
+      "main": [[{ "node": "Walk + Embed + Upsert", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": true,
+    "executionTimeout": 600
+  },
+  "tags": []
+}

@@ -1,0 +1,10 @@
+# Managed by Ansible role base_os. Edits will be overwritten.
+# Loaded by sshd from /etc/ssh/sshd_config.d/ (Include directive in main config).
+
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+ChallengeResponseAuthentication no
+UsePAM yes
+PubkeyAuthentication yes
+AllowUsers {{ scheff_user }}

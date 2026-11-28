@@ -1,0 +1,192 @@
+# Contracts
+
+Version **0.4** (2026-11-22). The interfaces between Scheff of Staff
+packages. Each package may change its internals freely; changes here
+need a version bump and a note in the changelog at the bottom.
+
+Packages: orchestrator,
+forager, research agent (scheff-runner), writer, reader, intake.
+
+## 1. The vault is the integration bus
+
+A vault is a folder of Markdown files with YAML front matter (Obsidian
+compatible). Packages integrate by reading and writing files in agreed
+places, and use HTTP only to nudge or request work. A package must
+work against any vault root (`*_VAULT_PATH`), never a hard-coded path.
+
+| Folder | Owner (writes) | Readers | Contents |
+|---|---|---|---|
+| `00_Inbox/` | orchestrator, intake | orchestrator | captures (one file each) |
+| `01_Daily/` | operator | — | daily notes |
+| `04_Projects/<slug>.md` | orchestrator (front matter, e.g. status; Log); research agent for `kind: research`; writer for the body above `## Log` only | all | project master file |
+| `04_Projects/<slug>/revisions/` | writer | writer | body snapshots, `YYYY-MM-DD-HHMMSS.md` |
+| `04_Projects/<slug>/attachments/` | writer | writer | pasted images (checked by content) |
+| `04_Projects/<slug>/chat.md` | writer | writer | writing-assistant thread |
+| `04_Projects/<slug>/research/` | research agent | orchestrator, writer | findings, report |
+| `04_Projects/<slug>/sources/` | writer (URL via forager, pasted text, PDF upload) | writer, research agent | source extracts |
+| `05_Briefs/` | orchestrator | orchestrator | briefs, focus payloads |
+| `06_Reference/` | operator: by hand, via chat, or by an explicit operator action in a package UI (e.g. adding a topic in the reader). Never a package's own judgment. | all | `interests.md`, `profile.md`, `contacts.md`, `newsletter_senders.md`, `tone/` |
+| `07_Reading/{queue,saved,archive}/` | reader (scheff-reader) only, including newsletter stories (from scheff-intake, P4d) and links the orchestrator saves through `POST /api/v1/saved` (captured links, brief links; P5a). | orchestrator | reading items; the folder is the state |
+| `99_Archive/` | orchestrator | — | archived captures |
+
+**Write-scope rule.** A package writes only where this table says it
+owns. The research agent and the writer enforce their scope in code
+(slug regex plus a post-clean path prefix check); other packages must
+do the same. The writer preserves front matter and everything from the
+first `## Log` line onward when it saves a body.
+
+## 2. Identifiers
+
+- **Slug:** `^[a-z0-9][a-z0-9-]{0,39}$`. It names a project file and
+  its folder, and is unique within `04_Projects/`.
+- **Item files:** `YYYY-MM-DD-<slugified-title>[-N].md`.
+- **URL identity:** reading and evidence dedupe on the URL string; the
+  reader strips fragments (`#…`) before comparing.
+- **Timestamps:** RFC 3339 UTC (`2026-11-15T06:30:00Z`).
+
+## 3. Front-matter schemas
+
+Unknown keys must be preserved by any package that rewrites a file.
+Quoted strings use YAML double quotes with `\"` and `\\` escapes.
+
+### Project (`04_Projects/<slug>.md`)
+
+| Key | Type | Notes |
+|---|---|---|
+| `type` | `project` | |
+| `status` | `active\|paused\|done\|archived` | the coarse state every consumer reads |
+| `kind` | `research` \| absent | absent = ordinary project |
+| `created`, `started` | timestamp, date | |
+
+Body: free Markdown above a literal `## Log` heading. Packages only
+**append** bullets under `## Log`, never edit above it.
+
+### Research project (adds to Project, `kind: research`)
+
+| Key | Type | Written by |
+|---|---|---|
+| `research_status` | `requested\|researching\|reporting\|validating\|revising\|awaiting-input\|parked-budget\|failed\|done` | intake / orchestrator (`requested`), research agent (rest) |
+| `level` | `brief\|standard\|deep` | creator |
+| `budget_usd`, `spend_usd` | number | creator / research agent |
+| `directive` | string ≤300 | creator (full text under `## Request`) |
+| `seeds` | `["url", …]` | creator |
+| `source` | `research-spa\|research-openwebui\|research-api\|research-intake` | creator (`research-intake`: a request by email, through scheff-intake) |
+| `source_email_id`, `source_email_from` | string (quoted) | creator, for `research-intake` only |
+| `validate` | bool, default true | creator |
+| `report`, `findings_count`, `sources_count` | path, int, int | research agent |
+| `validated`, `validation_score`, `findings_validated`, `findings_disputed`, `findings_rejected`, `revisions` | | research agent |
+| `notified_status`, `openwebui_file_id`, `openwebui_published_at` | | orchestrator |
+
+Mirror rule: `status` = `done` when `research_status` is `done`;
+`paused` for `parked-budget` / `failed`; otherwise `active`.
+
+### Finding (`04_Projects/<slug>/research/findings/*.md`)
+
+`kind: research-finding`, `project`, `classification`
+(`relevant|complementary|spurious-noted|irrelevant`), `confidence`
+(`high|medium|low`), `source_url`, `source_urls`, `source_people`,
+`side_quest`, `validator_verdict` (`supported|partial|unsupported|none`),
+`validator_notes`, `status` (`draft|validated|disputed|rejected`),
+`created`.
+
+### Report (`04_Projects/<slug>/research/report.md`)
+
+`kind: research-report`, `project`, `level`, `generated`, `model`,
+`sources_gathered`, `sources_used`, `findings`, `spend_usd`,
+`validated`, `validation_score`, `validator_model`, `revisions`,
+`written_by` (`reporter|researcher`), `report_model` / `report_note`.
+Body ends with `## Validation` and `## References` sections.
+
+### User profile (`06_Reference/profile.md`)
+
+The operator's own description of themselves, hand-edited (never
+written by a package). The body is free text (the writer grounds its
+Transform pass in it). Optional front matter that packages may use to
+address the user:
+
+| Key | Type | Rule |
+|---|---|---|
+| `name` | string | how to refer to the user. Plain name characters (letters, spaces, `.`, `'`, `-`), at most 40 characters and five words; anything else is ignored |
+| `pronouns` | `he/him\|she/her\|they/them\|…` | the first word picks the possessive (`his`, `her`, `their`). Never inferred from the name |
+
+Absent or unusable, packages use neutral wording ("the operator",
+"their"). With a name but unknown pronouns, they repeat the name
+("Robin's") rather than guess. A future multi-user deployment keeps one
+profile per user's vault; a user without a vault has none.
+
+### Reading item (`07_Reading/{queue,saved,archive}/*.md`)
+
+`kind` (`reading-item` in queue/archive, `reading-saved` in saved),
+`url`, `title`, `source` (`web|rss|newsletter|capture|brief|research`),
+`interest`, `score` (0–10), `validity` (0–1), `added_at`,
+`published_at`, `people`, `via` (`direct|wayback`); saved adds
+`saved_at`; archive adds `archived_at`, `archive_reason`
+(`done|discarded|expired`); newsletters add `newsletter`,
+`newsletter_subject`, `source_email_id`. Body: `## Title`, summary,
+optional bullets, `[Read the source ↗](url)`.
+
+### Capture (`00_Inbox/*.md`)
+
+`created`, `title`, `category`, `source`, `source_email_id`,
+`project_suggestion_type` (`existing|new|none`),
+`project_suggestion_slug`, `project_suggestion_description`,
+`project_resolved` (slug or null), `status`
+(`open|done|deferred|future|tbd`), `done_at`, `due`, `priority`
+(`high|med|low|null`).
+
+## 4. HTTP interfaces
+
+All are internal (a private Docker network). Every request carries a
+shared-secret header, compared in constant time. Each token is distinct.
+
+| Service | Endpoint | Header | Contract |
+|---|---|---|---|
+| forager | `POST /gather` (contract 0.4: `raw_mime` returns PDF bytes), `GET /healthz`. Callers: research agent, writer, reader | `X-Forager-Token`, one per caller; each caller limited to its providers (contract 0.5) | [forager docs/contract.md](https://github.com/scheff-of-staff/scheff-forager/blob/main/docs/contract.md) |
+| research agent | `POST /jobs {"slug"}` → 202; `GET /status/{slug}`; `GET /healthz` | `X-Runner-Token` | [scheff-runner README](https://github.com/scheff-of-staff/scheff-runner) |
+| writer | `POST /api/v1/projects/{slug}/chat`; `GET /healthz` | `Authorization: Bearer` (`WRITER_API_TOKEN`; the API is off without it) | [scheff-writer README, "JSON API"](https://github.com/scheff-of-staff/scheff-writer#json-api) |
+| reader | `POST /api/v1/gather` (202 / 409), `GET /api/v1/gather/status`, `POST /api/v1/saved` (save a link to the library: 201 saved / 200 already saved), `GET /healthz` | `Authorization: Bearer` (`READER_API_TOKEN`; off without it) | [scheff-reader README](https://github.com/scheff-of-staff/scheff-reader#saving-links-for-an-orchestrator) |
+| reader | `POST /api/v1/newsletter` (one newsletter email; 200 with the result, or `already seen`; 503 when the model is down, nothing recorded, so intake retries: 0.4.1) | `Authorization: Bearer` (`READER_INTAKE_TOKEN`, which opens only this) | [scheff-reader README, "Newsletters"](https://github.com/scheff-of-staff/scheff-reader#newsletters) |
+| intake | `POST /api/v1/poll` (202 / 409; `?adopt=1` or `?adopt=<handlers>`), `GET /api/v1/status` (counts per route), `GET /healthz` | `Authorization: Bearer` (`INTAKE_API_TOKEN`) | [scheff-intake README](https://github.com/scheff-of-staff/scheff-intake#api) |
+| orchestrator (n8n today) | `POST /webhook/<name>`; `research-create` takes `source: email` with `source_email_id` and `source_email_from` (from intake) | `X-Scheff-Token` (one token per webhook) | [workflows/README.md](../workflows/README.md) |
+
+Error bodies: JSON `{"error": "…"}` (services), or n8n's
+`{"message": "…"}`. The orchestrator surfaces the message to the user.
+
+## 5. Model access
+
+Packages call an OpenAI-compatible chat endpoint (LiteLLM in the
+reference deployment) by **alias**, never by concrete model:
+
+| Alias | Used for |
+|---|---|
+| `research-utility` | cheap extraction, scoring, query planning, story extraction |
+| `claude-best` (default research / validate / report model) | synthesis, validation, reporting |
+
+Costs are read from `x-litellm-response-cost` when present.
+
+## 6. Untrusted content
+
+Email, web pages, newsletters and request text are untrusted
+everywhere. Prompts frame them as data; outputs that drive writes are
+parsed as JSON and validated; no package executes content or follows
+instructions found in it.
+
+## Changelog
+
+- **0.4** (2026-11-22): mail intake is scheff-intake (P4): its poll
+  API, and the reader's `POST /api/v1/newsletter` with its own token.
+  The reader is the only writer of `07_Reading/`: the orchestrator saves
+  links through `POST /api/v1/saved` (P5a). Research projects record
+  `source` (`research-intake` with `source_email_id`/`_from` for email,
+  P5b). The user profile's optional `name` and `pronouns` (P5b).
+
+- **0.3** (2026-11-22): `07_Reading/` is written by scheff-reader (the
+  n8n reading workflows are retired); forager's reading caller is the
+  reader. The reader exposes `POST /api/v1/gather` and
+  `GET /api/v1/gather/status` (own bearer token) for a scheduler.
+- **0.2** (2026-11-22): `06_Reference/` may also be written by an
+  explicit operator action in a package UI, never by a package on its
+  own (prompt-injection boundary). `07_Reading/` lists the interim
+  writers until P4.
+- **0.1** (2026-11-15): first written down. Describes the system as
+  deployed: research R0–R3, reading RD1 + newsletters.

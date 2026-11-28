@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Search — Scheff of Staff</title>
+    <link rel="icon" href="/static/favicon.png">
+    <link rel="stylesheet" href="/static/tokens.css">
+    <style>
+        body {
+            font-family: var(--font-sans);
+            background: var(--color-page-bg);
+            color: var(--color-text-main);
+            margin: 0;
+            min-height: 100vh;
+            line-height: 1.55;
+        }
+        header.site {
+            background: var(--color-nav-bg);
+            color: var(--color-nav-text);
+            padding: var(--space-4) var(--space-6);
+            display: flex;
+            align-items: center;
+            gap: var(--space-4);
+        }
+        header.site img.logo { width: 36px; height: 36px; display: block; }
+        header.site h1 {
+            font-size: 1.125rem;
+            font-weight: var(--font-weight-heading);
+            margin: 0;
+            letter-spacing: 0.01em;
+        }
+        header.site nav { margin-left: auto; display: flex; gap: var(--space-4); font-size: 0.9rem; }
+        header.site nav a { color: var(--color-nav-text); text-decoration: none; opacity: 0.85; }
+        header.site nav a:hover { opacity: 1; text-decoration: underline; }
+        header.site nav a.current { opacity: 1; border-bottom: 2px solid var(--color-accent); padding-bottom: 2px; }
+
+        main {
+            max-width: 920px;
+            margin: 0 auto;
+            padding: var(--space-8) var(--space-6) var(--space-12);
+        }
+        h1.page-title {
+            font-family: var(--font-display);
+            font-size: 2rem;
+            font-weight: 500;
+            letter-spacing: -0.015em;
+            color: var(--color-primary);
+            margin: 0 0 var(--space-2);
+        }
+        p.page-hint {
+            color: var(--color-text-muted);
+            margin: 0 0 var(--space-6);
+            font-size: 0.95rem;
+        }
+
+        /* Search form — big text input + submit, with an index-status
+           line and re-index button on the right. */
+        form.search-form {
+            display: flex;
+            gap: var(--space-3);
+            background: var(--color-card-bg);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-md);
+            padding: var(--space-3);
+            margin-bottom: var(--space-4);
+            box-shadow: var(--shadow-card);
+        }
+        form.search-form:focus-within {
+            border-color: var(--color-primary);
+            box-shadow: var(--shadow-card), 0 0 0 3px rgba(18, 44, 66, 0.12);
+        }
+        form.search-form input[type="search"] {
+            flex: 1;
+            border: none;
+            outline: none;
+            font: inherit;
+            font-size: 1rem;
+            background: transparent;
+            color: var(--color-text-main);
+            padding: var(--space-2) var(--space-3);
+        }
+        form.search-form input[type="search"]::placeholder {
+            color: var(--color-text-muted);
+        }
+        form.search-form button {
+            background: var(--color-accent);
+            color: var(--color-bg-base);
+            border: none;
+            border-radius: var(--radius-sm);
+            padding: var(--space-2) var(--space-4);
+            font: inherit;
+            font-weight: 500;
+            cursor: pointer;
+        }
+        form.search-form button:hover { background: var(--color-accent-hover); }
+
+        /* Status + reindex row */
+        .search-status {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: var(--space-4);
+            gap: var(--space-3);
+            font-size: 0.85rem;
+            color: var(--color-text-muted);
+        }
+        .search-status .count {
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+        }
+        form.reindex-form { display: inline-flex; align-items: center; gap: var(--space-3); }
+        form.reindex-form button {
+            font: inherit;
+            font-size: 0.85rem;
+            padding: 4px 12px;
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            background: var(--color-card-bg);
+            color: var(--color-text-main);
+            cursor: pointer;
+        }
+        form.reindex-form button:hover { background: var(--color-bg-sec); }
+        form.reindex-form button.htmx-request {
+            opacity: 0.6;
+            cursor: wait;
+        }
+        form.reindex-form .reindex-indicator {
+            display: none;
+            font-size: 0.85rem;
+            color: var(--color-text-muted);
+            font-style: italic;
+        }
+        form.reindex-form.htmx-request .reindex-indicator { display: inline; }
+        form.reindex-form.htmx-request button { pointer-events: none; }
+
+        /* Results list */
+        #search-results {
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-3);
+        }
+        .search-empty {
+            color: var(--color-text-muted);
+            font-style: italic;
+            padding: var(--space-6) 0;
+            text-align: center;
+        }
+        .form-result {
+            padding: var(--space-2) var(--space-3);
+            border-radius: var(--radius-sm);
+            margin-bottom: var(--space-3);
+            font-size: 0.9rem;
+        }
+        .form-result.ok {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            color: #14532d;
+        }
+        .form-result.error {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #991b1b;
+        }
+
+        .search-summary {
+            font-size: 0.85rem;
+            color: var(--color-text-muted);
+            margin: 0 0 var(--space-3);
+        }
+        .search-summary strong { color: var(--color-primary); font-family: var(--font-mono); }
+
+        .search-hit {
+            background: var(--color-card-bg);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-md);
+            padding: var(--space-3) var(--space-4);
+            box-shadow: 0 1px 3px rgba(18, 44, 66, 0.06),
+                        0 1px 2px rgba(18, 44, 66, 0.04);
+            transition: box-shadow 0.15s ease, transform 0.06s ease;
+        }
+        .search-hit:hover {
+            box-shadow: 0 4px 12px rgba(18, 44, 66, 0.10),
+                        0 2px 4px rgba(18, 44, 66, 0.06);
+            transform: translateY(-1px);
+        }
+        .search-hit a {
+            color: var(--color-text-main);
+            text-decoration: none;
+            display: block;
+        }
+        .search-hit .hit-head {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: var(--space-2);
+            margin-bottom: var(--space-1);
+        }
+        .search-hit .hit-title {
+            font-size: 1rem;
+            font-weight: 600;
+            color: var(--color-primary);
+            line-height: 1.3;
+            flex: 1 1 auto;
+            min-width: 0;
+        }
+        .search-hit .hit-score {
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            color: var(--color-text-muted);
+            white-space: nowrap;
+        }
+        .search-hit .hit-meta {
+            font-size: 0.75rem;
+            color: var(--color-text-muted);
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--space-2);
+            align-items: center;
+            margin-bottom: var(--space-2);
+        }
+        .search-hit .hit-kind {
+            font-family: var(--font-mono);
+            padding: 1px 6px;
+            background: var(--color-bg-sec);
+            color: var(--color-text-muted);
+            border-radius: var(--radius-sm);
+            font-size: 0.72rem;
+        }
+        .search-hit .hit-kind.capture   { background: #fee7dd; color: #c4420f; }
+        .search-hit .hit-kind.project   { background: #ede9fe; color: #5b21b6; }
+        .search-hit .hit-kind.brief     { background: #e0f2fe; color: #075985; }
+        .search-hit .hit-kind.reference { background: #f1f5f9; color: #475569; }
+        .search-hit .hit-kind.daily     { background: #fef3c7; color: #78350f; }
+        .search-hit .hit-project {
+            font-family: var(--font-mono);
+            color: var(--color-text-muted);
+        }
+        .search-hit .hit-excerpt {
+            font-size: 0.88rem;
+            color: var(--color-text-muted);
+            line-height: 1.5;
+            margin: 0;
+        }
+
+        @media (max-width: 600px) {
+            main { padding: var(--space-6) var(--space-4); }
+            .search-status { flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+        }
+    </style>
+</head>
+<body>
+    <header class="site">
+        <img class="logo" src="/static/logo.png" alt="">
+        <h1>Scheff of Staff</h1>
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="/inbox">Inbox</a>
+            <a href="/reading">Reading</a>
+            <a href="/projects">Projects</a>
+            <a href="/search" class="current">Search</a>
+            <a href="/help">Help</a>
+            {{if openWebUIURL}}<a href="{{openWebUIURL}}" class="nav-external" title="Open the sibling OpenWebUI chat surface">Chat ↗</a>{{end}}
+        </nav>
+    </header>
+    <main>
+        <h1 class="page-title">Search</h1>
+        <p class="page-hint">
+            Natural-language semantic search across the vault. Results are ranked by cosine similarity in a 1536-dim embedding space (OpenAI text-embedding-3-small via LiteLLM). Not a substring filter — try questions or descriptions, not keywords.
+        </p>
+
+        <form class="search-form"
+              hx-post="/api/search"
+              hx-target="#search-results"
+              hx-swap="innerHTML"
+              hx-indicator=".search-form">
+            <input type="search" name="q" placeholder="What are you looking for?" autocomplete="off" autofocus required maxlength="2000" aria-label="Semantic query">
+            <button type="submit">Search</button>
+        </form>
+
+        <div class="search-status">
+            <span class="count" id="index-count-line" data-initial="{{.IndexCount}}">
+                {{if gt .IndexCount 0}}
+                    Index: <strong id="index-count-value">{{.IndexCount}}</strong> item{{if ne .IndexCount 1}}s{{end}}
+                {{else}}
+                    Index is empty. Click Re-index to populate.
+                {{end}}
+            </span>
+            <form class="reindex-form" id="reindex-form"
+                  hx-post="/api/reindex-vault"
+                  hx-target=".reindex-result"
+                  hx-swap="innerHTML"
+                  hx-indicator="closest form">
+                <span class="reindex-indicator" aria-live="polite">indexing… <span id="reindex-live-count"></span></span>
+                <button type="submit" title="Walk the vault, embed every file, upsert to Qdrant. Runs nightly at 03:00 automatically; this button triggers an on-demand refresh.">Re-index vault</button>
+            </form>
+        </div>
+        <div class="reindex-result"></div>
+
+        <div id="search-results" aria-live="polite"></div>
+
+        {{define "search-results"}}
+        {{if .Hits}}
+        <p class="search-summary">
+            <strong>{{len .Hits}}</strong> result{{if ne (len .Hits) 1}}s{{end}} for “{{.Query}}”
+        </p>
+        {{range .Hits}}
+        <article class="search-hit">
+            <a href="{{.Href}}">
+                <div class="hit-head">
+                    <span class="hit-title">{{.Title}}</span>
+                    <span class="hit-score" title="Cosine similarity score">{{.Score}}%</span>
+                </div>
+                <div class="hit-meta">
+                    <span class="hit-kind {{.Kind}}">{{.Kind}}</span>
+                    {{if .ProjectSlug}}<span class="hit-project">→ {{.ProjectSlug}}</span>{{end}}
+                    <span>{{.RelativeTime}}</span>
+                </div>
+                {{if .Excerpt}}<p class="hit-excerpt">{{.Excerpt}}</p>{{end}}
+            </a>
+        </article>
+        {{end}}
+        {{else}}
+        <p class="search-empty">No results. Try a different phrasing, or click Re-index if you've just added new captures.</p>
+        {{end}}
+        {{end}}
+    </main>
+    <script src="/static/htmx.min.js"></script>
+    <script>
+        // Live index-count poll during reindex. Fires on the reindex
+        // form's htmx:beforeRequest, polls /api/index-count every 3s,
+        // updates the visible count + the inline "indexing… (N so far)"
+        // hint. Stops on htmx:afterRequest (success OR failure).
+        (function () {
+            const form = document.getElementById('reindex-form');
+            const countLine = document.getElementById('index-count-line');
+            const liveCountEl = document.getElementById('reindex-live-count');
+            if (!form || !countLine || !liveCountEl) return;
+
+            let pollTimer = null;
+            let lastCount = parseInt(countLine.getAttribute('data-initial'), 10) || 0;
+            const startCount = lastCount;
+
+            function renderCountLine(count) {
+                if (count > 0) {
+                    countLine.innerHTML = 'Index: <strong id="index-count-value">' + count + '</strong> item' + (count === 1 ? '' : 's');
+                } else {
+                    countLine.textContent = 'Index is empty. Click Re-index to populate.';
+                }
+                lastCount = count;
+            }
+
+            function poll() {
+                fetch('/api/index-count', { credentials: 'same-origin' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (j) {
+                        if (typeof j.count !== 'number') return;
+                        renderCountLine(j.count);
+                        const delta = j.count - startCount;
+                        if (delta > 0) {
+                            liveCountEl.textContent = '(' + j.count + ' so far, +' + delta + ')';
+                        } else {
+                            liveCountEl.textContent = '(' + j.count + ' so far)';
+                        }
+                    })
+                    .catch(function () { /* soft-fail; keep polling */ });
+            }
+
+            form.addEventListener('htmx:beforeRequest', function () {
+                liveCountEl.textContent = '';
+                poll(); // one immediate fetch so the operator sees a number right away
+                pollTimer = setInterval(poll, 3000);
+            });
+            form.addEventListener('htmx:afterRequest', function () {
+                if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+                // One final poll ~1s after the request completes so the
+                // final count reflects the workflow's last upsert batch.
+                setTimeout(poll, 1000);
+                liveCountEl.textContent = '';
+            });
+        })();
+    </script>
+</body>
+</html>

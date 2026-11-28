@@ -1,0 +1,219 @@
+---
+# Role: scheff_layout
+# Builds the on-host file tree at {{ scheff_root }}, renders the
+# stack's .env from vault vars, syncs the repo's compose/config/
+# scripts/workflows verbatim, and installs the scheff-stack systemd
+# unit. The vault is initialized from vault-template/ on first run
+# only — re-runs never clobber existing notes.
+
+- name: Ensure scheff root directory exists
+  ansible.builtin.file:
+    path: "{{ scheff_root }}"
+    state: directory
+    owner: "{{ scheff_user }}"
+    group: "{{ scheff_user }}"
+    mode: '0755'
+
+- name: Ensure scheff subdirectories exist
+  ansible.builtin.file:
+    path: "{{ scheff_root }}/{{ item }}"
+    state: directory
+    owner: "{{ scheff_user }}"
+    group: "{{ scheff_user }}"
+    mode: '0755'
+  loop: "{{ scheff_layout_subdirs }}"
+
+# Pre-create per-service data dirs that need uid 1000 ownership. Without
+# this, Docker creates them on first compose-up as root:root and the
+# n8n/openwebui containers (uid 1000 inside) fail to write their state
+# with EACCES. Once created with correct ownership, future compose-ups
+# preserve the perms.
+- name: Pre-create uid-1000 data subdirectories
+  ansible.builtin.file:
+    path: "{{ scheff_root }}/data/{{ item }}"
+    state: directory
+    owner: '1000'
+    group: '1000'
+    mode: '0755'
+  loop: "{{ scheff_layout_uid1000_data_subdirs }}"
+
+- name: Render .env from vault vars
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ scheff_root }}/.env"
+    owner: "{{ scheff_user }}"
+    group: "{{ scheff_user }}"
+    mode: '0600'
+  no_log: true
+
+- name: Sync repo subdirectories to host
+  # ansible.posix.synchronize (rsync wrapper) instead of
+  # ansible.builtin.copy so we can exclude local dev artifacts that
+  # `copy` chokes on. The original copy task crashed with a
+  # misleading UNREACHABLE error when pytest happened to leave a
+  # .pytest_cache/ dir in spa/ (see [[project-ansible-deploy-gotchas]]
+  # in the assistant's memory). Excludes also cover python/macOS
+  # leftovers that have no business on the host.
+  #
+  # synchronize doesn't honor `owner`/`group` parameters directly,
+  # so we strip ownership preservation with --no-owner --no-group
+  # and follow up with an explicit file task to fix ownership.
+  #
+  # delete: true makes these folders an exact mirror of the repo, so a
+  # file removed from git is removed from the host. Without it, deleted
+  # Go files broke the SPA build and retired n8n workflow JSON stayed
+  # where import.sh would re-import it (P2d, 2026-11-21). These folders
+  # hold only repo content: never put host-only state in them (secrets
+  # live in .env, data in data/ and vault/, which are not synced).
+  ansible.posix.synchronize:
+    src: "{{ scheff_layout_repo_root }}/{{ item }}/"
+    dest: "{{ scheff_root }}/{{ item }}/"
+    delete: true
+    rsync_opts:
+      - "--exclude=.pytest_cache"
+      - "--exclude=__pycache__"
+      - "--exclude=.DS_Store"
+      - "--exclude=*.bak"
+      - "--exclude=*.pyc"
+      - "--no-owner"
+      - "--no-group"
+  loop: "{{ scheff_layout_synced_dirs }}"
+
+- name: Enforce ownership on synced subdirectories
+  ansible.builtin.file:
+    path: "{{ scheff_root }}/{{ item }}"
+    owner: "{{ scheff_user }}"
+    group: "{{ scheff_user }}"
+    recurse: true
+  loop: "{{ scheff_layout_synced_dirs }}"
+
+- name: Sync repo root files to host
+  ansible.builtin.copy:
+    src: "{{ scheff_layout_repo_root }}/{{ item }}"
+    dest: "{{ scheff_root }}/{{ item }}"
+    owner: "{{ scheff_user }}"
+    group: "{{ scheff_user }}"
+    mode: preserve
+  loop: "{{ scheff_layout_synced_files }}"
+
+- name: Check whether ScheffVault is already populated
+  ansible.builtin.stat:
+    path: "{{ scheff_root }}/vault/ScheffVault"
+  register: scheff_layout_vault_stat
+
+- name: Initialize ScheffVault from template (first run only)
+  ansible.builtin.copy:
+    src: "{{ scheff_layout_repo_root }}/vault-template/ScheffVault/"
+    dest: "{{ scheff_root }}/vault/ScheffVault/"
+    owner: "{{ scheff_user }}"
+    group: "{{ scheff_user }}"
+    mode: preserve
+    directory_mode: '0755'
+  when: not scheff_layout_vault_stat.stat.exists
+
+# Selectively backfill reference files that are referenced by code paths
+# added after the vault was first initialized (e.g. the article
+# Transform pass added 2026-06-23 reads 06_Reference/profile.md and
+# 06_Reference/tone/*). force: false means we never clobber operator
+# edits — these tasks are no-ops once the files exist.
+- name: Ensure 06_Reference/tone directory exists
+  ansible.builtin.file:
+    path: "{{ scheff_root }}/vault/ScheffVault/06_Reference/tone"
+    state: directory
+    owner: "{{ scheff_user }}"
+    group: "{{ scheff_user }}"
+    mode: '0755'
+
+- name: Backfill 06_Reference/profile.md template (only if missing)
+  ansible.builtin.copy:
+    src: "{{ scheff_layout_repo_root }}/vault-template/ScheffVault/06_Reference/profile.md"
+    dest: "{{ scheff_root }}/vault/ScheffVault/06_Reference/profile.md"
+    owner: "{{ scheff_user }}"
+    group: "{{ scheff_user }}"
+    mode: '0644'
+    force: false
+
+- name: Backfill 06_Reference/tone/README.md (only if missing)
+  ansible.builtin.copy:
+    src: "{{ scheff_layout_repo_root }}/vault-template/ScheffVault/06_Reference/tone/README.md"
+    dest: "{{ scheff_root }}/vault/ScheffVault/06_Reference/tone/README.md"
+    owner: "{{ scheff_user }}"
+    group: "{{ scheff_user }}"
+    mode: '0644'
+    force: false
+
+# Reading-digest feature (Phase A0). Templates seed the interests list
+# and the RSS-feed source list — both are operator-authored files but
+# it's easier if the workflow finds a starter template already there
+# with instructions inside. force:false so operator edits are never
+# clobbered by a subsequent playbook run.
+- name: Backfill 06_Reference/interests.md (only if missing)
+  ansible.builtin.copy:
+    src: "{{ scheff_layout_repo_root }}/vault-template/ScheffVault/06_Reference/interests.md"
+    dest: "{{ scheff_root }}/vault/ScheffVault/06_Reference/interests.md"
+    owner: "{{ scheff_user }}"
+    group: "{{ scheff_user }}"
+    mode: '0644'
+    force: false
+
+- name: Backfill 06_Reference/newsletter_senders.md (only if missing)
+  ansible.builtin.copy:
+    src: "{{ scheff_layout_repo_root }}/vault-template/ScheffVault/06_Reference/newsletter_senders.md"
+    dest: "{{ scheff_root }}/vault/ScheffVault/06_Reference/newsletter_senders.md"
+    owner: "{{ scheff_user }}"
+    group: "{{ scheff_user }}"
+    mode: '0644'
+    force: false
+
+- name: Backfill 06_Reference/reading_sources.md (only if missing)
+  ansible.builtin.copy:
+    src: "{{ scheff_layout_repo_root }}/vault-template/ScheffVault/06_Reference/reading_sources.md"
+    dest: "{{ scheff_root }}/vault/ScheffVault/06_Reference/reading_sources.md"
+    owner: "{{ scheff_user }}"
+    group: "{{ scheff_user }}"
+    mode: '0644'
+    force: false
+
+- name: Ensure 07_Reading directory exists (daily-reading digest output)
+  ansible.builtin.file:
+    path: "{{ scheff_root }}/vault/ScheffVault/07_Reading"
+    state: directory
+    owner: "{{ scheff_user }}"
+    group: "{{ scheff_user }}"
+    mode: '0755'
+
+- name: Install scheff-stack systemd unit
+  ansible.builtin.template:
+    src: scheff-stack.service.j2
+    dest: /etc/systemd/system/scheff-stack.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload systemd
+
+- name: Enable scheff-stack systemd unit
+  ansible.builtin.systemd:
+    name: scheff-stack.service
+    enabled: "{{ scheff_layout_enable_stack_unit }}"
+    daemon_reload: true
+
+# Start the stack at end of the play so the operator doesn't have to
+# ssh in and `make up` themselves. If the unit was already running,
+# this is a no-op; if compose pulls or starts changed, systemd handles
+# the restart.
+- name: Start scheff-stack systemd unit
+  ansible.builtin.systemd:
+    name: scheff-stack.service
+    state: started
+  when: scheff_layout_start_stack
+
+# Configure Tailscale Serve to terminate TLS in front of openwebui and
+# n8n. The script is idempotent (Tailscale persists serve config in
+# tailscaled state), but skip if the operator has explicitly opted out.
+# `creates:` makes Ansible re-check on every run via the script's own
+# idempotency rather than tracking state here.
+- name: Configure Tailscale Serve for openwebui and n8n
+  ansible.builtin.command: "bash {{ scheff_root }}/scripts/tailscale-serve-setup.sh"
+  register: scheff_layout_tailscale_serve_run
+  changed_when: "'Serve started' in scheff_layout_tailscale_serve_run.stdout"
+  when: scheff_layout_configure_tailscale_serve

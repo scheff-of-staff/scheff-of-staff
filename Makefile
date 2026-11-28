@@ -1,0 +1,184 @@
+.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-switch pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit release-export
+
+COMPOSE := docker compose -f compose/docker-compose.yml --env-file .env
+
+help:
+	@echo "Scheff of Staff control plane"
+	@echo ""
+	@echo "  ── Ship changes ─────────────────────────────────────────"
+	@echo "  make deploy         [controller]  Ansible-sync code to the server"
+	@echo "  make build-spa      [server]     Rebuild + recreate the SPA container"
+	@echo "  make restart-litellm [server]     Restart LiteLLM (picks up config.yaml edits)"
+	@echo "  make research-up    [server]     Pull + start forager and scheff-runner (research profile)"
+	@echo "  make research-logs  [server]     Follow forager + runner logs"
+	@echo "  make writer-up      [server]     Start scheff-writer (writer profile, :8445)"
+	@echo "  make writer-logs    [server]     Follow scheff-writer logs"
+	@echo "  make reader-up      [server]     Start scheff-reader (reader profile, :8446)"
+	@echo "  make reader-logs    [server]     Follow scheff-reader logs"
+	@echo "  make intake-switch  [server]     One-time move of mail intake from n8n to scheff-intake (P4d)"
+	@echo "  make intake-up      [server]     Start scheff-intake (intake profile, compose network only)"
+	@echo "  make intake-logs    [server]     Follow scheff-intake logs"
+	@echo "  make intake-status  [server]     Last intake poll: counts per label and errors"
+	@echo "  make intake-poll    [server]     Poll the mailbox now and wait for it"
+	@echo "  make vault-init     [controller]  Create the encrypted vault: generate keys, ask for the rest"
+	@echo "  make vault-fill     [controller]  Generate missing keys in the vault (KEYS=vault_x,… for optional ones)"
+	@echo "  make vault-edit     [controller]  Edit the encrypted vault by hand"
+	@echo "  make pii-scan       [controller]  Count personal-data matches per file (release gate)"
+	@echo "  make release-export [controller]  Fresh-history copy of a repo, private files left out (OUT=… AUTHOR_NAME=… AUTHOR_EMAIL=… [REPO=…])"
+	@echo ""
+	@echo "  ── Demo (any machine with Docker; fictional data, no API key) ─"
+	@echo "  make demo           Start the demo on 127.0.0.1 (first run sets up + seeds)"
+	@echo "  make demo-check     Smoke-test the running demo"
+	@echo "  make demo-down      Stop the demo, keeping its data"
+	@echo "  make demo-reset     Stop the demo and delete demo/run"
+	@echo ""
+	@echo "  ── Local stack ──────────────────────────────────────────"
+	@echo "  make up             Start the stack"
+	@echo "  make down           Stop the stack"
+	@echo "  make logs           Follow service logs"
+	@echo "  make ps             Show service status"
+	@echo "  make restart        Restart all services"
+	@echo "  make test           Run unit + config tests"
+	@echo "  make security-scan  Run secret/dep/image scans"
+	@echo "  make healthcheck    Probe stack health (exit non-zero on failure)"
+	@echo "  make backup         Run scripted backup"
+	@echo "  make restore-check  Validate latest backup restores"
+
+# Ship changes from the controller to the server. Runs the site playbook with
+# --ask-vault-pass because operator config lives in ansible-vaulted
+# group_vars and there's no vault_password_file wired in ansible.cfg.
+# Idempotent — most roles are no-ops on rerun.
+deploy:
+	ansible-playbook -i ansible/inventory/hosts.yml ansible/site.yml --ask-vault-pass
+
+# Rebuild + recreate ONLY the SPA container. Runs on the server
+# after `make deploy` has synced fresh source. Postgres/n8n/litellm
+# stay running. This is the minimum-blast-radius flow for a template
+# or Go code change.
+build-spa:
+	$(COMPOSE) build spa
+	$(COMPOSE) up -d spa
+
+# Restart LiteLLM after edits to config/litellm/config.yaml. The
+# config is mounted read-only into the container; LiteLLM reads it
+# at process start and holds the model list in memory. A file sync
+# (via `make deploy`) alone does not reload it — the container
+# process has to restart. `restart` is safe here because config
+# changes don't require re-reading .env; if we ever change LiteLLM
+# env vars, use `$(COMPOSE) up -d --force-recreate litellm` instead.
+restart-litellm:
+	$(COMPOSE) restart litellm
+
+# Research network (docs/research-network.md). forager + scheff-runner
+# images are built in their sibling repos and loaded straight into
+# this host's Docker with `make ship` (docker save | ssh | docker
+# load) — no registry. --pull never makes compose use those local
+# images and fail loudly if one hasn't been shipped yet. Run on
+# the server after `make deploy`.
+research-up:
+	$(COMPOSE) --profile research up -d --pull never forager scheff-runner
+
+# The encrypted Ansible vault (scripts/vault_keys.py). vault-init makes
+# it from vault.yml.example; vault-fill generates keys that are missing
+# or still placeholders and never changes a set value. KEYS names
+# optional tokens to generate, e.g. KEYS=vault_writer_api_token.
+vault-init:
+	python3 scripts/vault_keys.py init
+
+vault-fill:
+	python3 scripts/vault_keys.py fill $(if $(KEYS),--keys $(KEYS))
+
+vault-edit:
+	ansible-vault edit ansible/group_vars/control_plane/vault.yml
+
+# One-command demo (demo/README.md): fictional data, the stub model,
+# every port on 127.0.0.1. scripts/demo.py does the work.
+demo:
+	python3 scripts/demo.py up
+
+demo-check:
+	python3 scripts/demo.py check
+
+demo-down:
+	python3 scripts/demo.py down
+
+demo-reset:
+	python3 scripts/demo.py reset
+
+# Scan tracked files for personal data (patterns in gitignored
+# .pii-patterns). Gates the open-source release; see
+# CONTRIBUTING.md.
+pii-scan:
+	python3 scripts/pii_scan.py --summary --release
+
+# One-commit copy of a repo's committed HEAD for public release, leaving
+# out .release-exclude paths. REPO defaults to this repo; any package
+# repo works too. Never adds a remote or pushes.
+REPO ?= .
+release-export:
+	@test -n "$(OUT)" -a -n "$(AUTHOR_NAME)" -a -n "$(AUTHOR_EMAIL)" || { echo "usage: make release-export OUT=<empty dir> AUTHOR_NAME=<name> AUTHOR_EMAIL=<email> [REPO=<path>]"; exit 2; }
+	python3 scripts/release_export.py --repo "$(REPO)" --out "$(OUT)" --author-name "$(AUTHOR_NAME)" --author-email "$(AUTHOR_EMAIL)"
+
+research-logs:
+	$(COMPOSE) --profile research logs -f --tail=100 forager scheff-runner
+
+# scheff-writer: image shipped from the sibling repo (`make ship`).
+# --pull never so an unshipped image fails loudly instead of fetching.
+writer-up:
+	$(COMPOSE) --profile writer up -d --pull never scheff-writer
+
+writer-logs:
+	$(COMPOSE) --profile writer logs -f --tail=100 scheff-writer
+
+# scheff-reader: image shipped from the sibling repo (`make ship`).
+reader-up:
+	$(COMPOSE) --profile reader up -d --pull never scheff-reader
+
+reader-logs:
+	$(COMPOSE) --profile reader logs -f --tail=100 scheff-reader
+
+# scheff-intake: image shipped from the sibling repo (`make ship`).
+intake-up:
+	$(COMPOSE) --profile intake up -d --pull never scheff-intake
+
+intake-logs:
+	$(COMPOSE) --profile intake logs -f --tail=100 scheff-intake
+
+intake-status:
+	bash scripts/intake.sh status
+
+intake-poll:
+	bash scripts/intake.sh poll
+
+intake-switch:
+	bash scripts/intake-switch.sh
+
+up:
+	$(COMPOSE) up -d
+
+down:
+	$(COMPOSE) down
+
+logs:
+	$(COMPOSE) logs -f
+
+ps:
+	$(COMPOSE) ps
+
+restart:
+	$(COMPOSE) restart
+
+test:
+	pytest tests/unit tests/config -v
+
+security-scan:
+	bash tests/security/run-all.sh
+
+backup:
+	bash scripts/backup.sh
+
+restore-check:
+	bash scripts/restore-check.sh
+
+healthcheck:
+	bash scripts/healthcheck.sh

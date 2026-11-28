@@ -1,0 +1,59 @@
+{
+  "name": "Intake Schedule",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "a7b8c9d0-e1f2-4a3b-8c4d-000000000001",
+      "name": "Every 5 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Intake schedule — every 5 minutes (P4d). Mail intake runs in\n// scheff-intake; this node only says \"now\" by calling its poll API.\n// 202 = started, 409 = a poll is still running (both fine); anything\n// else fails this execution visibly. Intake's own status (counts and\n// per-message errors, never content): `make intake-status`.\n//\n// Needs INTAKE_API_TOKEN in n8n's environment (vault_intake_api_token)\n// and intake up (`make intake-up`).\n\nconst http = require('http');\n\nconst token = $env.INTAKE_API_TOKEN || '';\nif (!token) throw new Error('INTAKE_API_TOKEN is not set in n8n');\n\nconst res = await new Promise((resolve, reject) => {\n  const req = http.request({\n    hostname: 'scheff-intake', port: 8447, path: '/api/v1/poll', method: 'POST',\n    headers: { Authorization: 'Bearer ' + token, 'Content-Length': 0 }, timeout: 30000,\n  }, (r) => {\n    const chunks = [];\n    r.on('data', (c) => chunks.push(c));\n    r.on('end', () => resolve({ status: r.statusCode, text: Buffer.concat(chunks).toString('utf8') }));\n  });\n  req.on('error', reject);\n  req.on('timeout', () => req.destroy(new Error('timeout calling scheff-intake')));\n  req.end();\n});\n\nif (res.status === 202) return [{ json: { status: 'started' } }];\nif (res.status === 409) return [{ json: { status: 'already running' } }];\nthrow new Error('scheff-intake poll: HTTP ' + res.status + ': ' + res.text.slice(0, 200));\n"
+      },
+      "id": "a7b8c9d0-e1f2-4a3b-8c4d-000000000002",
+      "name": "Start Intake Poll",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Every 5 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Start Intake Poll",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true,
+    "executionTimeout": 120
+  },
+  "tags": []
+}

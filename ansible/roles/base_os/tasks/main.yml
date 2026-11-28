@@ -1,0 +1,127 @@
+---
+# Role: base_os
+# Hostname, timezone, admin user, SSH hardening, unattended-upgrades, UFW.
+# Idempotent. Designed to run before tailscale/cockpit/docker roles.
+
+- name: Set hostname
+  ansible.builtin.hostname:
+    name: "{{ scheff_hostname }}"
+    use: systemd
+
+- name: Set timezone
+  community.general.timezone:
+    name: "{{ scheff_timezone }}"
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name: "{{ base_os_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure admin user exists
+  ansible.builtin.user:
+    name: "{{ scheff_user }}"
+    shell: /bin/bash
+    groups:
+      - sudo
+    append: true
+    password_lock: true
+    state: present
+    create_home: true
+
+- name: Authorize SSH public keys for admin user
+  ansible.posix.authorized_key:
+    user: "{{ scheff_user }}"
+    key: "{{ item }}"
+    state: present
+    exclusive: false
+  loop: "{{ vault_ssh_public_keys }}"
+  loop_control:
+    label: "{{ (item.split(' ') | length > 2) | ternary(item.split(' ')[2], item.split(' ')[0]) }}"
+
+- name: Configure NOPASSWD sudo for admin user
+  ansible.builtin.template:
+    src: sudoers-scheff-admin.j2
+    dest: /etc/sudoers.d/scheff-admin
+    owner: root
+    group: root
+    mode: '0440'
+    validate: '/usr/sbin/visudo -cf %s'
+  when: base_os_passwordless_sudo
+
+# Validate + restart live inside the block (not as handlers) so the
+# rescue can auto-remove the drop-in on failure. Handlers run at
+# end-of-play outside the block, which would defeat the rollback.
+- name: Apply SSH hardening (with validation + rollback on failure)
+  block:
+    - name: Drop hardened sshd config
+      ansible.builtin.template:
+        src: 99-scheff-hardening.conf.j2
+        dest: /etc/ssh/sshd_config.d/99-scheff-hardening.conf
+        owner: root
+        group: root
+        mode: '0644'
+      register: base_os_sshd_dropin
+
+    - name: Validate full sshd config  # noqa: no-handler
+      ansible.builtin.command: /usr/sbin/sshd -t
+      changed_when: false
+      when: base_os_sshd_dropin.changed
+
+    - name: Restart sshd  # noqa: no-handler
+      ansible.builtin.systemd:
+        name: ssh
+        state: restarted
+      when: base_os_sshd_dropin.changed
+  rescue:
+    - name: Remove bad sshd hardening drop-in
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config.d/99-scheff-hardening.conf
+        state: absent
+
+    - name: Fail loudly so the operator knows ssh is unchanged
+      ansible.builtin.fail:
+        msg: >-
+          sshd config validation failed; drop-in was removed and the
+          live ssh service was not restarted. Investigate before retrying.
+
+- name: Configure unattended-upgrades (security pocket only, no auto-reboot)
+  ansible.builtin.template:
+    src: 52unattended-upgrades-scheff.j2
+    dest: /etc/apt/apt.conf.d/52unattended-upgrades-scheff
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Enable unattended-upgrades service
+  ansible.builtin.systemd:
+    name: unattended-upgrades
+    enabled: true
+    state: started
+
+# UFW order matters: rules first, then enable.
+- name: UFW — default deny incoming
+  community.general.ufw:
+    default: deny
+    direction: incoming
+
+- name: UFW — default allow outgoing
+  community.general.ufw:
+    default: allow
+    direction: outgoing
+
+- name: UFW — allow OpenSSH
+  community.general.ufw:
+    rule: allow
+    name: OpenSSH
+
+- name: UFW — allow inbound on Tailscale interface
+  community.general.ufw:
+    rule: allow
+    direction: in
+    interface: "{{ base_os_tailscale_interface }}"
+
+- name: UFW — enable
+  community.general.ufw:
+    state: enabled

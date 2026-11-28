@@ -1,0 +1,15 @@
+---
+# Defaults for role tailscale. Override in group_vars as needed.
+
+# Force `tailscale up` to run even if BackendState is already Running.
+# Use only when rotating tags/authkey/options on an already-joined host.
+tailscale_force_reauth: false
+
+# Hostname Tailscale advertises on the tailnet. Defaults to system hostname.
+tailscale_hostname: "{{ scheff_hostname }}"
+
+# Apt repo plumbing.
+tailscale_keyrings_dir: /etc/apt/keyrings
+tailscale_keyring_path: /etc/apt/keyrings/tailscale-archive-keyring.gpg
+tailscale_signing_key_url: 'https://pkgs.tailscale.com/stable/ubuntu/{{ ansible_facts["distribution_release"] }}.noarmor.gpg'
+tailscale_repo_url: "https://pkgs.tailscale.com/stable/ubuntu"

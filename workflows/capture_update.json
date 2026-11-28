@@ -1,0 +1,55 @@
+{
+  "name": "Scheff Capture Update",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "capture-update",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "0c5e7b1a-8c2f-4d1b-9f3a-2a6d4b7c5e91",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "scheff-capture-update"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate the token, the capture path, and each provided field.\n// Refuses anything that would write outside the inbox or store a\n// status/priority/due value the SPA doesn't understand. At least one\n// updatable field must be present so an empty body is rejected\n// instead of silently no-op-ing.\n\nconst expected = $env.N8N_CAPTURE_UPDATE_WEBHOOK_TOKEN;\nconst headers = $input.first().json.headers || {};\nconst received = headers['x-scheff-token'] || headers['X-Scheff-Token'];\nif (!expected || received !== expected) {\n  throw new Error('Unauthorized: invalid or missing X-Scheff-Token header');\n}\n\nconst body = $input.first().json.body || {};\n\n// capture_path validation — same surface as capture_resolve.\nconst rawCapPath = String(body.capture_path || '').trim();\nif (!rawCapPath) {\n  throw new Error('Bad request: capture_path is required');\n}\nif (rawCapPath.includes('..') || rawCapPath.startsWith('/')) {\n  throw new Error('Bad request: capture_path contains path traversal');\n}\nif (!/^00_Inbox\\/[A-Za-z0-9._-]+\\.md$/.test(rawCapPath)) {\n  throw new Error('Bad request: capture_path must be 00_Inbox/<name>.md with safe chars only');\n}\nconst captureAbs = '/vault/ScheffVault/' + rawCapPath;\n\n// Updatable fields. Each is independently optional. Omit a field to\n// leave it unchanged on the capture. Pass null explicitly to clear\n// `due` or `priority`.\nconst updates = {};\n\n// status enum — drives the Active / Parked / Done bucket grouping.\nif (body.status !== undefined && body.status !== null) {\n  const status = String(body.status).toLowerCase();\n  const allowedStatus = new Set(['open', 'done', 'deferred', 'future', 'tbd']);\n  if (!allowedStatus.has(status)) {\n    throw new Error('Bad request: status must be one of open|done|deferred|future|tbd');\n  }\n  updates.status = status;\n}\n\n// due — YYYY-MM-DD or explicit null to clear. Anything else is rejected\n// so '2026/05/22' or '5-22-2026' can't sneak past.\nif (body.due !== undefined) {\n  if (body.due === null || body.due === '') {\n    updates.due = null;\n  } else {\n    const due = String(body.due);\n    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(due)) {\n      throw new Error('Bad request: due must be YYYY-MM-DD or null');\n    }\n    // Cheap real-date check — rejects 2026-02-30 etc.\n    const d = new Date(due + 'T00:00:00Z');\n    if (Number.isNaN(d.getTime()) || due !== d.toISOString().slice(0, 10)) {\n      throw new Error('Bad request: due is not a valid calendar date');\n    }\n    updates.due = due;\n  }\n}\n\n// priority — high|med|low or explicit null to clear.\nif (body.priority !== undefined) {\n  if (body.priority === null || body.priority === '') {\n    updates.priority = null;\n  } else {\n    const priority = String(body.priority).toLowerCase();\n    const allowedPriority = new Set(['high', 'med', 'low']);\n    if (!allowedPriority.has(priority)) {\n      throw new Error('Bad request: priority must be one of high|med|low or null');\n    }\n    updates.priority = priority;\n  }\n}\n\nif (Object.keys(updates).length === 0) {\n  throw new Error('Bad request: at least one of status, due, priority is required');\n}\n\nreturn [{ json: { captureAbs, capturePath: rawCapPath, updates } }];"
+      },
+      "id": "1d6f8c2b-9d3a-5e2c-af4b-3b7e5c8d6f02",
+      "name": "Verify and Validate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Apply the validated field updates to the capture's front matter.\n// Reads the file, rewrites the requested fields in place, leaves all\n// other fields untouched. Idempotent: setting the same value twice\n// is a no-op (no done_at re-stamp).\n//\n// done_at handling:\n//   - transition to status=done from any non-done state: stamp done_at\n//     to the current ISO timestamp\n//   - transition AWAY from done: clear done_at to null\n//   - already done, set to done again: leave done_at unchanged\n\nconst fs = require('fs');\n\nconst input = $input.first().json;\nconst { captureAbs, capturePath, updates } = input;\n\nlet raw;\ntry {\n  raw = fs.readFileSync(captureAbs, 'utf8');\n} catch (e) {\n  throw new Error('capture file not found: ' + capturePath);\n}\n\nconst fmMatch = raw.match(/^---\\n([\\s\\S]*?)\\n---\\n?([\\s\\S]*)$/);\nif (!fmMatch) {\n  throw new Error('capture file has no front matter: ' + capturePath);\n}\nlet fmText = fmMatch[1];\nconst bodyText = fmMatch[2];\n\nconst getField = (name) => {\n  const m = fmText.match(new RegExp('^' + name + ':\\\\s*(.+?)\\\\s*$', 'm'));\n  return m ? m[1].trim() : '';\n};\nconst setField = (fm, name, value) => {\n  const re = new RegExp('^' + name + ':.*$', 'm');\n  if (re.test(fm)) return fm.replace(re, name + ': ' + value);\n  return fm + (fm.endsWith('\\n') ? '' : '\\n') + name + ': ' + value;\n};\n\nconst yamlScalar = (v) => {\n  if (v === null) return 'null';\n  // Bare words for known enums; quote everything else.\n  if (/^[a-z][a-z0-9_-]*$/i.test(v) && v.length <= 20) return v;\n  return '\"' + String(v).replace(/\\\\/g, '\\\\\\\\').replace(/\"/g, '\\\\\"') + '\"';\n};\n\nconst previousStatusRaw = getField('status');\nconst previousStatus = previousStatusRaw && previousStatusRaw !== 'null'\n  ? previousStatusRaw.replace(/^[\"']|[\"']$/g, '')\n  : 'open';\n\nif (Object.prototype.hasOwnProperty.call(updates, 'status')) {\n  fmText = setField(fmText, 'status', yamlScalar(updates.status));\n  // done_at side effects.\n  if (updates.status === 'done' && previousStatus !== 'done') {\n    fmText = setField(fmText, 'done_at', '\"' + new Date().toISOString() + '\"');\n  } else if (updates.status !== 'done' && previousStatus === 'done') {\n    fmText = setField(fmText, 'done_at', 'null');\n  }\n  // status=done → done already: leave done_at as-is.\n}\nif (Object.prototype.hasOwnProperty.call(updates, 'due')) {\n  fmText = setField(fmText, 'due', updates.due === null ? 'null' : '\"' + updates.due + '\"');\n}\nif (Object.prototype.hasOwnProperty.call(updates, 'priority')) {\n  fmText = setField(fmText, 'priority', updates.priority === null ? 'null' : yamlScalar(updates.priority));\n}\n\nconst newContent = '---\\n' + fmText + '\\n---\\n' + (bodyText.startsWith('\\n') ? bodyText : '\\n' + bodyText);\nfs.writeFileSync(captureAbs, newContent);\n\nreturn [{ json: {\n  capture_path: capturePath,\n  updated_fields: Object.keys(updates),\n  status: updates.status !== undefined ? updates.status : null,\n} }];"
+      },
+      "id": "2e708d3c-ae4b-6f3d-bf5c-4c8f6d9e7013",
+      "name": "Apply Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Verify and Validate", "type": "main", "index": 0 }]]
+    },
+    "Verify and Validate": {
+      "main": [[{ "node": "Apply Update", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": true,
+    "executionTimeout": 60
+  },
+  "tags": []
+}

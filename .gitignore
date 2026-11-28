@@ -1,0 +1,77 @@
+# ─── Secrets and runtime config ───────────────────────────────────────
+.env
+.env.*
+!.env.example
+
+# Ansible vaulted vars (committed only as .example placeholders).
+# Files are organised as group_vars/<group>/{main,vault}.yml so Ansible
+# auto-loads them for the matching group.
+ansible/group_vars/*/vault.yml
+!ansible/group_vars/*/vault.yml.example
+ansible/.vault-password
+*.retry
+
+# ─── Runtime state — never in git ─────────────────────────────────────
+# Live vault content at the repo root (template is committed under
+# vault-template/). Anchored with the leading slash so it doesn't match
+# spa/vault/, which is the Go package that reads the vault.
+/vault/
+# Service data volumes created on the host
+data/
+# Local backups
+backups/
+# Logs
+logs/
+*.log
+
+# ─── Build/runtime artifacts ──────────────────────────────────────────
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
+build/
+
+# ─── AI harness skills (installed via package manager, not committed) ─
+# Impeccable and any future Claude-Code skills get installed via
+# `npx impeccable install` and drop config/skill files into whichever
+# harness directories are detected on the operator's machine. Treat
+# these like node_modules: installed after clone, updated via
+# `npx impeccable update`, not tracked in git. Local hook / settings
+# files are per-machine anyway.
+.claude/
+.codex/
+.gemini/
+.agents/
+
+# ─── OS / editor ──────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
+
+# ─── Common accidental commits ────────────────────────────────────────
+*.sql
+*.sql.gz
+*.tar.gz
+*.pem
+*.key
+id_rsa
+id_ed25519
+
+# ─── Large design source files ────────────────────────────────────────
+# Logo source PNG from NBP is ~4 MB — too big for git. The processed
+# versions (logo.png 512×512, favicon.png 64×64) are committed; the
+# source stays on the operator's machine only.
+design/logo-source.png
+
+# Personal-data scan patterns (scripts/pii_scan.py) — personal by definition.
+.pii-patterns
+
+# ─── Demo runtime state (make demo) ───────────────────────────────────
+/demo/run/

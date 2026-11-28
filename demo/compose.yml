@@ -1,0 +1,186 @@
+# The one-command demo: `make demo` (scripts/demo.py) writes demo/.env
+# with fresh random tokens, copies the fictional vault into demo/run/,
+# starts this stack, imports the workflows and seeds data through the
+# real endpoints. See demo/README.md.
+#
+# How it differs from compose/docker-compose.yml:
+#   - the model gateway is demo/stub-model (service name `litellm`, so
+#     the workflows' http://litellm:4000 reaches it): no API key, no
+#     outbound calls;
+#   - n8n keeps its state in SQLite under demo/run/n8n (no Postgres);
+#   - no Open WebUI, no mail (scheff-intake), no research network
+#     (forager, scheff-runner): those need accounts or the live web;
+#   - the writer and reader skip their login page (loopback only, like
+#     the dashboard); their APIs still need their tokens;
+#   - every container that writes the vault runs as your own user
+#     (DEMO_UID/DEMO_GID), so demo/run stays yours on Linux too.
+# Every published port is on 127.0.0.1 only.
+
+name: scheff-demo
+
+services:
+  litellm:
+    build:
+      context: ./stub-model
+    image: scheff-demo-model:local
+    restart: unless-stopped
+    environment:
+      STUB_KEY: ${DEMO_MODEL_KEY}
+      STUB_LISTEN: ":4000"
+    healthcheck:
+      test: ["CMD", "/stub-model", "-healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    read_only: true
+    mem_limit: 256m
+
+  qdrant:
+    image: qdrant/qdrant:v1.11.0
+    restart: unless-stopped
+    environment:
+      QDRANT__TELEMETRY_DISABLED: "true"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    mem_limit: 512m
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:1.78.0
+    restart: unless-stopped
+    user: "${DEMO_UID}:${DEMO_GID}"
+    depends_on:
+      litellm:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      HOME: /home/node
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      N8N_HOST: 127.0.0.1
+      N8N_PROTOCOL: http
+      N8N_PORT: 5678
+      WEBHOOK_URL: http://127.0.0.1:5678/
+      N8N_SECURE_COOKIE: "false"
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      GENERIC_TIMEZONE: ${TZ}
+      TZ: ${TZ}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      N8N_HIRING_BANNER_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      NODE_FUNCTION_ALLOW_BUILTIN: "fs,path,https,http,url,crypto"
+      LITELLM_MASTER_KEY: ${DEMO_MODEL_KEY}
+      N8N_CAPTURE_WEBHOOK_TOKEN: ${N8N_CAPTURE_WEBHOOK_TOKEN}
+      N8N_MORNING_BRIEF_WEBHOOK_TOKEN: ${N8N_MORNING_BRIEF_WEBHOOK_TOKEN}
+      N8N_CAPTURE_RESOLVE_WEBHOOK_TOKEN: ${N8N_CAPTURE_RESOLVE_WEBHOOK_TOKEN}
+      N8N_CAPTURE_UPDATE_WEBHOOK_TOKEN: ${N8N_CAPTURE_UPDATE_WEBHOOK_TOKEN}
+      N8N_PROJECT_UPDATE_WEBHOOK_TOKEN: ${N8N_PROJECT_UPDATE_WEBHOOK_TOKEN}
+      N8N_PROJECT_RENAME_WEBHOOK_TOKEN: ${N8N_PROJECT_RENAME_WEBHOOK_TOKEN}
+      N8N_VAULT_REINDEX_WEBHOOK_TOKEN: ${N8N_VAULT_REINDEX_WEBHOOK_TOKEN}
+      READER_API_TOKEN: ${READER_API_TOKEN}
+      QDRANT_URL: "http://qdrant:6333"
+    volumes:
+      # The whole home folder, so n8n's state (.n8n) and cache (.cache)
+      # are writable when it runs as your user.
+      - ./run/n8n:/home/node
+      - ./run/vault/ScheffVault:/vault/ScheffVault
+      - ./run/import:/demo-import:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5678/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    mem_limit: 1g
+
+  spa:
+    build:
+      context: ../spa
+      dockerfile: Dockerfile
+    image: scheff-spa:local
+    restart: unless-stopped
+    user: "${DEMO_UID}:${DEMO_GID}"
+    depends_on:
+      n8n:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8444:8444"
+    environment:
+      SCHEFF_LISTEN_ADDR: ":8444"
+      SCHEFF_VAULT_PATH: /vault/ScheffVault
+      SCHEFF_N8N_BASE_URL: "http://n8n:5678"
+      SCHEFF_N8N_CAPTURE_TOKEN: ${N8N_CAPTURE_WEBHOOK_TOKEN}
+      SCHEFF_N8N_MORNING_BRIEF_TOKEN: ${N8N_MORNING_BRIEF_WEBHOOK_TOKEN}
+      SCHEFF_N8N_CAPTURE_RESOLVE_TOKEN: ${N8N_CAPTURE_RESOLVE_WEBHOOK_TOKEN}
+      SCHEFF_N8N_CAPTURE_UPDATE_TOKEN: ${N8N_CAPTURE_UPDATE_WEBHOOK_TOKEN}
+      SCHEFF_N8N_PROJECT_UPDATE_TOKEN: ${N8N_PROJECT_UPDATE_WEBHOOK_TOKEN}
+      SCHEFF_N8N_PROJECT_RENAME_TOKEN: ${N8N_PROJECT_RENAME_WEBHOOK_TOKEN}
+      SCHEFF_N8N_VAULT_REINDEX_TOKEN: ${N8N_VAULT_REINDEX_WEBHOOK_TOKEN}
+      # Empty: research isn't part of the demo, and the Projects page says so.
+      SCHEFF_N8N_RESEARCH_CREATE_TOKEN: ""
+      SCHEFF_QDRANT_URL: "http://qdrant:6333"
+      SCHEFF_LITELLM_BASE_URL: "http://litellm:4000"
+      LITELLM_MASTER_KEY: ${DEMO_MODEL_KEY}
+      SCHEFF_WRITER_URL: http://127.0.0.1:8445
+      SCHEFF_READER_URL: http://127.0.0.1:8446
+      SCHEFF_OPENWEBUI_URL: ""
+    volumes:
+      - ./run/vault/ScheffVault:/vault/ScheffVault:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8444/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    mem_limit: 128m
+
+  scheff-writer:
+    image: ghcr.io/scheff-of-staff/scheff-writer:0.3.1
+    restart: unless-stopped
+    user: "${DEMO_UID}:${DEMO_GID}"
+    depends_on:
+      litellm:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8445:8445"
+    environment:
+      WRITER_LISTEN: ":8445"
+      WRITER_ROOT: /vault/ScheffVault
+      WRITER_ALLOW_NO_AUTH: "1"
+      WRITER_API_TOKEN: ${WRITER_API_TOKEN}
+      WRITER_LLM_URL: "http://litellm:4000"
+      WRITER_LLM_KEY: ${DEMO_MODEL_KEY}
+      WRITER_MODEL: claude-best
+      WRITER_HOME_URL: http://127.0.0.1:8444/
+      WRITER_PROJECT_URL: http://127.0.0.1:8444/project?slug=
+    volumes:
+      - ./run/vault/ScheffVault:/vault/ScheffVault
+    read_only: true
+    mem_limit: 384m
+
+  scheff-reader:
+    image: ghcr.io/scheff-of-staff/scheff-reader:0.4.2
+    restart: unless-stopped
+    user: "${DEMO_UID}:${DEMO_GID}"
+    depends_on:
+      litellm:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8446:8446"
+    environment:
+      READER_LISTEN: ":8446"
+      READER_ROOT: /vault/ScheffVault
+      READER_ALLOW_NO_AUTH: "1"
+      READER_HOME_URL: http://127.0.0.1:8444/
+      READER_LLM_URL: "http://litellm:4000"
+      READER_LLM_KEY: ${DEMO_MODEL_KEY}
+      READER_LLM_MODEL: research-utility
+      READER_API_TOKEN: ${READER_API_TOKEN}
+      READER_INTAKE_TOKEN: ${READER_INTAKE_TOKEN}
+    volumes:
+      - ./run/vault/ScheffVault:/vault/ScheffVault
+    read_only: true
+    mem_limit: 128m
+
+volumes:
+  qdrant-data:

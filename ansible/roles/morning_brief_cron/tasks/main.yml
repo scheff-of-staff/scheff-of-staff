@@ -1,0 +1,32 @@
+---
+# Role: morning_brief_cron
+#
+# Installs a systemd timer that calls the n8n morning-brief webhook
+# once a day. Pattern mirrors backup_cron. The service script lives
+# in scripts/morning-brief-cron.sh and is synced to the host by
+# scheff_layout, so this role only owns the unit files.
+
+- name: Install scheff-morning-brief.service unit
+  ansible.builtin.template:
+    src: scheff-morning-brief.service.j2
+    dest: /etc/systemd/system/scheff-morning-brief.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload systemd
+
+- name: Install scheff-morning-brief.timer unit
+  ansible.builtin.template:
+    src: scheff-morning-brief.timer.j2
+    dest: /etc/systemd/system/scheff-morning-brief.timer
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload systemd
+
+- name: Enable and start scheff-morning-brief timer
+  ansible.builtin.systemd:
+    name: scheff-morning-brief.timer
+    enabled: "{{ morning_brief_cron_enable }}"
+    state: "{{ 'started' if morning_brief_cron_enable else 'stopped' }}"
+    daemon_reload: true

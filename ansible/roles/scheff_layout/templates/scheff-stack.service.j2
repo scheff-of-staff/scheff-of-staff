@@ -1,0 +1,19 @@
+# Managed by Ansible role scheff_layout. Edits will be overwritten.
+
+[Unit]
+Description=Scheff of Staff control plane stack
+Documentation=https://github.com/anthropics/scheffofstaff
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=true
+WorkingDirectory={{ scheff_root }}
+ExecStart=/usr/bin/docker compose -f compose/docker-compose.yml --env-file .env up -d
+ExecStop=/usr/bin/docker compose -f compose/docker-compose.yml --env-file .env down
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

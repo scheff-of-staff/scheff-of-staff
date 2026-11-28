@@ -1,0 +1,60 @@
+---
+# Scheff of Staff control plane provisioning entry point.
+# Run from your workstation:
+#
+#   ansible-playbook -i ansible/inventory/hosts.yml ansible/site.yml \
+#     --ask-vault-pass
+
+- name: Scheff of Staff control plane provisioning
+  hosts: control_plane
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Confirm host is Ubuntu 24.04 LTS or newer
+      ansible.builtin.assert:
+        that:
+          - ansible_facts["distribution"] == "Ubuntu"
+          - (ansible_facts["distribution_major_version"] | int) >= 24
+        fail_msg: >-
+          This playbook targets Ubuntu Server 24.04 LTS. Refusing to run
+          on {{ ansible_facts["distribution"] }}
+          {{ ansible_facts["distribution_version"] }}.
+
+    # Fail loud at play start if the operator hasn't filled in the
+    # identifiers in vault.yml. Without this, things succeed for a while
+    # and then break in confusing ways much deeper in the play.
+    - name: Confirm operator-specific vault vars are set
+      ansible.builtin.assert:
+        that:
+          - vault_scheff_user is defined
+          - vault_scheff_user | length > 0
+          - vault_scheff_user != "REPLACE-WITH-YOUR-SUDO-USER"
+          - vault_scheff_timezone is defined
+          - vault_scheff_timezone | length > 0
+          - vault_scheff_timezone != "REPLACE-WITH-YOUR-TIMEZONE"
+          - vault_tailnet_name is defined
+          - vault_tailnet_name | length > 0
+          - vault_tailnet_name != "REPLACE-WITH-YOUR-TAILNET.ts.net"
+          - vault_scheff_hostname is defined
+          - vault_scheff_hostname | length > 0
+          - vault_scheff_hostname != "REPLACE-WITH-YOUR-HOST-NAME"
+        fail_msg: |
+          Operator-specific vault variables are missing or still set to
+          their placeholder values. Edit
+            ansible/group_vars/control_plane/vault.yml
+          and provide real values for:
+            vault_scheff_user        (your sudo user, e.g. 'ops')
+            vault_scheff_timezone    (IANA TZ, e.g. 'America/Toronto')
+            vault_tailnet_name       (see https://login.tailscale.com/admin/dns)
+            vault_scheff_hostname    (the server's Tailscale device name)
+          See vault.yml.example for the full template.
+
+  roles:
+    - role: base_os
+    - role: tailscale
+    - role: cockpit
+    - role: docker
+    - role: scheff_layout
+    - role: backup_cron
+    - role: morning_brief_cron

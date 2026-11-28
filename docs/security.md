@@ -1,0 +1,221 @@
+# Security Model
+
+Security assumptions, posture, and known limits for the MVP. Update whenever the trust boundary or threat model changes.
+
+## Threat model
+
+| Adversary | In scope? | Mitigation |
+|---|---|---|
+| Untrusted Internet | Yes | No public exposure; Tailscale-only |
+| Untrusted email / prompt injection | Yes | Read-only Gmail scope; sanitized prompts; no tool execution |
+| Compromised LLM provider | Partial | No secrets in prompts; minimum data sent; spend caps |
+| Hostile co-resident on the LAN | Yes | Services bound to `tailscale0` or `scheff-net`; UFW default-deny |
+| Hostile package supply chain | Partial | Pinned versions + digests; Trivy/OSV scans; minimum deps |
+| Physical access to the host | Out of scope (MVP) | Disk encryption deferred |
+| Insider | Out of scope (single user) | — |
+
+## Controls
+
+### Network
+- All app services bound to `scheff-net` (internal Docker network) or `tailscale0`.
+- Caddy is the only ingress; binds `tailscale0` and terminates TLS using Tailscale-issued certs.
+- UFW default-deny inbound; explicit allow on `tailscale0`.
+
+### Authentication
+- SSH: key-only, root disabled, password auth disabled.
+- Open WebUI: signup disabled, admin = the operator.
+- n8n: built-in auth; reachable only behind Caddy on Tailscale.
+- Cockpit: PAM via the operator system user (`vault_scheff_user`); bound to `tailscale0`.
+
+### Secrets
+- `.env` mode `0600` on host; never in git.
+- Ansible vault encrypts provisioning secrets. `make vault-init` and
+  `make vault-fill` (`scripts/vault_keys.py`) generate each token and
+  password independently (192 random bits, hex). They never print a
+  value or write one to disk unencrypted: the plain text and the vault
+  password pass to `ansible-vault` through pipes, and the new vault
+  replaces the old one only after it decrypts back to the same text.
+  Optional API tokens stay empty (API off) until asked for by name.
+- LiteLLM holds provider keys server-side; Open WebUI never sees them.
+- n8n credential store encrypted with `N8N_ENCRYPTION_KEY`.
+
+### Email handling (phase 2)
+- OAuth scope `gmail.readonly` only.
+- Workflow operates on metadata + snippets, not bodies; nothing archived raw.
+- Prompt-injection-resistant preamble (see [CONTRIBUTING.md](../CONTRIBUTING.md), "Untrusted content").
+- Two separate Gmail credentials, both read-only: n8n's (`gmail_summary`)
+  and scheff-intake's (below). Neither container sees the other's.
+
+### Intake (scheff-intake)
+
+- **Read-only twice over.** Its only Gmail calls are `messages.list`
+  and `messages.get`, and a token granted any scope beyond
+  `gmail.readonly` is refused, at consent (`make auth`) and at every
+  token refresh, so a wider grant can't creep in later.
+- **Its own credential.** A Desktop OAuth client used by nothing else;
+  consent runs once on the controller (loopback redirect, PKCE, random state)
+  and the refresh token lives only in the vault and the intake
+  container's environment.
+- **Not reachable.** No host port and no Tailscale Serve: only n8n's
+  schedule calls it, over the compose network, with
+  `vault_intake_api_token`.
+- **Routes, doesn't interpret.** Captures get sender, subject and
+  Gmail's snippet (never the body), research requests get the parsed
+  body, newsletters go whole to the reader, which allowlists senders
+  before any model sees the text. All of it is untrusted input to those
+  pipelines, as before.
+- **Metadata-only logs**: counts, message keys, HTTP statuses. Response
+  bodies from destinations are never read into errors.
+- **Reader intake token** (`vault_reader_intake_token`) opens only the
+  reader's newsletter endpoint, and the reader's other tokens don't
+  open it.
+
+### Logging
+- No prompt or response content in logs.
+- Metadata only: timestamp, provider, model alias, request count, token estimate, status. See [CONTRIBUTING.md](../CONTRIBUTING.md), "Logging".
+
+### Writer (scheff-writer)
+
+- **Signed in, not just on the tailnet.** A shared token (vault-held)
+  gates every page and API call. Browsers get an HttpOnly,
+  SameSite=Strict, Secure cookie holding an HMAC of the token.
+- **No cross-site writes.** Go's `CrossOriginProtection` rejects
+  state-changing requests that don't come from the writer's own pages.
+- **Write scope is the boundary.** Slugs and file names are validated
+  and every path is re-checked after cleaning; the writer can touch only
+  a project's body and its `revisions/`, `sources/`, `attachments/` and
+  `chat.md`. Images are checked by content (magic bytes), not by name.
+- **Drafts are untrusted model input.** Transform output is shown for
+  review and saved only on Accept; chat never edits the draft.
+- **Sources never fetched by the writer itself.** URL sources go
+  through forager's address guard. Fetched pages, pasted text and
+  PDFs are framed as untrusted in the extraction prompts (ported
+  unchanged from the ingest workflow) and the model returns JSON only.
+  PDF uploads are checked by content (`%PDF-`), capped at 30 MB,
+  read in memory and never stored; only the extract is saved.
+- **The JSON API is a separate credential.** `/api/v1/` is off unless
+  `vault_writer_api_token` is set, and it accepts only that token (as a
+  bearer header). The sign-in token and cookie don't work there, and
+  the API token works nowhere else, so a script's access can be revoked
+  without signing the browser out. Calls are capped (1 MiB body,
+  `WRITER_API_MAX_CONCURRENT` in flight, 429 beyond), the model is
+  limited to `WRITER_API_MODELS`, unknown projects are 404 (never
+  created), and logs carry metadata only. Callers can pass
+  `"history": false, "persist": false` so automated runs (red-team
+  probes, batch jobs) neither read nor write a project's `chat.md`.
+
+### Reader (scheff-reader)
+
+- **Signed in, not just on the tailnet**, as the writer: a vault-held
+  token gates every page and action; the browser cookie holds an HMAC
+  of it. Cross-site writes are refused (`CrossOriginProtection`).
+- **Write scope is the boundary.** Item paths are a known folder plus a
+  validated file name, re-checked after cleaning; the reader writes only
+  `07_Reading/` and `06_Reference/interests.md`.
+- **`06_Reference/` only on an operator action.** The reader adds or
+  removes an interest when you do it in its UI, never on its own
+  judgment (contracts 0.2): it reads untrusted web and newsletter text,
+  so it must not be able to steer its own inputs.
+- **Item text is untrusted** and escaped on every page (`javascript:`
+  links neutralised).
+- **The gather can't reach the host's network.** RSS feeds are fetched
+  with a non-public-address guard on every connection (as forager has);
+  web pages go through forager. Model output (RSS classification) is
+  parsed as JSON and used only for scores and labels.
+- **API token** (`vault_reader_api_token`): the only credential
+  `/api/v1/` accepts (except the newsletter endpoint), and accepted
+  nowhere else. n8n holds it to start the gather and to save links
+  (`POST /api/v1/saved`): the reader is the only writer of
+  `07_Reading/`, and it writes every saved value quoted with newlines
+  folded, so a captured link's text (which can come from email) can't
+  add front-matter lines.
+
+### Research network
+
+See [research-network.md](research-network.md) and [research.md](research.md).
+
+- **Untrusted input everywhere.** Research requests (email/form/chat)
+  and every fetched page are framed as untrusted data in prompts. Model
+  output is parsed as JSON and schema-validated before any write.
+- **Write scope is the boundary.** scheff-runner can write only
+  `04_Projects/<slug>.md` and `04_Projects/<slug>/research/**`, with a
+  slug regex and a post-clean path-prefix check.
+- **No internal fetches (SSRF).** forager's fetcher refuses loopback,
+  RFC 1918, link-local (including cloud metadata), multicast, ULA and
+  100.64.0.0/10 addresses on every connection, including redirects.
+- **The validator is a quality gate, not a security control.** It
+  reduces unsupported claims; it doesn't stop a malicious source from
+  being quoted. The write scope above is the boundary.
+- **Spend caps.** Each project has `budget_usd`; the runner checks
+  LiteLLM-reported spend before every model call and parks the project
+  when it's reached.
+- **Least-privilege credentials.** The runner holds a LiteLLM key and its
+  own forager token only. The OpenWebUI API key lives in n8n (for
+  publishing). Separate shared secrets for the runner and the
+  research-create webhook.
+- **n8n API key (admin-level).** `vault_n8n_api_key` gives full n8n
+  API access. It is rendered into `.env` as `SCHEFF_N8N_API_KEY` and
+  used only by `workflows/_loader/retire.sh`, which hands it to a single
+  `docker exec` by variable name; no container has it in its
+  environment. Rotate it in n8n (Settings → n8n API) if exposed.
+- **One forager token per caller, each held to its providers.** The
+  runner, the writer and the reader each have their own
+  token (`vault_forager_{runner,writer,reading}_token`); forager logs
+  which caller asked and signs callbacks with that caller's token. The
+  writer may only fetch the URLs it is given (`seeds`); only the runner
+  and the reading list may run paid Tavily searches. A request outside
+  a caller's providers is refused (403). Rotate one token without
+  touching the others.
+- **Third-party query disclosure.** Search queries (derived from your
+  request) are sent to Tavily. Don't put anything in a research request
+  you wouldn't type into a search engine.
+- **OpenWebUI tool.** "Start Research" is enabled per chat, not
+  globally. It's admin-only and hard-capped ($3, brief/standard, 5 per
+  day), and the webhook re-validates input. An enabled tool in a chat
+  could still be triggered by injected text in that chat's context;
+  the caps bound the damage.
+- **Transcript retention.** R1 persists no conversation transcripts.
+  When resumable agents land (R4), transcripts live only on the
+  runner's volume with a 14-day prune (signed off 2026-11-15).
+
+### Demo (`make demo`)
+
+A separate stack for trying Scheff on fictional data
+([demo/README.md](../demo/README.md)):
+- **Network:** every port is published on `127.0.0.1` only (a config
+  test enforces this).
+- **Model:** the gateway is the stub model, which makes no outbound
+  calls.
+- **Credentials:** none are real. `scripts/demo.py` generates random
+  tokens into `demo/.env` (mode 0600, gitignored, never printed).
+- **Logins:** the writer and reader skip their login page
+  (`*_ALLOW_NO_AUTH=1`); their APIs still require tokens.
+- **Users:** containers that write the vault run as the invoking user.
+- **Left out:** no Gmail, no Open WebUI and no web fetching (forager is
+  absent), so the demo can't reach or leak anything beyond the
+  machine.
+
+The accepted risk is that anyone with a shell on the machine can use
+the demo. That is the same as the real stack's loopback ports before
+Tailscale Serve.
+
+## Known gaps / accepted risk (MVP)
+
+- No disk encryption on host.
+- No SIEM or alerting.
+- Single user; no RBAC beyond what individual services provide natively.
+- Backups stored locally, unencrypted.
+
+- **Article source-ingest SSRF (closed, P2d).** URL sources are fetched
+  only by forager, which refuses non-public addresses. The n8n
+  `source_ingest` workflow that fetched without that guard was retired
+  with the dashboard's editor (`workflows/_loader/retire.sh`).
+
+## Review triggers
+
+Re-read this doc before:
+- Adding a new external integration.
+- Granting any write/send/delete scope.
+- Adding a non-the operator user.
+- Enabling Open WebUI tools/functions.
+- Exposing any service outside Tailscale.

@@ -1,0 +1,56 @@
+{
+  "name": "Scheff Research Create",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "research-create",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "e2c3d4e5-f6a7-4b80-9c91-000000000001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "webhookId": "scheff-research-create"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Research create — start a research project from the SPA form (and,\n// later, the OpenWebUI start_research tool). Produces the same\n// kind: research project file as workflows/research_intake.json, then\n// nudges the runner (best-effort; the runner also scans every 2 min).\n//\n// Input (JSON body):\n//   title       string, required, <= 100 chars\n//   request     string, optional, <= 8000 chars (the directive)\n//   level       brief | standard | deep (default standard)\n//   budget_usd  number, optional, 0 < n <= 100 (default by level)\n//   seeds       [url], optional, http(s) only, max 20\n//   source      spa | openwebui | email (recorded for provenance)\n//   source_email_id, source_email_from\n//               with source email (scheff-intake, P5b): the request\n//               email, recorded as research_intake recorded it\n//   validate    boolean, optional (default true): run the R2 validator\n//\n// The request text is UNTRUSTED. It is written verbatim into the vault\n// and only ever read by the runner inside an untrusted-data framing.\n\nconst fs = require('fs');\nconst path = require('path');\nconst http = require('http');\n\nconst expected = $env.N8N_RESEARCH_CREATE_WEBHOOK_TOKEN;\nconst first = $input.first().json;\nconst headers = first.headers || {};\nconst received = headers['x-scheff-token'] || headers['X-Scheff-Token'];\nif (!expected || received !== expected) {\n  throw new Error('Unauthorized: invalid or missing X-Scheff-Token header');\n}\n\nconst body = first.body || {};\nconst PROJECTS_DIR = '/vault/ScheffVault/04_Projects';\nconst DEFAULT_BUDGET = { brief: 1, standard: 3, deep: 8 };\nconst SLUG_MAX = 40;\n\nconst title = String(body.title || '').replace(/\\s+/g, ' ').trim();\nif (!title) throw new Error('Bad request: title is required');\nif (title.length > 100) throw new Error('Bad request: title too long (max 100)');\nlet request = String(body.request || '').trim();\nif (request.length > 8000) throw new Error('Bad request: request too long (max 8000)');\nlet level = String(body.level || 'standard').toLowerCase();\nif (!(level in DEFAULT_BUDGET)) level = 'standard';\nlet budget = DEFAULT_BUDGET[level];\nif (body.budget_usd !== undefined && body.budget_usd !== null && body.budget_usd !== '') {\n  const n = Number(body.budget_usd);\n  if (!isFinite(n) || n <= 0 || n > 100) throw new Error('Bad request: budget_usd must be > 0 and <= 100');\n  budget = n;\n}\nconst validate = !(body.validate === false || ['false', 'no', 'off', '0'].includes(String(body.validate).toLowerCase()));\nconst source = ['spa', 'openwebui', 'email'].includes(String(body.source)) ? String(body.source) : 'api';\n// An email request keeps its provenance (P5b). The id must look like a\n// message id and the sender is folded to one line; without a valid id\n// the request is recorded as plain api.\nconst emailId = String(body.source_email_id || '');\nconst fromEmail = source === 'email' && /^[A-Za-z0-9_-]{1,128}$/.test(emailId);\nconst emailFrom = String(body.source_email_from || '').replace(/[\\r\\n]+/g, ' ').trim().slice(0, 300);\nconst seeds = [];\nfor (const raw of (Array.isArray(body.seeds) ? body.seeds : [])) {\n  const u = String(raw || '').trim().replace(/[.,;:!?)\\]}'\"`]+$/, '');\n  if (!/^https?:\\/\\/[^\\s]+$/.test(u) || seeds.includes(u)) continue;\n  seeds.push(u);\n  if (seeds.length >= 20) break;\n}\n\nfunction slugify(s) {\n  let out = String(s || '').toLowerCase()\n    .normalize('NFKD').replace(/[̀-ͯ]/g, '')\n    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')\n    .slice(0, SLUG_MAX).replace(/-+$/g, '');\n  if (!/^[a-z0-9]/.test(out)) out = 'research';\n  return out;\n}\nfunction yamlEscape(s) {\n  return '\"' + String(s == null ? '' : s).replace(/\\\\/g, '\\\\\\\\').replace(/\"/g, '\\\\\"').replace(/\\n/g, ' ') + '\"';\n}\n\nfs.mkdirSync(PROJECTS_DIR, { recursive: true });\nconst base = slugify(title);\nlet slug = base;\nlet k = 2;\nwhile (fs.existsSync(path.join(PROJECTS_DIR, slug + '.md'))) {\n  const suffix = '-' + k++;\n  slug = base.slice(0, SLUG_MAX - suffix.length).replace(/-+$/g, '') + suffix;\n}\n\nconst iso = new Date().toISOString();\nconst directiveLine = (request || title).replace(/\\s+/g, ' ').slice(0, 300);\nconst front = [\n  '---',\n  'created: ' + iso,\n  'type: project',\n  'kind: research',\n  'status: active',\n  'research_status: requested',\n  'level: ' + level,\n  'budget_usd: ' + budget,\n  'spend_usd: 0',\n  'validate: ' + validate,\n  'started: ' + iso.slice(0, 10),\n  ...(fromEmail\n    ? ['source: research-intake', 'source_email_id: ' + yamlEscape(emailId), 'source_email_from: ' + yamlEscape(emailFrom)]\n    : ['source: research-' + (source === 'email' ? 'api' : source)]),\n  'directive: ' + yamlEscape(directiveLine),\n  'seeds: [' + seeds.map(yamlEscape).join(', ') + ']',\n  'tags:',\n  '  - project',\n  '  - research',\n  '---',\n].join('\\n');\nconst content = front + '\\n\\n# ' + title + '\\n\\n'\n  + '## Request\\n\\n' + (request || '_(no body)_') + '\\n\\n'\n  + (seeds.length ? '## Seeds\\n\\n' + seeds.map(u => '- ' + u).join('\\n') + '\\n\\n' : '')\n  + '## Research\\n\\n_Awaiting the runner (R1). Status: requested._\\n\\n'\n  + '## Log\\n\\n'\n  + '- **' + iso + '** — ' + (fromEmail ? 'intake from ' + emailFrom.replace(/[<>]/g, '') : 'created from ' + (source === 'email' ? 'api' : source)) + ' · level ' + level + ' · budget $' + budget\n  + ' · ' + seeds.length + ' seed' + (seeds.length === 1 ? '' : 's') + (validate ? '' : ' · validation off') + '\\n';\nfs.writeFileSync(path.join(PROJECTS_DIR, slug + '.md'), content);\n\n// Best-effort nudge; failure only delays the run until the next scan.\nlet nudged = false;\nconst token = $env.RUNNER_TOKEN || '';\nif (token) {\n  nudged = await new Promise((resolve) => {\n    const payload = JSON.stringify({ slug });\n    const req = http.request({ hostname: 'scheff-runner', port: 8080, path: '/jobs', method: 'POST', timeout: 5000,\n      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload), 'X-Runner-Token': token } },\n      (res) => { res.resume(); resolve(res.statusCode === 202); });\n    req.on('error', () => resolve(false));\n    req.on('timeout', () => { req.destroy(); resolve(false); });\n    req.write(payload);\n    req.end();\n  });\n}\n\nreturn [{ json: { slug, path: '04_Projects/' + slug + '.md', level, budget_usd: budget, seeds: seeds.length, validate, nudged } }];\n"
+      },
+      "id": "e2c3d4e5-f6a7-4b80-9c91-000000000002",
+      "name": "Validate + Create Project",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate + Create Project",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true,
+    "executionTimeout": 30
+  },
+  "tags": []
+}

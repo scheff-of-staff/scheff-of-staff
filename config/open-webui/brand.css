@@ -1,0 +1,80 @@
+/* ==========================================================================
+   SCHEFF OF STAFF × TRACKED THERAPY — OPEN WEBUI BRAND OVERRIDE
+   --------------------------------------------------------------------------
+   Loaded automatically by Open WebUI via /static/custom.css. Lives in
+   the image at /app/build/static/custom.css; overlaid by our custom
+   Dockerfile (compose/open-webui/Dockerfile).
+
+   PHILOSOPHY: light-touch. Open WebUI v0.9.5 has its own light/dark
+   theme system with well-tuned defaults. We add accent colors and the
+   attribution footer; we don't fight the underlying theme. Earlier
+   attempts at full surface override produced incoherent rendering in
+   dark mode (user-message bubbles became unreadable when our forced
+   light bg met v0.9.5's dark-mode text color).
+
+   If you want the full Tracked Therapy navy/orange/white look, switch
+   to LIGHT mode in Open WebUI (avatar → Settings → General → Theme).
+   ========================================================================== */
+
+/* --- Tracked Therapy palette (must match design/tokens.css) -------------- */
+:root {
+    --tt-primary: #122C42;        /* Midnight Trail Blue */
+    --tt-accent: #F05A28;         /* Adrenaline Orange */
+    --tt-accent-hover: #d94d1f;
+    --tt-bg-base: #FFFFFF;        /* Fresh Powder White */
+    --tt-bg-sec: #E2E8F0;         /* Frostbite Grey */
+    --tt-text-main: #1A202C;      /* Carbon Black */
+    --tt-text-light: #F8FAFC;
+    --tt-text-muted: #5C6776;
+    --tt-border: #CBD5E0;
+}
+
+/* --- Primary action buttons (orange in both light + dark) ---------------- */
+button[type="submit"],
+button.primary,
+button[class*="primary"],
+.btn-primary {
+    background-color: var(--tt-accent) !important;
+    border-color: var(--tt-accent) !important;
+    color: var(--tt-bg-base) !important;
+}
+button[type="submit"]:hover,
+button.primary:hover,
+button[class*="primary"]:hover,
+.btn-primary:hover {
+    background-color: var(--tt-accent-hover) !important;
+    border-color: var(--tt-accent-hover) !important;
+}
+
+/* --- Links and accents (orange in both modes) ---------------------------- */
+a {
+    color: var(--tt-accent);
+}
+a:hover {
+    color: var(--tt-accent-hover);
+}
+
+/* --- Selection highlight (orange) ---------------------------------------- */
+::selection {
+    background: var(--tt-accent);
+    color: var(--tt-bg-base);
+}
+
+/* --- Attribution footer --------------------------------------------------
+   Required nod to the upstream projects we're standing on. Pure-CSS
+   ::after pseudo-element so it's part of every page render without
+   touching the SvelteKit app. Subtle, fixed bottom-right, always
+   visible. See ATTRIBUTIONS.md for the full third-party credits. */
+body::after {
+    content: "Powered by Open WebUI · LiteLLM · n8n";
+    position: fixed;
+    bottom: 6px;
+    right: 14px;
+    font-size: 0.7rem;
+    color: var(--tt-text-muted);
+    opacity: 0.55;
+    pointer-events: none;
+    z-index: 9999;
+    font-family: var(--font-mono, monospace);
+    letter-spacing: 0.02em;
+}

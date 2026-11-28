@@ -1,0 +1,11 @@
+# Test dependencies for `make test` and CI, pinned exactly (CONTRIBUTING.md,
+# "Dependencies"). Install with: pip install -r tests/requirements.txt
+# pytest: the test runner. PyYAML: the config tests parse compose,
+# Ansible and front matter.
+pytest==9.0.3
+PyYAML==6.0.3
+# pygments is a transitive dep of pytest. We pin it explicitly because
+# osv-scanner reports a fabricated 2.9.0 version for unpinned transitive
+# deps (PYSEC-2023-117, GHSA-5239-wwwm-4pmq) — pip would install a clean
+# version regardless, but the explicit pin keeps the scan green.
+Pygments==2.21.0

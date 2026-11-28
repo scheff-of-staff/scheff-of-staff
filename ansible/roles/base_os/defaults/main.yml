@@ -1,0 +1,20 @@
+---
+# Defaults for role base_os. Override in inventory/group_vars as needed.
+
+# Drop NOPASSWD sudoers for {{ scheff_user }}. Required because
+# password_lock: true on the user account leaves no path to sudo without it.
+base_os_passwordless_sudo: true
+
+# Interface UFW allows unrestricted inbound traffic on (Tailscale).
+# Rule is installed even before tailscale is up; takes effect once
+# the interface appears.
+base_os_tailscale_interface: tailscale0
+
+# Packages installed by this role.
+base_os_packages:
+  - ufw
+  - unattended-upgrades
+  # `make` is used by the project Makefile (`make up`, `make ps`, etc.)
+  # which wraps the docker compose commands. Tiny package; saves a
+  # surprise apt install on every fresh host.
+  - make

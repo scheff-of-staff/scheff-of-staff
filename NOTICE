@@ -1,0 +1,9 @@
+Scheff of Staff
+Copyright 2026 Scheff of Staff maintainers
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It runs alongside third-party components under their own licenses
+(Open WebUI, LiteLLM, n8n, PostgreSQL and others) and bundles a few
+Go libraries and brand assets; ATTRIBUTIONS.md lists each one, its
+license and any obligations.

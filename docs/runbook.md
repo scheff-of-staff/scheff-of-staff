@@ -1,0 +1,180 @@
+# Runbook
+
+Per-service recovery, backup, and restore procedures.
+
+## Service documentation template
+
+Every new service must document the following ([CONTRIBUTING.md](../CONTRIBUTING.md)):
+
+```text
+Purpose:
+Ports:
+Volumes:
+Environment variables:
+Secrets required:
+How to start/stop:
+How to back up:
+How to restore:
+Security considerations:
+```
+
+## Postgres
+
+- **Purpose:** Authoritative store for Open WebUI, LiteLLM, and n8n. One container, three application databases (`openwebui`, `litellm`, `n8n`) each owned by a per-service user — services cannot read each other's tables.
+- **Ports:** `5432/tcp` inside `scheff-net` only. Not published to the host.
+- **Volumes:**
+  - `../data/postgres` → `/var/lib/postgresql/data` (state — the database files).
+  - `../config/postgres/init` → `/docker-entrypoint-initdb.d` (read-only init scripts that create the per-service users/dbs on first start).
+- **Environment variables:** `POSTGRES_SUPERUSER`, `POSTGRES_SUPERUSER_PASSWORD`, plus three triplets `POSTGRES_{OPENWEBUI,LITELLM,N8N}_{USER,PASSWORD,DB}`. Full list in `.env.example`.
+- **Secrets required:** every `*_PASSWORD` variable above. Vault-encrypted under Ansible.
+- **How to start/stop:** `make up` for the whole stack, or `docker compose -f compose/docker-compose.yml --env-file .env up -d postgres` / `stop postgres` to act on this service alone.
+- **How to back up:** `make backup` (or `scripts/backup.sh`) runs `pg_dump --no-owner --no-acl` against each application database, gzips to `backups/postgres/<db>-YYYY-MM-DD.sql.gz`. The superuser db is intentionally not dumped. Retention 14 days.
+- **How to restore:** `make restore-check` validates dumps restore cleanly into a throwaway container; for a real restore against the live stack, `docker compose exec postgres psql -U "$POSTGRES_SUPERUSER" -c 'CREATE DATABASE "<db>";'` then `gunzip -c backups/postgres/<db>-<date>.sql.gz | docker compose exec -T postgres psql -U "$POSTGRES_SUPERUSER" -d <db>`.
+- **Security considerations:** container-internal network only — no host port to scan. Per-service users prevent lateral reads. `init/` scripts run once on first start; rotating any password later requires `ALTER ROLE` against the live db, the .env update, and a `docker compose up -d --force-recreate` of the consuming service.
+
+## LiteLLM
+
+- **Purpose:** Model gateway. Every chat call from Open WebUI and every workflow LLM call from n8n goes through `http://litellm:4000/v1/chat/completions`. Today configured with OpenAI and Anthropic; adding a provider is a `config/litellm/config.yaml` edit, not a code change.
+- **Ports:** `4000/tcp` inside `scheff-net` only. Not published to the host.
+- **Volumes:** `../config/litellm/config.yaml` → `/app/config.yaml` (read-only).
+- **Environment variables:** `LITELLM_MASTER_KEY` (the front-door key Open WebUI and n8n use), `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DATABASE_URL` (rendered from `POSTGRES_LITELLM_*`).
+- **Secrets required:** all four env vars above.
+- **How to start/stop:** `docker compose ... up -d litellm`. Healthcheck hits `/health/liveliness`. Reload after a config edit: `docker compose restart litellm`.
+- **How to back up:** durable state lives in the `litellm` Postgres database (captured by `scripts/backup.sh`). `config.yaml` is in this repo and gets re-deployed by Ansible — nothing extra to capture.
+- **How to restore:** restore the `litellm` Postgres dump (see Postgres above), then `make up`. `config.yaml` comes from the repo via Ansible's `scheff_layout` role on the next play.
+- **Security considerations:** `LITELLM_MASTER_KEY` is the single secret guarding all model calls — leaking it spends money on the operator's behalf. Rotate via `.env` then `docker compose up -d --force-recreate litellm open-webui n8n` (every client needs the new value). Provider API keys never leave the container. Open WebUI's `OPENAI_API_KEY` is intentionally set to `LITELLM_MASTER_KEY` — same secret, two places.
+
+## Open WebUI
+
+- **Purpose:** The chat UI the operator uses to talk to Scheff. Routes every chat call through LiteLLM; never holds a provider key directly.
+- **Ports:** `8080/tcp` inside `scheff-net`. Exposed to the host via Caddy as `https://${CADDY_CHAT_HOST}/`.
+- **Volumes:** `../data/open-webui` → `/app/backend/data` (user preferences, locally-stored chat history, uploaded files).
+- **Environment variables:** `WEBUI_SECRET_KEY` (signs sessions), `WEBUI_AUTH`, `ENABLE_SIGNUP`, `OPENAI_API_BASE_URL` (points at litellm), `OPENAI_API_KEY` (set to `LITELLM_MASTER_KEY`), `DATABASE_URL` (Postgres). `ENABLE_OLLAMA_API`, `ENABLE_RAG_WEB_SEARCH`, `ENABLE_IMAGE_GENERATION`, `ENABLE_COMMUNITY_SHARING` are all forced to `false` (CONTRIBUTING.md ("Security")).
+- **Secrets required:** `WEBUI_SECRET_KEY`, `LITELLM_MASTER_KEY` (consumed as `OPENAI_API_KEY`), `POSTGRES_OPENWEBUI_PASSWORD` (inside `DATABASE_URL`).
+- **How to start/stop:** `docker compose ... up -d open-webui`. Healthcheck hits `/health`. After `WEBUI_SECRET_KEY` rotation, all existing sessions are invalidated.
+- **How to back up:** state spans two locations — the `openwebui` Postgres database (captured by `backup.sh`) and `data/open-webui` (also captured into `backups/data/open-webui-YYYY-MM-DD.tar.gz`). Both must be restored together to get a consistent picture.
+- **How to restore:** restore the `openwebui` Postgres dump, then `tar -xzf backups/data/open-webui-<date>.tar.gz -C data/` to put `data/open-webui/` back, then `make up`.
+- **Security considerations:** `ENABLE_SIGNUP=false` is the only thing keeping random Tailscale users off the chat. UFW restricts 80/443 to `tailscale0` inbound, so the surface is "anyone on the operator's tailnet" — keep the tailnet small. Sessions are HMAC'd with `WEBUI_SECRET_KEY`; rotating it logs everyone out.
+
+## n8n
+
+- **Purpose:** Workflow runtime. Hosts the three Sub-project D webhooks (`/webhook/capture`, `/webhook/gmail-summary`, `/webhook/morning-brief`) and any future automation. Reads from and writes to the vault.
+- **Ports:** `5678/tcp` inside `scheff-net`. Exposed to the host via Caddy as `https://${CADDY_FLOW_HOST}/`.
+- **Volumes:**
+  - `../data/n8n` → `/home/node/.n8n` (workflow definitions, encrypted credential store, internal sqlite).
+  - `../vault/ScheffVault` → `/vault/ScheffVault` (read/write — captures and briefs land here).
+- **Environment variables:** `DB_TYPE`, `DB_POSTGRESDB_{HOST,PORT,DATABASE,USER,PASSWORD}`, `N8N_ENCRYPTION_KEY`, `N8N_HOST`, `N8N_PROTOCOL`, `N8N_PORT`, `WEBHOOK_URL`, `N8N_PROXY_HOPS`, `GENERIC_TIMEZONE`, `TZ`, the four telemetry-off flags, and the workflow secrets `LITELLM_MASTER_KEY`, `N8N_CAPTURE_WEBHOOK_TOKEN`, `N8N_GMAIL_WEBHOOK_TOKEN`, `N8N_MORNING_BRIEF_WEBHOOK_TOKEN`.
+- **Secrets required:** `DB_POSTGRESDB_PASSWORD`, `N8N_ENCRYPTION_KEY` (encrypts the credential store at rest — **do not lose this**), `LITELLM_MASTER_KEY`, and the three webhook tokens (one per workflow per CONTRIBUTING.md ("Least privilege")).
+- **How to start/stop:** `docker compose ... up -d n8n`. After a fresh restore, re-import `workflows/*.json` from the n8n UI (it upserts by node id, so re-importing is idempotent).
+- **How to back up:** state lives in three places — the `n8n` Postgres db (captured by `backup.sh`), `data/n8n` (also captured), and any credentials stored only inside n8n (e.g., the Gmail OAuth credential) which sit inside `data/n8n` encrypted with `N8N_ENCRYPTION_KEY`. The workflow JSON files are in this repo.
+- **How to restore:** restore the `n8n` Postgres dump and `tar -xzf backups/data/n8n-<date>.tar.gz -C data/`. **The `N8N_ENCRYPTION_KEY` in `.env` must match the key that was active when `data/n8n` was tarred** — otherwise OAuth credentials are unreadable and have to be recreated in the n8n UI. After restore, re-import the workflow JSON if any was edited in the UI since the last commit.
+- **Security considerations:** the Gmail OAuth credential must scope to `gmail.readonly` only (CONTRIBUTING.md, "Untrusted content") — never `gmail.send`/`modify`/`labels`. Workflow webhooks are token-gated with three distinct shared secrets per CONTRIBUTING.md ("Least privilege") so a leaked token compromises exactly one workflow. n8n's per-execution logs are disabled on all three D-workflows so capture text and email snippets never sit in the n8n state (CONTRIBUTING.md ("Logging")). If you re-enable error capture in the n8n UI for live debugging, revert before saving the workflow back to disk.
+
+## Scheff SPA
+
+- **Purpose:** Read-only Go-rendered web UI for the vault. Surfaces today's morning brief, recent captures, and recent Gmail summaries in one place so the operator can consume Scheff's output from any tailnet device (Mac, iPad, iPhone) without setting up vault sync.
+- **Ports:** `8444/tcp` inside `scheff-net`, published to `127.0.0.1:8444` on the host. Tailscale Serve fronts it at `https://<host>.<tailnet>.ts.net:8444/`.
+- **Volumes:** `../vault/ScheffVault` → `/vault/ScheffVault` **read-only**. No write path from the SPA today.
+- **Environment variables:** `SCHEFF_LISTEN_ADDR` (default `:8444`), `SCHEFF_VAULT_PATH` (default `/vault/ScheffVault`), `SCHEFF_WRITER_URL` (scheff-writer base URL: project pages link there and old `/article` URLs redirect there; empty hides the links), `SCHEFF_READER_URL` (scheff-reader base URL: `/reading` and `/reading/saved` redirect there), plus the n8n webhook tokens and `SCHEFF_OPENWEBUI_URL` set in compose.
+- **Secrets required:** none. Auth is provided by Tailscale (only tailnet members reach the URL).
+- **How to start/stop:** `docker compose ... up -d spa`. Built locally from `spa/Dockerfile` — no registry push. To rebuild after editing Go source or static assets: `docker compose ... build spa && docker compose ... up -d spa`.
+- **How to back up:** nothing to back up. The Go binary is built from source on every deploy; static assets (logo, CSS) live in `spa/static/` in the repo. The vault it reads is backed up by `scripts/backup.sh`.
+- **How to restore:** re-deploy via Ansible; the SPA image rebuilds itself.
+- **Security considerations:** read-only mount means a compromise can't write to the vault. The container runs as uid 1000 (`scheff` user inside the image). No outbound network calls from the SPA — purely serves embedded assets and reads the vault filesystem. Future write actions (quick capture from the SPA, mark-as-read, etc.) will need their own threat model when they land; today there is no attack surface beyond "render Markdown."
+
+## scheff-writer
+
+- **Purpose:** Standalone writing surface (sibling repo `scheff-writer`): Markdown editor with live preview, autosave and revision history, Transform, writing-assistant chat, image paste, and sources (add by URL through forager, pasted text, or PDF upload). The only writing surface since P2d: the dashboard links each project to it (`SCHEFF_WRITER_URL`) and redirects old `/article` URLs.
+- **Ports:** `8445/tcp` inside `scheff-net`, published to `127.0.0.1:8445`. Tailscale Serve fronts it at `https://<host>.<tailnet>.ts.net:8445/`.
+- **Volumes:** `../vault/ScheffVault` → `/vault/ScheffVault` **read-write**. Writes are limited by its store to a project's `04_Projects/<slug>.md` body (front matter and `## Log` preserved) and `04_Projects/<slug>/{revisions,sources,attachments}/` plus `chat.md`. Reads `06_Reference/profile.md` and `tone/`.
+- **Environment variables:** `WRITER_TOKEN`, `WRITER_IMAGE_TAG` (default `0.3.1`), `WRITER_HOME_URL`, `WRITER_PROJECT_URL`; model settings come from `LITELLM_MASTER_KEY` and `SCHEFF_TRANSFORM_MODEL`. Optional JSON API: `WRITER_API_TOKEN` (off when empty), `WRITER_API_MODELS` (allowed model aliases), `WRITER_API_MAX_CONCURRENT` (default 4). URL sources: `WRITER_FORAGER_URL` (set in compose to `http://forager:8090`) and `WRITER_FORAGER_TOKEN` (= `FORAGER_WRITER_TOKEN`, limited to the `seeds` provider); they need forager 0.5.0+ running (`make research-up`). Memory limit 384m (30 MB PDFs).
+- **Secrets required:** `vault_writer_token` in `vault.yml` (generated by `make vault-init` / `make vault-fill`). The writer refuses to start without it. Optional `vault_writer_api_token` turns on the JSON API; it must differ from the sign-in token, or the writer refuses to start.
+- **How to start/stop:** image is built in the scheff-writer repo and shipped with `make ship` there (no registry). Then `make writer-up` / `make writer-logs` on the host; stop with `docker compose ... --profile writer stop scheff-writer`. Upgrade: ship the new tag, bump `scheff_writer_image_tag`, deploy, `make writer-up`.
+- **How to back up:** nothing beyond the vault, which `scripts/backup.sh` covers.
+- **How to restore:** restore the vault, re-ship the image, `make writer-up`.
+- **Security considerations:** token sign-in (HttpOnly, SameSite=Strict, Secure cookie holding an HMAC of the token), Go `CrossOriginProtection` on every write, non-root distroless image as uid 1000. The JSON API has its own bearer token that works only on `/api/v1/`. URL sources are fetched only through forager (non-public addresses refused); PDF uploads are signature-checked, capped at 30 MB and never stored. Drafts and sources are untrusted input to the model; Transform output is never saved without an explicit Accept.
+
+## scheff-reader
+
+- **Purpose:** The reading list (sibling repo `scheff-reader`): the queue (New today, Your queue; Save, Done, Discard), the saved library (Unsave) and the interests manager. It runs the gather on request ("Gather now", or `POST /api/v1/gather` with `READER_API_TOKEN`); n8n's *Reading Schedule* calls that at 06:30. Since P4d it also turns newsletters from scheff-intake into queue items (allowlist, story extraction, `07_Reading/newsletter_seen.json`); since 0.4.1 a model outage answers 503 and is retried by intake's next poll, while a bad model answer is recorded as `error: …`). Since P5a it is the only writer of `07_Reading/`: capture's link branch and the morning brief save links through its API. The dashboard's `/reading` redirects here (P3d).
+- **Ports:** `8446/tcp` inside `scheff-net`, published to `127.0.0.1:8446`. Tailscale Serve fronts it at `https://<host>.<tailnet>.ts.net:8446/`.
+- **Volumes:** `../vault/ScheffVault` → `/vault/ScheffVault` **read-write**. Writes are limited by its store to `07_Reading/` (queue, saved, archive, `discarded_urls.txt`, `gather_state.json`) and, on an explicit operator action only, `06_Reference/interests.md`.
+- **Environment variables:** `READER_TOKEN`, `READER_IMAGE_TAG` (default `0.4.2`), `READER_HOME_URL`, `READER_API_TOKEN` (the orchestrator's API token: n8n starts the gather and, since P5a, saves captured links and brief links with `POST /api/v1/saved`), `READER_INTAKE_TOKEN` (newsletters from scheff-intake at `POST /api/v1/newsletter`). Set in compose: `READER_FORAGER_URL`/`_TOKEN` (forager, `reading` caller; needs `make research-up`), `READER_LLM_URL`/`_KEY`/`_MODEL` (LiteLLM, `research-utility`).
+- **Secrets required:** `vault_reader_token` in `vault.yml` (generated by `make vault-init` / `make vault-fill`). The reader refuses to start without it. Optional `vault_reader_api_token` turns on the gather API (must differ from the sign-in token).
+- **How to start/stop:** image built in the scheff-reader repo and shipped with `make ship` there (no registry). Then `make reader-up` / `make reader-logs` on the host; stop with `docker compose ... --profile reader stop scheff-reader`. Upgrade: ship the new tag, bump `scheff_reader_image_tag`, deploy, `make reader-up`.
+- **How to back up:** nothing beyond the vault, which `scripts/backup.sh` covers.
+- **How to restore:** restore the vault, re-ship the image, `make reader-up`.
+- **Security considerations:** token sign-in (HttpOnly, SameSite=Strict, Secure cookie holding an HMAC of the token), Go `CrossOriginProtection` on every write, non-root distroless image as uid 1000, 128m memory. Item text (from the web and newsletters) is escaped on every page. Feed fetches refuse non-public addresses on every connection; web pages are fetched by forager. The gather API token works only on `/api/v1/` (but not the newsletter endpoint); the intake token works only on `/api/v1/newsletter`. Logs carry the action and file name, or a run's counts, only.
+
+## scheff-intake
+
+- **Purpose:** Mail intake (sibling repo `scheff-intake`, P4d). Reads Gmail with its own OAuth client (`gmail.readonly` only) and routes each labelled message: `Scheff/Capture` (7 days) → the capture webhook, `Scheff/Research` (14 days) → the research-create webhook, `Scheff/Reading` (14 days) → scheff-reader's newsletter endpoint. n8n's *Intake Schedule* calls `POST /api/v1/poll` every 5 minutes; intake never schedules itself. It replaced the n8n workflows Scheff Capture Email, Scheff Research Intake and Reading Email.
+- **Gmail filters (prerequisite):** intake only reads labels; Gmail filters apply them. One filter per address, matching on **To**: `+capture` → `Scheff/Capture`, `+research` → `Scheff/Research`, `+reading` → `Scheff/Reading` (newsletters arriving at the main address can use `from:<sender>` instead). The label name must match the route; Gmail ignores case. A filter that matches From instead of To never fires. See [README](../README.md) for the table.
+- **Ports:** `8447/tcp` inside `scheff-net` only. No host port, no Tailscale Serve: only n8n calls it. `make intake-status` / `make intake-poll` reach it from inside the n8n container.
+- **Volumes:** `../data/intake` → `/data` (uid 1000, created by the playbook): `state.json`, the processed-message record (mode 0600). No vault mount.
+- **Environment variables:** `INTAKE_IMAGE_TAG` (default `0.1.3`), `INTAKE_API_TOKEN`, `INTAKE_GMAIL_CLIENT_ID`, `INTAKE_GMAIL_CLIENT_SECRET`, `INTAKE_GMAIL_REFRESH_TOKEN`. Set in compose: `INTAKE_ROUTES`, `INTAKE_STATE`, and each handler's URL and token (`N8N_CAPTURE_WEBHOOK_TOKEN`, `N8N_RESEARCH_CREATE_WEBHOOK_TOKEN`, `READER_INTAKE_TOKEN`).
+- **Secrets required:** `vault_intake_api_token`, `vault_intake_gmail_client_id`, `vault_intake_gmail_client_secret`, `vault_intake_gmail_refresh_token` (from `make auth` in the scheff-intake repo, run on the controller), and `vault_reader_intake_token` for the reader. Intake refuses to start without them.
+- **How to start/stop:** image built in the scheff-intake repo and shipped with `make ship` there. First time: `make intake-switch` (retires the old n8n mail workflows, starts intake, adopts the capture and research mail they already handled, activates the Intake Schedule). After that `make intake-up` / `make intake-logs`; stop with `docker compose ... --profile intake stop scheff-intake` (and deactivate the Intake Schedule, or its runs fail).
+- **How to back up:** `data/intake/state.json` is covered by the `data/` backup. Losing it means the next poll re-delivers up to 7 days of captures and 14 of research requests (newsletters are deduped by the reader): restore it, or, on a deliberate reset, stop the schedule, empty it, `bash scripts/intake.sh adopt capture,research`, restart the schedule.
+- **How to restore:** restore `data/intake/`, re-ship the image, `make intake-up`.
+- **Security considerations:** Gmail is read-only by construction (only list/get calls) and by scope: a token granted anything beyond `gmail.readonly` is refused at consent and at every refresh. The credential is intake's alone; n8n's Gmail credential (for `gmail_summary`) is separate. Message content is untrusted and never logged; logs and `make intake-status` carry counts, message keys and HTTP statuses. Capture gets sender, subject and Gmail's snippet only, never the body. Handlers post to internal URLs only and refuse redirects; a 4xx is recorded as rejected and not retried. Non-root distroless image, 64m. If Google answers `invalid_grant` (revoked or expired), polls fail saying so: run `make auth` again and update the vault.
+
+## Tailscale Serve
+
+- **Purpose:** TLS-terminating ingress for Open WebUI and n8n. Runs on the host (not in the docker stack) and proxies HTTPS traffic from the tailnet to the apps' loopback ports. Replaces Caddy — Tailscale Serve gives us valid certs that every tailnet device already trusts, with zero DNS configuration.
+- **Ports:** Tailscale binds `tailscale0:443` (Open WebUI), `tailscale0:8443` (n8n), `tailscale0:8444` (Scheff SPA) and `tailscale0:8445` (scheff-writer). Cockpit is independently bound to `tailscale0:9090` by its own systemd socket — not part of Serve.
+- **Volumes:** none. Serve config lives in `/var/lib/tailscale/tailscaled.state` (managed by tailscaled, not us).
+- **Environment variables:** none. The mapping is set once via the CLI and persists in tailscaled state.
+- **Secrets required:** none. Tailscale issues and renews the certs itself.
+- **How to start/stop:** `sudo bash scripts/tailscale-serve-setup.sh` runs the configuration once. Idempotent — re-run safely. To unconfigure: `sudo tailscale serve reset`.
+- **How to back up:** nothing to back up. State is per-host and trivially recreated by re-running the setup script. The script itself lives in this repo.
+- **How to restore:** on a fresh host after Ansible provisioning, run the setup script again. Tailscale issues new certs automatically.
+- **Security considerations:** **the only ingress path** from the tailnet to the docker stack. Apps bind only to `127.0.0.1:<port>`, so even if UFW is misconfigured the apps stay unreachable from the LAN — Tailscale Serve is the only way in. Certs are issued by Tailscale's CA, which every tailnet device trusts automatically (no `tls internal` warnings, no `-k` flag in curl). If you ever want to expose a service to the public internet, that's a separate decision — Tailscale Funnel, a public reverse proxy, or a real domain + ACME — not a tweak to this setup.
+
+## Backup pipeline
+
+- **Trigger:** `scheff-backup.service` / `scheff-backup.timer` (Sub-project A7) — runs `scripts/backup.sh` daily.
+- **What gets captured:**
+  - `backups/postgres/<db>-YYYY-MM-DD.sql.gz` — three gzipped pg_dumps (openwebui, litellm, n8n).
+  - `backups/data/<svc>-YYYY-MM-DD.tar.gz` — `data/open-webui` and `data/n8n` directories.
+  - `backups/vault/ScheffVault-YYYY-MM-DD.tar.gz` — the full vault.
+- **Retention:** files older than 14 days are pruned at the end of each run. Adjust `RETENTION_DAYS` in `scripts/backup.sh`.
+- **Log:** systemd appends stdout/stderr to `logs/backup.log` (no prompt or response content per CONTRIBUTING.md ("Logging")).
+- **Manual run:** `make backup` from the project root, or `bash scripts/backup.sh` directly.
+- **What is NOT captured:** the superuser Postgres database (intentional — it holds no application data), Caddy's issued certs (re-issued cheaply), the LiteLLM `config.yaml` (in the repo), and the n8n workflow JSON (also in the repo).
+
+## Restore drill
+
+- **Tool:** `scripts/restore-check.sh` (or `make restore-check`).
+- **What it does:** spins up a throwaway `postgres:16-alpine` container, restores the latest dump of each application database into it, counts the tables in `public` schema, and exits 0 only if every dump restores. The throwaway container is destroyed on exit; no live stack is touched.
+- **Run cadence:** at least monthly, and after any change to `scripts/backup.sh`. CONTRIBUTING.md, "Tests": a backup you can't restore is not a backup.
+- **For a real disaster recovery,** see the Disaster recovery section below — `restore-check.sh` only validates dump integrity, it does not rebuild the host.
+
+## Disaster recovery (full host rebuild)
+
+Two scenarios — pick the one that matches the situation.
+
+### A. Burn-down drill (host healthy, prove the IaC)
+
+Use this when you want to verify the repo is the single source of truth. Run periodically (monthly?) so drift can't accumulate.
+
+```bash
+# on the box
+sudo bash /opt/scheff-of-staff/scripts/teardown.sh
+
+# from your controller
+ansible-playbook -i ansible/inventory/hosts.yml ansible/site.yml --ask-vault-pass
+```
+
+Teardown keeps the sudo user, SSH config, Tailscale join, and Docker engine; nukes everything else under `/opt/scheff-of-staff/` plus containers, volumes, images, and `tailscale serve` rules. Ansible rebuilds end-to-end. You still need to redo the browser steps (admin signup, OAuth credential creation, workflow imports) — those are interactive by nature.
+
+### B. Full host rebuild (hardware dead, restoring from backup)
+
+1. Reinstall Ubuntu Server 24.04+ on replacement hardware. Create your sudo user with your laptop's SSH pubkey during OOBE.
+2. Bootstrap: SSH in, drop `/etc/sudoers.d/00-bootstrap`, install Tailscale, `tailscale up`. See [README.md](../README.md#1-host-bootstrap-manual-one-time-per-host) for the exact commands.
+3. From the controller: `ansible-playbook -i ansible/inventory/hosts.yml ansible/site.yml --ask-vault-pass`.
+4. Copy latest backup files into `/opt/scheff-of-staff/backups/{postgres,data,vault}/` via `scp` from a known-good store.
+5. Restore Postgres dumps and the vault tarball — see the Restore drill section above for the per-database steps.
+6. The systemd unit will already have started the stack; `docker compose ps` should show all services healthy. If not, `make up` to nudge.
+7. Redo browser steps (admin signup, OAuth credential, workflow imports).
+8. Verify with `make ps` and a round-trip chat through Open WebUI.

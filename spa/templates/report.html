@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{.ProjectTitle}} — Research report — Scheff of Staff</title>
+    <link rel="icon" href="/static/favicon.png">
+    <link rel="stylesheet" href="/static/tokens.css">
+    <style>
+        body {
+            font-family: var(--font-sans);
+            background: var(--color-page-bg);
+            color: var(--color-text-main);
+            margin: 0;
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+        header.site {
+            background: var(--color-nav-bg);
+            color: var(--color-nav-text);
+            padding: var(--space-4) var(--space-6);
+            display: flex;
+            align-items: center;
+            gap: var(--space-4);
+        }
+        header.site img.logo { width: 36px; height: 36px; display: block; }
+        header.site h1 { font-size: 1.125rem; font-weight: var(--font-weight-heading); margin: 0; letter-spacing: 0.01em; }
+        header.site nav { margin-left: auto; display: flex; gap: var(--space-4); font-size: 0.9rem; }
+        header.site nav a { color: var(--color-nav-text); text-decoration: none; opacity: 0.85; }
+        header.site nav a:hover { opacity: 1; text-decoration: underline; }
+        header.site nav a.current { opacity: 1; border-bottom: 2px solid var(--color-accent); padding-bottom: 2px; }
+
+        /* Reading column: a report is long-form prose, so the measure is
+           narrower than the app's default content width. */
+        main {
+            max-width: 46rem;
+            margin: 0 auto;
+            padding: var(--space-8) var(--space-6) var(--space-16);
+        }
+        .breadcrumb { color: var(--color-text-muted); font-size: 0.9rem; margin: 0 0 var(--space-4); }
+        .breadcrumb a { color: var(--color-accent); text-decoration: none; }
+        .breadcrumb a:hover { text-decoration: underline; }
+
+        /* Toolbar sticks to the top so copy / chat stay one click away
+           while reading — no hunting back up a long report. */
+        .report-bar {
+            position: sticky;
+            top: 0;
+            z-index: 5;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: var(--space-3);
+            padding: var(--space-3) 0;
+            margin-bottom: var(--space-6);
+            background: var(--color-page-bg);
+            border-bottom: 1px solid var(--color-border);
+        }
+        .report-meta {
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            color: var(--color-text-muted);
+            margin-right: auto;
+        }
+        .report-bar button, .report-bar a.btn {
+            font: inherit;
+            font-size: 0.85rem;
+            padding: 6px 14px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--color-border);
+            background: var(--color-card-bg);
+            color: var(--color-text-main);
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .report-bar button:hover, .report-bar a.btn:hover { background: var(--color-bg-sec); }
+        .report-bar button.primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-text-light); }
+        .report-bar button.primary:hover { background: var(--color-accent-hover); border-color: var(--color-accent-hover); }
+        .report-bar button:focus-visible, .report-bar a.btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+        .copy-status { font-size: 0.8rem; color: var(--color-text-muted); min-width: 4em; }
+        .kb-note {
+            font-size: 0.85rem;
+            color: var(--color-text-muted);
+            margin: 0 0 var(--space-6);
+            padding: var(--space-3) var(--space-4);
+            border-left: 3px solid var(--color-accent);
+            background: var(--color-bg-base);
+        }
+        .kb-note code { font-family: var(--font-mono); background: var(--color-bg-sec); padding: 0.1em 0.35em; border-radius: var(--radius-sm); }
+
+        .markdown-body h1, .markdown-body h2, .markdown-body h3 {
+            font-family: var(--font-display);
+            color: var(--color-primary);
+            font-weight: 500;
+            letter-spacing: -0.015em;
+            line-height: 1.2;
+            text-wrap: balance;
+        }
+        .markdown-body h1 { font-size: 2.1rem; margin: 0 0 var(--space-4); }
+        .markdown-body h2 { font-size: 1.45rem; margin: var(--space-8) 0 var(--space-3); }
+        .markdown-body h3 { font-size: 1.15rem; margin: var(--space-6) 0 var(--space-2); }
+        .markdown-body p { margin: var(--space-3) 0; }
+        .markdown-body ul, .markdown-body ol { padding-left: 1.5em; }
+        .markdown-body li { margin: var(--space-2) 0; }
+        .markdown-body a { color: var(--color-primary); text-decoration: underline; word-break: break-word; }
+        .markdown-body a:hover { color: var(--color-accent); }
+        .markdown-body blockquote {
+            margin: var(--space-4) 0;
+            padding: var(--space-2) var(--space-4);
+            border-left: 3px solid var(--color-border);
+            color: var(--color-text-muted);
+        }
+        .markdown-body code { font-family: var(--font-mono); background: var(--color-bg-sec); padding: 0.1em 0.4em; border-radius: var(--radius-sm); font-size: 0.92em; }
+
+        @media (max-width: 600px) {
+            main { padding: var(--space-6) var(--space-4) var(--space-12); }
+            .report-meta { width: 100%; }
+        }
+    </style>
+</head>
+<body>
+    <header class="site">
+        <img class="logo" src="/static/logo.png" alt="">
+        <h1>Scheff of Staff</h1>
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="/inbox">Inbox</a>
+            <a href="/reading">Reading</a>
+            <a href="/projects" class="current">Projects</a>
+            <a href="/search">Search</a>
+            <a href="/help">Help</a>
+            {{if openWebUIURL}}<a href="{{openWebUIURL}}" class="nav-external" title="Open the sibling OpenWebUI chat surface">Chat ↗</a>{{end}}
+        </nav>
+    </header>
+    <main>
+        <p class="breadcrumb"><a href="/projects">Projects</a> / <a href="/project?slug={{.Slug}}">{{.ProjectTitle}}</a> / Report</p>
+
+        <div class="report-bar">
+            <span class="report-meta">{{if .Research.Level}}{{.Research.Level}}{{end}}{{if .Research.FindingsCount}} · {{.Research.FindingsCount}} findings{{end}}{{if .Research.SourcesCount}} · {{.Research.SourcesCount}} sources{{end}}{{if .Research.Validated}} · reviewed {{.Research.ValidationScore}}/10{{else}} · not reviewed{{end}}{{if .Research.SpendUSD}} · ${{.Research.SpendUSD}}{{end}}</span>
+            <button type="button" class="primary" id="copy-md" title="Copy the whole report as Markdown — paste it into any chat or document.">Copy as Markdown</button>
+            {{if openWebUIURL}}<a class="btn" href="{{openWebUIURL}}" target="_blank" rel="noopener" title="Open OpenWebUI. Type # in a chat and pick Scheff Research to attach this report as context.">Open in Chat ↗</a>{{end}}
+            <span class="copy-status" id="copy-status" aria-live="polite"></span>
+        </div>
+
+        {{if .Published}}
+        <p class="kb-note">This report is in OpenWebUI's <strong>Scheff Research</strong> knowledge collection. In any chat, type <code>#</code> and pick <strong>Scheff Research</strong> (all reports) or this report by name to use it as context.</p>
+        {{else}}
+        <p class="kb-note">Not yet in OpenWebUI. The publish workflow adds finished reports to the <strong>Scheff Research</strong> knowledge collection within about 10 minutes; until then, use <strong>Copy as Markdown</strong>.</p>
+        {{end}}
+
+        <article class="markdown-body">{{.HTML}}</article>
+
+        <textarea id="report-md" hidden aria-hidden="true">{{.Markdown}}</textarea>
+    </main>
+    <script>
+        (function () {
+            const btn = document.getElementById('copy-md');
+            const status = document.getElementById('copy-status');
+            const src = document.getElementById('report-md');
+            if (!btn || !src) return;
+            btn.addEventListener('click', async function () {
+                const text = src.value;
+                try {
+                    await navigator.clipboard.writeText(text);
+                    status.textContent = 'Copied';
+                } catch (_) {
+                    // Clipboard API needs a secure context; Tailscale Serve
+                    // gives us HTTPS, but fall back to a selection copy.
+                    src.hidden = false;
+                    src.select();
+                    const ok = document.execCommand && document.execCommand('copy');
+                    src.hidden = true;
+                    status.textContent = ok ? 'Copied' : 'Copy failed — select and copy manually';
+                }
+                setTimeout(function () { status.textContent = ''; }, 2500);
+            });
+        })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-07-06T00:00:00Z",
+  "title": "Design System: Scheff of Staff",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Midnight Trail Blue",
+        "canonical": "#122C42",
+        "tonalRamp": ["#050c14", "#0a1926", "#0d2033", "#122C42", "#243d55", "#3d5772", "#5f7a96", "#a2b6c8"]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Adrenaline Orange",
+        "canonical": "#F05A28",
+        "tonalRamp": ["#3b1607", "#66240c", "#8d3211", "#b74318", "#d94d1f", "#F05A28", "#f47d55", "#faaf94"]
+      },
+      "bg-base": {
+        "role": "neutral",
+        "displayName": "Fresh Powder White",
+        "canonical": "#FFFFFF",
+        "tonalRamp": ["#141517", "#26282c", "#3d4148", "#5c6776", "#8b96a3", "#b8c1cc", "#CBD5E0", "#E2E8F0"]
+      },
+      "bg-sec": {
+        "role": "neutral",
+        "displayName": "Frostbite Grey",
+        "canonical": "#E2E8F0",
+        "tonalRamp": ["#0e1114", "#1a1f24", "#2b323b", "#48505b", "#5C6776", "#8996a5", "#CBD5E0", "#E2E8F0"]
+      },
+      "text-main": {
+        "role": "neutral",
+        "displayName": "Carbon Black",
+        "canonical": "#1A202C",
+        "tonalRamp": ["#0a0d13", "#12161f", "#1A202C", "#2b3244", "#485064", "#6b7488", "#95a0b5", "#c9d0dc"]
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Ghost Grey",
+        "canonical": "#5C6776",
+        "tonalRamp": ["#131518", "#22262b", "#333942", "#464e5a", "#5C6776", "#7a8593", "#9ea7b5", "#c3cad3"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Vollkorn / Editorial serif",
+        "purpose": "Editorial display headings only — article title, page titles (Today / Projects / Help / Project detail), and rendered Markdown H1/H2/H3 in preview panes. Never in body prose, UI chrome, buttons, forms, or chat. Self-hosted variable font under spa/static/fonts/, embedded via //go:embed."
+      },
+      "body": {
+        "displayName": "System sans / Body",
+        "purpose": "All prose, chat bubbles, form inputs, UI chrome, buttons, top-nav app title. Cap column at 65-75ch for prose; wider on the article edit surface (split view)."
+      },
+      "label": {
+        "displayName": "System mono / Machinery",
+        "purpose": "Slugs, timestamps, word counts, model names, keyboard hints, dateline labels. Structural machinery only, never body text."
+      }
+    },
+    "shadows": [
+      {
+        "name": "ambient-card",
+        "value": "0 1px 3px rgba(18, 44, 66, 0.06), 0 1px 2px rgba(18, 44, 66, 0.04)",
+        "purpose": "Default lift on capture cards, brief cards, source cards, chat bubbles. Barely perceptible. Primary-tinted."
+      },
+      {
+        "name": "ambient-hover",
+        "value": "0 4px 12px rgba(18, 44, 66, 0.08)",
+        "purpose": "Hover state on interactive cards (project rows, capture list items). Signals hover-ability without a background shift."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-standard",
+        "value": "cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Default easing for hover / focus state transitions."
+      },
+      {
+        "name": "duration-fast",
+        "value": "150ms",
+        "purpose": "Hover, focus, button feedback. Product register — users are in flow; keep transitions short."
+      },
+      {
+        "name": "duration-standard",
+        "value": "220ms",
+        "purpose": "Card lift, menu open/close, modal fade. Above this feels sluggish for a product surface."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "960px"
+      },
+      {
+        "name": "lg",
+        "value": "1200px"
+      },
+      {
+        "name": "xl",
+        "value": "1600px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary-action button on a screen. Save, Send, Refresh, Confirm.",
+      "html": "<button class=\"ds-btn-primary\">Save</button>",
+      "css": ".ds-btn-primary { background: #F05A28; color: #FFFFFF; padding: 4px 12px; border: none; border-radius: 4px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 0.85rem; font-weight: 400; cursor: pointer; transition: background 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-primary:hover { background: #d94d1f; } .ds-btn-primary:focus-visible { outline: 2px solid #122C42; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Default toolbar action. Export, History, Cancel, secondary confirm.",
+      "html": "<button class=\"ds-btn-secondary\">History</button>",
+      "css": ".ds-btn-secondary { background: #FFFFFF; color: #1A202C; padding: 4px 12px; border: 1px solid #CBD5E0; border-radius: 4px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 0.85rem; font-weight: 400; cursor: pointer; transition: background 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-secondary:hover { background: #E2E8F0; } .ds-btn-secondary:focus-visible { outline: 2px solid #122C42; outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Standard text input. Border shifts to primary on focus; no glow.",
+      "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"Capture a thought…\" />",
+      "css": ".ds-input { background: #FFFFFF; color: #1A202C; padding: 8px 12px; border: 1px solid #CBD5E0; border-radius: 4px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 1rem; font-weight: 400; line-height: 1.55; outline: none; transition: border-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-input::placeholder { color: #5C6776; } .ds-input:focus { border-color: #122C42; }"
+    },
+    {
+      "name": "Content Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Default surface for capture cards, brief cards, source cards. White + border + ambient shadow.",
+      "html": "<article class=\"ds-card\"><h3 class=\"ds-card-title\">Morning brief</h3><p class=\"ds-card-body\">A short overnight summary lives here.</p></article>",
+      "css": ".ds-card { background: #FFFFFF; border: 1px solid #CBD5E0; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(18, 44, 66, 0.06), 0 1px 2px rgba(18, 44, 66, 0.04); } .ds-card-title { margin: 0 0 8px; color: #122C42; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 1rem; font-weight: 600; } .ds-card-body { margin: 0; color: #1A202C; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 1rem; font-weight: 400; line-height: 1.55; }"
+    },
+    {
+      "name": "Slug Chip",
+      "kind": "chip",
+      "refersTo": "chip-slug",
+      "description": "Non-interactive label for slugs, timestamps, model names. Monospace.",
+      "html": "<span class=\"ds-chip-slug\">project/writing-tools</span>",
+      "css": ".ds-chip-slug { background: #E2E8F0; color: #5C6776; padding: 1px 6px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace; font-size: 0.78rem; font-weight: 400; line-height: 1.4; }"
+    },
+    {
+      "name": "Site Header (Nav)",
+      "kind": "nav",
+      "refersTo": "nav-header",
+      "description": "The single navy strip. Only dark surface in the app. Current-nav has orange underline.",
+      "html": "<header class=\"ds-nav\"><h1 class=\"ds-nav-title\">Scheff of Staff</h1><nav class=\"ds-nav-links\"><a href=\"#\">Today</a><a href=\"#\" class=\"current\">Projects</a><a href=\"#\">Help</a></nav></header>",
+      "css": ".ds-nav { background: #122C42; color: #F8FAFC; padding: 16px 24px; display: flex; align-items: center; gap: 16px; } .ds-nav-title { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 1.125rem; font-weight: 600; letter-spacing: 0.01em; } .ds-nav-links { margin-left: auto; display: flex; gap: 16px; font-size: 0.9rem; } .ds-nav-links a { color: #F8FAFC; text-decoration: none; opacity: 0.85; transition: opacity 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-nav-links a:hover { opacity: 1; text-decoration: underline; } .ds-nav-links a.current { opacity: 1; border-bottom: 2px solid #F05A28; padding-bottom: 2px; }"
+    },
+    {
+      "name": "Autosave Status Dot",
+      "kind": "custom",
+      "refersTo": "status-bar-save-state",
+      "description": "Colored dot + text pair that lives in the article status bar. Signals dirty / saving / saved.",
+      "html": "<span class=\"ds-save-status ds-save-saved\"><span class=\"ds-save-dot\"></span><span class=\"ds-save-text\">Saved 2:15pm</span></span>",
+      "css": ".ds-save-status { display: inline-flex; align-items: center; gap: 8px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 0.78rem; color: #5C6776; } .ds-save-dot { width: 8px; height: 8px; border-radius: 9999px; background: #5C6776; transition: background 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-save-dirty .ds-save-dot { background: #f97316; } .ds-save-saving .ds-save-dot { background: #2563eb; } .ds-save-saved .ds-save-dot { background: #16a34a; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Editorial Cockpit",
+    "overview": "Scheff of Staff is an operator's cockpit that treats the vault the way an editorial tool treats a manuscript — quietly, spaciously, and with the writing surface as the undisputed hero. The palette is inherited from Tracked Therapy (a rugged parent brand), but every mannerism is dialed down. Sentence case replaces uppercase. Weight 600 replaces weight 800. Whitespace replaces action-verb copy. The navigation is a single dark navy strip; every other surface is white, and content does the talking. The system rejects Notion/Obsidian genericism, SaaS-admin cliché, and AI-slop cream. It does not reject familiarity — this is a product register, and familiar affordances are a feature. Density is earned, not defaulted-to.",
+    "keyCharacteristics": [
+      "Sentence-case throughout. No uppercase eyebrows, no ALL-CAPS labels.",
+      "System font stacks only — no web fonts, no font loading, no FOUT.",
+      "Two families total: system-sans for prose and UI; system-mono for labels, slugs, and status counts.",
+      "Palette is 8 tokens plus 5 semantic state colors. That is the whole vocabulary.",
+      "Shadows are tinted with the primary hue at low alpha, not neutral black.",
+      "Orange is the primary-action color and is used sparingly. Navy is the structural color and appears only on the top nav. Everything else is white."
+    ],
+    "rules": [
+      { "name": "The Orange-Is-Attention Rule", "body": "Adrenaline Orange is reserved for the one action the operator is being asked to take on the current screen. Never use it as a background tint, decorative border, or brand chrome. If two orange elements are visible on the same screen, one of them is wrong.", "section": "colors" },
+      { "name": "The White-Is-Default Rule", "body": "Every non-nav surface is white. No cream, no tinted paper, no warm-neutral body. The one dark surface in the entire application is the top nav.", "section": "colors" },
+      { "name": "The Tinted-Shadow Rule", "body": "Shadows use rgba(18, 44, 66, alpha) — the primary hue at low alpha — never neutral black.", "section": "colors" },
+      { "name": "The Categorical-Palette Rule", "body": "Categorical colors (capture category, project status, priority, due-date urgency, chat model, diff +/−, autosave state) live inside their template CSS as intentional hardcoded families — not palette drift. Each family is a bounded, closed vocabulary the operator learns once. Documented in DESIGN.md's Colors section under 'Categorical Palettes'. Never promoted to tokens.css: doing so treats them as general-purpose palette when they're domain-scoped.", "section": "colors" },
+      { "name": "The Sentence-Case Rule", "body": "Every string in the interface is sentence case. Zero uppercase-tracking eyebrows. Zero ALL-CAPS labels. Zero small-caps decoration.", "section": "typography" },
+      { "name": "The Three-Family Rule", "body": "Three families total: Vollkorn (self-hosted editorial serif) for display headings, system-sans for body / UI / chrome, system-mono for structural labels. Nothing else.", "section": "typography" },
+      { "name": "The Editorial-Serif-Scope Rule", "body": "Vollkorn appears on: article title, page titles (Projects / Help / Project detail), the morning brief card title on Today, and rendered Markdown H1/H2/H3 in preview panes. Never in body prose, buttons, form controls, chat bubbles, top-nav app title, status bar, toolbar labels, capture cards, resolve banners, or any UI chrome. The sans is the voice of the tool; the serif is the voice of the vault.", "section": "typography" },
+      { "name": "The Self-Hosted-Font Rule", "body": "All fonts ship with the binary — WOFF2 files under spa/static/fonts/ embedded via //go:embed. Zero CDN, zero third-party network calls. font-display: swap so system serif fallback renders instantly and Vollkorn swaps in without layout shift.", "section": "typography" },
+      { "name": "The Weight-Not-Case-For-Emphasis Rule", "body": "Emphasize with weight 500-600, size, or color — never with uppercase, letter-spacing, or small-caps.", "section": "typography" },
+      { "name": "The Ambient-Only Rule", "body": "Shadows are ambient (they suggest paper lift on a light surface). They are never structural. If a design needs structural depth, it uses a background-color change or a border, not a shadow.", "section": "elevation" },
+      { "name": "The Primary-Tinted Shadow Rule", "body": "Every shadow uses the primary hue at low alpha, never neutral black.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do use Adrenaline Orange (#F05A28) only for the one primary action on a given screen.",
+      "Do ship every button with default, hover, focus, active, and disabled states.",
+      "Do default new surfaces to white (#FFFFFF). If a surface wants a tint, reach for Frostbite Grey (#E2E8F0), not a warm neutral.",
+      "Do use Vollkorn (the self-hosted editorial serif) for display headings named in the Editorial-Serif-Scope Rule: article title, page titles, rendered Markdown H1/H2/H3 in preview panes. Body prose, UI chrome, buttons, forms, chat, top-nav app title all stay system sans.",
+      "Do self-host any font that ships with Scheff. WOFF2 files live in spa/static/fonts/ and get embedded into the Go binary via //go:embed. Zero CDN, zero third-party calls.",
+      "Do put every string in sentence case.",
+      "Do tint shadows with the primary hue at low alpha, never neutral black.",
+      "Do use monospace for structural labels only: slugs, timestamps, counts, keyboard hints, model names.",
+      "Do honor prefers-reduced-motion on every animation, with a crossfade or instant fallback.",
+      "Do hold body text ≥4.5:1 against its background. Placeholder text is body text; same floor applies.",
+      "Do use a 4px colored left-stripe on ul.item-list li for category-at-a-glance scanability (task / idea / link / note / reminder). This is the one intentional exception to the side-stripe ban: the pattern is functional (scan a dense list for category without reading badges) and the base stripe is transparent — categorical color only appears via .cat-* classes."
+    ],
+    "donts": [
+      "Don't use uppercase, small-caps, or wide letter-spacing eyebrows anywhere.",
+      "Don't import Notion/Obsidian generic patterns: default-sans + hover-reveal-everything + tags-as-primary-nav + endless card grids.",
+      "Don't default to Tracked Therapy loud energy — uppercase headings, weight 800-900 display, action-verb copy, orange CTAs on every surface.",
+      "Don't ship SaaS-admin cliché: dashboard tiles + hero-metric templates + gradient accents + left-rail + top-bar.",
+      "Don't ship AI-slop cream: parchment neutrals, tiny uppercase eyebrows, gradient text, numbered section markers, saturated warm-white body backgrounds.",
+      "Don't use border-left greater than 1px as a colored stripe on cards, list items, or callouts.",
+      "Don't use background-clip: text gradient text. Solid color only.",
+      "Don't invent affordances for standard tasks.",
+      "Don't modal-as-first-thought. Exhaust inline / progressive disclosure alternatives first.",
+      "Don't add a second dark surface. The top nav is the only navy in the app.",
+      "Don't use lighter-than-#5C6776 gray for placeholder text."
+    ]
+  }
+}

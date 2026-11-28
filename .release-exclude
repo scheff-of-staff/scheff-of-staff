@@ -1,0 +1,18 @@
+# Paths that stay in the private working repo and are NOT copied into
+# the public release (personal working history). One glob per line.
+# `scripts/pii_scan.py --release` skips these; everything else must
+# scan clean before release. See docs/open-source-plan.md.
+scheff-of-staff-mvp-prd.md
+Claude_scheff_of_staff_mvp.md
+docs/bake-in-*.md
+docs/state-review-*.md
+.pii-patterns
+# Private working rules and product notes (2026-11-23, P6c): the public
+# repo has CONTRIBUTING.md and docs/roadmap.md instead.
+Claude.md
+AGENTS.md
+PRD.md
+PRODUCT.md
+docs/future.md
+docs/open-source-plan.md
+docs/release-audit.md

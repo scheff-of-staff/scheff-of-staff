@@ -1,0 +1,69 @@
+# Architecture
+
+## Diagram
+
+```mermaid
+flowchart TD
+    P[the operator] --> TS[Tailscale Serve - TLS]
+    TS --> OW[Open WebUI]
+    TS --> N8N[n8n]
+    TS --> SPA[Scheff SPA]
+    TS --> CK[Cockpit]
+    TS --> SSH[SSH]
+
+    SPA --> N8N
+    N8N --> RUN[scheff-runner]
+    RUN --> FOR[forager]
+    RUN --> VAULT
+    RUN --> LL
+    FOR --> LL
+    FOR --> WEB[(Public web + Tavily)]
+    N8N --> OW
+
+    OW --> LL[LiteLLM]
+    N8N --> LL
+    LL --> OAI[OpenAI]
+    LL --> ANT[Anthropic]
+
+    N8N --> VAULT[(ScheffVault — Markdown)]
+    N8N --> EMAIL[(Gmail read-only — phase 2)]
+    N8N --> INT[scheff-intake]
+    INT --> GMAIL[(Gmail read-only — intake's own client)]
+    INT --> N8N
+    INT --> RDR[scheff-reader]
+
+    OW --> PG[(Postgres)]
+    N8N --> PG
+    LL --> PG
+```
+
+## Service responsibilities
+
+| Service | Responsibility | Network | Persistence |
+|---|---|---|---|
+| Tailscale Serve | TLS termination (Tailscale-issued certs) and proxy to loopback-bound services (replaced Caddy) | host | none |
+| Scheff SPA | Dashboard, inbox, projects (status, rename; bodies link to the writer), research reports; `/reading` redirects to the reader; vault read-only, writes via n8n webhooks | `scheff-net` + `127.0.0.1:8444` | none (reads vault) |
+| scheff-runner | Research orchestration; writes only `04_Projects/<slug>.md` + its `research/` subtree | `scheff-net`, `research` profile | vault |
+| scheff-reader | Reading list (queue, saved library, interests manager, the gather, started by n8n's 06:30 schedule, newsletters from intake); writes only `07_Reading/` and, on an operator action, `06_Reference/interests.md` | `scheff-net` + `127.0.0.1:8446`, `reader` profile | vault |
+| scheff-writer | Writing surface (editor, Transform, chat, revisions, sources by URL via forager / pasted text / PDF upload); writes only a project's body, `revisions/`, `sources/`, `attachments/` and `chat.md` | `scheff-net` + `127.0.0.1:8445`, `writer` profile | vault |
+| forager | Fetches and scores sources for research; refuses non-public addresses | `scheff-net`, `research` profile | none |
+| Open WebUI | Chat UI; admin manages providers | `scheff-net` internal | Postgres `openwebui` + `data/open-webui` |
+| LiteLLM | Provider gateway; spend tracking | `scheff-net` internal | Postgres `litellm` |
+| n8n | Workflow engine; reads Gmail for the summary (phase 2), writes vault; schedules intake's poll | `scheff-net` internal | Postgres `n8n` + `data/n8n` |
+| scheff-intake | Mail intake: reads Gmail (own client, `gmail.readonly`) and routes labelled mail to the capture webhook, research-create, or the reader | `scheff-net` only, `intake` profile | `data/intake` (processed record) |
+| Postgres | Durable app data; separate dbs/users per service | `scheff-net` internal | `data/postgres` |
+| Cockpit | Host management (runs on host, not in Docker) | bound to `tailscale0` | host config |
+
+## Trust boundaries
+
+- **Public Internet → host**: blocked at firewall and at the Ubiquiti edge. No port forwards.
+- **Tailnet → Caddy**: only ingress to the application stack.
+- **Caddy → app services**: cleartext on `scheff-net` — the encryption boundary is Tailscale + Caddy.
+- **App service → Postgres**: per-service credentials; no service can read another's data.
+- **n8n → external (Gmail, LLM providers)**: outbound only; credentials in n8n's encrypted store, never in vault files or logs.
+- **forager → public web**: outbound fetches of untrusted URLs (from email seeds and search results). Connections to loopback, private, link-local and tailnet addresses are refused at dial time, so untrusted input can't reach internal services.
+- **scheff-runner → vault**: read-write mount, but code-enforced write scope (one project's master file + its `research/` folder). Holds no OpenWebUI credentials; n8n publishes reports.
+
+## Out of scope for MVP
+
+Local inference (Ollama), observability stack (Grafana/Prom/Loki), multi-user, a separate work profile. See [roadmap.md](roadmap.md).

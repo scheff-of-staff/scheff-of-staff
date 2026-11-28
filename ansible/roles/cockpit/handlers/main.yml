@@ -1,0 +1,12 @@
+---
+# Handlers run in the order they are DEFINED here, not the order notified.
+# Reload must happen before restart so the new socket unit settings apply.
+
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Restart cockpit socket
+  ansible.builtin.systemd:
+    name: cockpit.socket
+    state: restarted

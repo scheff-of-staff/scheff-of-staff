@@ -1,0 +1,59 @@
+{
+  "name": "Reading Schedule",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 6 * * *"
+            }
+          ]
+        }
+      },
+      "id": "f3a4b5c6-d7e8-4f90-a0b1-000000000001",
+      "name": "Schedule (06:30 daily)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Reading schedule — 06:30 daily (docs/reading.md). The gather itself\n// runs in scheff-reader (P3d); this node only says \"now\" by calling the\n// reader's gather API. 202 = started, 409 = a run is already going\n// (both fine); anything else fails this execution visibly.\n//\n// Needs READER_API_TOKEN in n8n's environment (vault_reader_api_token)\n// and the reader up (`make reader-up`).\n\nconst http = require('http');\n\nconst token = $env.READER_API_TOKEN || '';\nif (!token) throw new Error('READER_API_TOKEN is not set in n8n');\n\nconst res = await new Promise((resolve, reject) => {\n  const req = http.request({\n    hostname: 'scheff-reader', port: 8446, path: '/api/v1/gather', method: 'POST',\n    headers: { Authorization: 'Bearer ' + token, 'Content-Length': 0 }, timeout: 30000,\n  }, (r) => {\n    const chunks = [];\n    r.on('data', (c) => chunks.push(c));\n    r.on('end', () => resolve({ status: r.statusCode, text: Buffer.concat(chunks).toString('utf8') }));\n  });\n  req.on('error', reject);\n  req.on('timeout', () => req.destroy(new Error('timeout calling scheff-reader')));\n  req.end();\n});\n\nif (res.status === 202) return [{ json: { status: 'started' } }];\nif (res.status === 409) return [{ json: { status: 'already running' } }];\nthrow new Error('scheff-reader gather: HTTP ' + res.status + ': ' + res.text.slice(0, 200));\n"
+      },
+      "id": "f3a4b5c6-d7e8-4f90-a0b1-000000000002",
+      "name": "Start Reader Gather",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule (06:30 daily)": {
+      "main": [
+        [
+          {
+            "node": "Start Reader Gather",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true,
+    "executionTimeout": 1500
+  },
+  "tags": []
+}

@@ -1,0 +1,17 @@
+# Managed by Ansible role backup_cron. Edits will be overwritten.
+
+[Unit]
+Description=Scheff of Staff scripted backup
+Documentation=https://github.com/anthropics/scheffofstaff
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User={{ scheff_user }}
+Group={{ scheff_user }}
+SupplementaryGroups=docker
+WorkingDirectory={{ scheff_root }}
+ExecStart=/usr/bin/bash {{ scheff_root }}/scripts/backup.sh
+StandardOutput=append:{{ backup_cron_log_path }}
+StandardError=append:{{ backup_cron_log_path }}

@@ -1,0 +1,8 @@
+# Managed by Ansible role cockpit. Edits will be overwritten.
+# Restricts Cockpit to the Tailscale interface so the listener cannot
+# accept connections on the LAN even if UFW is later disabled.
+
+[Socket]
+ListenStream=
+ListenStream=9090
+BindToDevice={{ cockpit_bind_interface }}

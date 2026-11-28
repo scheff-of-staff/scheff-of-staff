@@ -1,0 +1,78 @@
+---
+# Role: docker
+# Installs Docker Engine + Compose plugin from Docker's official apt
+# repo. Applies a minimal daemon.json (log rotation, live-restore, no
+# userland-proxy). Adds the admin user to the `docker` group so
+# `make up` does not need sudo.
+
+- name: Install apt prerequisites for Docker repo
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure apt keyrings directory exists
+  ansible.builtin.file:
+    path: "{{ docker_apt_keyrings_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Install Docker signing key
+  ansible.builtin.get_url:
+    url: "{{ docker_apt_key_url }}"
+    dest: "{{ docker_apt_key_path }}"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Map architecture name for Docker apt repo
+  ansible.builtin.set_fact:
+    docker_arch: '{{ docker_arch_map[ansible_facts["architecture"]] | default(ansible_facts["architecture"]) }}'
+
+- name: Add Docker apt repo
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [arch={{ docker_arch }} signed-by={{ docker_apt_key_path }}]
+      {{ docker_apt_repo_url }} {{ ansible_facts["distribution_release"] }} stable
+    filename: docker
+    state: present
+    update_cache: true
+
+- name: Install Docker Engine and Compose plugin
+  ansible.builtin.apt:
+    name: "{{ docker_packages }}"
+    state: present
+
+- name: Ensure /etc/docker exists
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Configure /etc/docker/daemon.json
+  ansible.builtin.template:
+    src: daemon.json.j2
+    dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart docker
+
+- name: Enable and start Docker
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+
+- name: Add admin user to docker group
+  ansible.builtin.user:
+    name: "{{ scheff_user }}"
+    groups: docker
+    append: true

@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Scheff of Staff — Dashboard</title>
+    <link rel="icon" href="/static/favicon.png">
+    <link rel="stylesheet" href="/static/tokens.css">
+    <style>
+        body {
+            font-family: var(--font-sans);
+            background: var(--color-page-bg);
+            color: var(--color-text-main);
+            margin: 0;
+            min-height: 100vh;
+            line-height: 1.55;
+        }
+
+        /* Site header — same visual as other pages. */
+        header.site {
+            background: var(--color-nav-bg);
+            color: var(--color-nav-text);
+            padding: var(--space-4) var(--space-6);
+            display: flex;
+            align-items: center;
+            gap: var(--space-4);
+        }
+        header.site img.logo { width: 36px; height: 36px; display: block; }
+        header.site h1 {
+            font-size: 1.125rem;
+            font-weight: var(--font-weight-heading);
+            margin: 0;
+            letter-spacing: 0.01em;
+        }
+        header.site nav { margin-left: auto; display: flex; gap: var(--space-4); font-size: 0.9rem; }
+        header.site nav a { color: var(--color-nav-text); text-decoration: none; opacity: 0.85; }
+        header.site nav a:hover { opacity: 1; text-decoration: underline; }
+        header.site nav a.current { opacity: 1; border-bottom: 2px solid var(--color-accent); padding-bottom: 2px; }
+
+        main {
+            max-width: 62rem;
+            margin: 0 auto;
+            padding: var(--space-12) var(--space-6) var(--space-16);
+        }
+
+        /* Masthead — the editorial anchor. Date is small caps, quiet.
+           Today-line is the display serif, generous size, room to
+           breathe. Reads like a newspaper front page. */
+        .masthead {
+            border-bottom: 1px solid var(--color-border);
+            padding-bottom: var(--space-6);
+            margin-bottom: var(--space-8);
+        }
+        .masthead-date {
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            color: var(--color-text-muted);
+            margin: 0 0 var(--space-3);
+        }
+        .masthead-line {
+            font-family: var(--font-display);
+            font-size: 2.25rem;
+            line-height: 1.15;
+            font-weight: 500;
+            letter-spacing: -0.02em;
+            color: var(--color-primary);
+            margin: 0;
+            text-wrap: balance;
+        }
+        .masthead-line-empty {
+            font-family: var(--font-display);
+            font-size: 1.5rem;
+            line-height: 1.25;
+            font-weight: 400;
+            font-style: italic;
+            color: var(--color-text-muted);
+            margin: 0;
+        }
+        .masthead-actions {
+            margin-top: var(--space-4);
+            display: flex;
+            gap: var(--space-3);
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .masthead-actions a,
+        .masthead-actions button {
+            font-family: var(--font-sans);
+            font-size: 0.85rem;
+            color: var(--color-primary);
+            text-decoration: none;
+            border: 1px solid var(--color-border);
+            padding: 4px 12px;
+            border-radius: var(--radius-sm);
+            background: var(--color-card-bg);
+            cursor: pointer;
+            transition: background 150ms;
+        }
+        .masthead-actions a:hover,
+        .masthead-actions button:hover { background: var(--color-bg-sec); }
+        .masthead-actions .primary {
+            background: var(--color-accent);
+            color: var(--color-text-light);
+            border-color: var(--color-accent);
+        }
+        .masthead-actions .primary:hover { background: var(--color-accent-hover); border-color: var(--color-accent-hover); }
+
+        /* Section heading — small caps, quiet. */
+        h2.section {
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            color: var(--color-text-muted);
+            margin: var(--space-10) 0 var(--space-4);
+            font-weight: normal;
+        }
+
+        /* Focus items — ranked list, one per row, no cards. Rank
+           number is the visual anchor (like a newspaper priority
+           column). Title editorial serif; why-line body. Right-side
+           badge names the source surface. */
+        ol.focus-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-4);
+        }
+        .focus-row {
+            display: grid;
+            grid-template-columns: 2.5rem 1fr auto;
+            gap: var(--space-4);
+            align-items: baseline;
+            padding: var(--space-4) 0;
+            border-top: 1px solid var(--color-border);
+        }
+        .focus-row:first-child { border-top: none; padding-top: 0; }
+        .focus-rank {
+            font-family: var(--font-display);
+            font-size: 1.75rem;
+            line-height: 1;
+            font-weight: 500;
+            color: var(--color-accent);
+            letter-spacing: -0.02em;
+        }
+        .focus-body { min-width: 0; }
+        .focus-title {
+            font-family: var(--font-display);
+            font-size: 1.15rem;
+            font-weight: 500;
+            color: var(--color-primary);
+            line-height: 1.3;
+            margin: 0 0 var(--space-1);
+            text-wrap: balance;
+        }
+        .focus-title a { color: inherit; text-decoration: none; }
+        .focus-title a:hover { text-decoration: underline; color: var(--color-accent); }
+        .focus-why {
+            font-size: 0.9rem;
+            color: var(--color-text-muted);
+            margin: 0;
+            line-height: 1.5;
+        }
+        .focus-badge {
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            padding: 2px 8px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--color-border);
+            background: var(--color-bg-sec);
+            color: var(--color-text-muted);
+            white-space: nowrap;
+        }
+        .focus-badge.capture { background: var(--color-bg-sec); color: var(--color-primary); }
+        .focus-badge.email   { background: var(--color-bg-sec); color: var(--color-primary); }
+        .focus-badge.reading { background: var(--color-bg-base); color: var(--color-accent-hover); border-color: var(--color-accent); }
+        .focus-badge.project { background: var(--color-bg-sec); color: var(--color-primary); }
+
+        /* Reading strip — same visual family as focus but denser.
+           Title inline with the URL host, why in muted text under. */
+        ul.reading-strip {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-3);
+        }
+        .reading-strip li {
+            padding: var(--space-3) 0;
+            border-top: 1px solid var(--color-border);
+        }
+        .reading-strip li:first-child { border-top: none; padding-top: 0; }
+        .reading-title {
+            font-size: 1rem;
+            font-weight: 600;
+            line-height: 1.35;
+            margin: 0 0 var(--space-1);
+        }
+        .reading-title a {
+            color: var(--color-primary);
+            text-decoration: none;
+        }
+        .reading-title a:hover { color: var(--color-accent); text-decoration: underline; }
+        .reading-why {
+            font-size: 0.85rem;
+            color: var(--color-text-muted);
+            margin: 0;
+            font-style: italic;
+            line-height: 1.45;
+        }
+
+        /* Empty states — quiet and single-purpose. Point at the
+           refresh brief button so the operator knows how to fix. */
+        .empty-focus {
+            padding: var(--space-6) 0;
+            color: var(--color-text-muted);
+            font-style: italic;
+            font-size: 0.95rem;
+        }
+        .empty-focus code {
+            font-family: var(--font-mono);
+            background: var(--color-bg-sec);
+            padding: 0.1em 0.4em;
+            border-radius: var(--radius-sm);
+            font-style: normal;
+        }
+
+        /* Footer — thin links to the full surfaces. Editorial spacing. */
+        footer.dashboard-footer {
+            margin-top: var(--space-12);
+            padding-top: var(--space-4);
+            border-top: 1px solid var(--color-border);
+            display: flex;
+            gap: var(--space-6);
+            flex-wrap: wrap;
+            font-size: 0.85rem;
+            color: var(--color-text-muted);
+        }
+        footer.dashboard-footer a {
+            color: var(--color-primary);
+            text-decoration: none;
+        }
+        footer.dashboard-footer a:hover { color: var(--color-accent); text-decoration: underline; }
+        footer.dashboard-footer .sep { color: var(--color-border); }
+
+        @media (max-width: 700px) {
+            main { padding: var(--space-8) var(--space-4) var(--space-12); }
+            .masthead-line { font-size: 1.65rem; }
+            .focus-row { grid-template-columns: 2rem 1fr; }
+            .focus-row .focus-badge { grid-column: 2; justify-self: start; }
+        }
+    </style>
+</head>
+<body>
+    <header class="site">
+        <img class="logo" src="/static/logo.png" alt="">
+        <h1>Scheff of Staff</h1>
+        <nav>
+            <a href="/" class="current">Dashboard</a>
+            <a href="/inbox">Inbox</a>
+            <a href="/reading">Reading</a>
+            <a href="/projects">Projects</a>
+            <a href="/search">Search</a>
+            <a href="/help">Help</a>
+            {{if openWebUIURL}}<a href="{{openWebUIURL}}" class="nav-external" title="Open the sibling OpenWebUI chat surface">Chat ↗</a>{{end}}
+            {{if writerURL}}<a href="{{writerURL}}/" class="nav-external" title="Open the writer: long-form pieces, Transform, chat and sources">Writer ↗</a>{{end}}
+        </nav>
+    </header>
+    <main>
+        <section class="masthead">
+            <p class="masthead-date">{{.DateLong}}</p>
+            {{if and .Focus .Focus.TodayLine}}
+                <p class="masthead-line">{{.Focus.TodayLine}}</p>
+            {{else}}
+                <p class="masthead-line-empty">No focus line yet — regenerate the brief to prime the cockpit.</p>
+            {{end}}
+            <div class="masthead-actions">
+                {{if .LatestBriefPath}}
+                    <a href="/brief" title="Read the full six-section morning brief">Read the full brief →</a>
+                {{end}}
+                <form hx-post="/api/refresh-brief"
+                      hx-swap="none"
+                      hx-confirm="Regenerate today's brief? Takes ~10–20s."
+                      style="display: inline; margin: 0;">
+                    <button type="submit" class="primary" title="Regenerate the morning brief and focus payload from the last 24h of captures and Gmail summaries.">Refresh brief</button>
+                </form>
+            </div>
+        </section>
+
+        <h2 class="section">Focus</h2>
+        {{if and .Focus .Focus.FocusItems}}
+        <ol class="focus-list">
+            {{range $i, $it := .Focus.FocusItems}}
+            <li class="focus-row">
+                <div class="focus-rank">{{add $i 1}}</div>
+                <div class="focus-body">
+                    <p class="focus-title">
+                        {{if eq $it.SourceType "reading"}}
+                            <a href="{{$it.SourceRef}}" target="_blank" rel="noopener noreferrer" title="Open the source in a new tab">{{$it.Title}} ↗</a>
+                        {{else if eq $it.SourceType "email"}}
+                            {{$it.Title}}
+                        {{else if $it.SourceRef}}
+                            <a href="/item?path={{$it.SourceRef}}" title="Open the source note">{{$it.Title}}</a>
+                        {{else}}
+                            {{$it.Title}}
+                        {{end}}
+                    </p>
+                    {{if $it.Why}}<p class="focus-why">{{$it.Why}}</p>{{end}}
+                </div>
+                <span class="focus-badge {{$it.SourceType}}">{{$it.SourceType}}</span>
+            </li>
+            {{end}}
+        </ol>
+        {{else}}
+        <p class="empty-focus">
+            The priority model hasn't run yet today.
+            Click <code>Refresh brief</code> above to prime the cockpit,
+            or go to <a href="/inbox">Inbox</a> to see the raw captures list.
+        </p>
+        {{end}}
+
+        <h2 class="section">Reading — 3 to pick up next</h2>
+        {{if and .Focus .Focus.ReadingPicks}}
+        <ul class="reading-strip">
+            {{range .Focus.ReadingPicks}}
+            <li>
+                <p class="reading-title"><a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}} ↗</a></p>
+                {{if .Why}}<p class="reading-why">{{.Why}}</p>{{end}}
+            </li>
+            {{end}}
+        </ul>
+        {{else if .NewestSaved}}
+        <ul class="reading-strip">
+            {{range .NewestSaved}}
+            <li>
+                <p class="reading-title"><a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Title}} ↗</a></p>
+                {{if .Interest}}<p class="reading-why">{{.Interest}}</p>{{end}}
+            </li>
+            {{end}}
+        </ul>
+        {{else}}
+        <p class="empty-focus">Nothing saved yet. Forward newsletters to <code>+reading</code>, hit <strong>Save later</strong> on <a href="/reading">Reading</a>, or capture a URL to fill this list.</p>
+        {{end}}
+
+        <footer class="dashboard-footer">
+            <a href="/inbox">Captures →</a>
+            <span class="sep">·</span>
+            <a href="/reading">Reading list →</a>
+            <span class="sep">·</span>
+            <a href="/projects">Projects →</a>
+            <span class="sep">·</span>
+            <a href="/brief">Full brief →</a>
+            <span class="sep">·</span>
+            <a href="/help">Help</a>
+        </footer>
+    </main>
+</body>
+</html>

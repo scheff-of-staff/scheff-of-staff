@@ -1,0 +1,99 @@
+# CI for the hub: the config/workflow contract tests, the dashboard (SPA)
+# build checks and tests, a vulnerability check, and the two release
+# scans (secrets, personal data). Every action is pinned to a commit and
+# every tool to an exact version (tests/requirements.txt for Python).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: install test dependencies
+        run: python -m pip install --disable-pip-version-check -r tests/requirements.txt
+      - name: pytest (unit + config; compose validates against .env.example)
+        run: python -m pytest tests/unit tests/config -q
+
+  spa:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: spa
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: spa/go.mod
+          cache-dependency-path: spa/go.sum
+      - name: go vet
+        run: go vet ./...
+      - name: go test
+        run: go test ./...
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+
+  stub-model:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: demo/stub-model
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: demo/stub-model/go.mod
+          cache: false # standard library only: no go.sum to key a cache on
+      - name: go vet
+        run: go vet ./...
+      - name: go test
+        run: go test ./...
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+
+  scan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # gitleaks scans the whole history
+          persist-credentials: false
+      - name: gitleaks (whole history, .gitleaks.toml)
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tgz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --no-banner --redact .
+      - name: personal-data scan (release scope)
+        env:
+          # The patterns are themselves personal data, so they live in a
+          # repository secret, never in the repo. Fork pull requests
+          # don't receive secrets; they skip with a warning, while a
+          # push to main fails without them.
+          PII_PATTERNS: ${{ secrets.PII_PATTERNS }}
+        run: |
+          if [ -z "$PII_PATTERNS" ]; then
+            if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+              echo "::error::the PII_PATTERNS repository secret is not set"
+              exit 1
+            fi
+            echo "::warning::PII_PATTERNS isn't available to this run (fork pull request); personal-data scan skipped"
+            exit 0
+          fi
+          python3 scripts/pii_scan.py --summary --release

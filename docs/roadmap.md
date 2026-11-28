@@ -1,0 +1,64 @@
+# Roadmap
+
+Where Scheff of Staff is heading. Nothing here is promised or dated.
+Open an issue to discuss an item before starting on it.
+
+## Next
+
+- **Secrets management.** Replace the hand-edited Ansible vault with a
+  guided setup:
+  - It catches a misspelled or missing key before deploy.
+  - It keeps values out of chat, logs and the repository.
+  - It makes a fork's first setup a step-by-step task, not a blank file.
+- **Profile editor.** Edit `06_Reference/profile.md` (name, pronouns,
+  background, voice, writing limits) through a validated form instead of
+  by hand. Changes go through an API with an explicit save.
+- **Writer content limits.** Let the user set limits in their profile:
+  - topics they don't write about;
+  - how to treat explicit content and profanity: refuse, remove, soften
+    or allow;
+  - defaults suggested from their writing samples, which they confirm.
+
+  The writer enforces the limits in code, not only in the prompt.
+- **Red-team review.** A full adversarial review of the released
+  packages against a throwaway deployment with fake data (the demo).
+
+## Mail beyond Gmail
+
+Mail intake and the brief's email summary use Gmail today. The plan:
+- **An IMAP transport in scheff-intake.** It covers most providers,
+  reads without marking mail as read, and routes by folder instead of by
+  Gmail label.
+- **Move the email summary into scheff-intake**, so the brief works with
+  whichever mail transport is configured.
+- **Microsoft 365 through the Graph API**, if someone needs it.
+
+## Fewer moving parts
+
+- **Retire n8n.** Move the dashboard's write actions (capture, project
+  edits, brief, reindex) into a small write service with the same
+  checks, and move the timers into the packages or cron.
+- **Auto-deploy.** Push to `main` updates the server, behind a health
+  check with a rollback path.
+
+## Research and reading
+
+- **Interactive research.** The researcher can ask a question mid-run
+  and wait for an answer.
+- **Per-project model budgets** enforced at the gateway.
+- **A better daily reading digest:** fewer, better picks, and an easy
+  way to keep or drop saved items.
+
+## Inference
+
+- **Local inference (Ollama) for private content.** Route content that
+  must not leave the machine to a local model. On a CPU-only host this
+  suits background jobs better than interactive ones, so benchmark
+  before choosing a model.
+- **Image captures**, behind an explicit privacy switch.
+
+## Writing
+
+- **A references section** at the end of a piece, built from its
+  sources.
+- **A reworked Transform flow** in the writer.

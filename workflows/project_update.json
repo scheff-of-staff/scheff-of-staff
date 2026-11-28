@@ -1,0 +1,55 @@
+{
+  "name": "Scheff Project Update",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "project-update",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "3f819e4d-bf5c-7a4e-c06d-5d9a7eaf8124",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "scheff-project-update"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate the token, the project slug, and each provided field.\n// Refuses anything that would resolve to a file outside\n// 04_Projects/ or store a status the SPA doesn't render. At least\n// one updatable field (status, body) must be present so an empty\n// body is rejected instead of silently no-op-ing.\n\nconst expected = $env.N8N_PROJECT_UPDATE_WEBHOOK_TOKEN;\nconst headers = $input.first().json.headers || {};\nconst received = headers['x-scheff-token'] || headers['X-Scheff-Token'];\nif (!expected || received !== expected) {\n  throw new Error('Unauthorized: invalid or missing X-Scheff-Token header');\n}\n\nconst body = $input.first().json.body || {};\n\n// slug — kebab-case alphanumeric, max 40 chars. Same shape used by\n// capture_resolve.json so 04_Projects/<slug>.md is always safe.\nconst rawSlug = String(body.slug || '').trim();\nif (!rawSlug) {\n  throw new Error('Bad request: slug is required');\n}\nif (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(rawSlug)) {\n  throw new Error('Bad request: slug must be kebab-case alphanumeric, max 40 chars');\n}\nconst projectAbs = '/vault/ScheffVault/04_Projects/' + rawSlug + '.md';\n\nconst updates = {};\n\n// status enum — drives the SPA's project-status badge.\nif (body.status !== undefined && body.status !== null) {\n  const status = String(body.status).toLowerCase();\n  const allowedStatus = new Set(['active', 'done', 'paused', 'archived']);\n  if (!allowedStatus.has(status)) {\n    throw new Error('Bad request: status must be one of active|done|paused|archived');\n  }\n  updates.status = status;\n}\n\n// body — operator-editable Markdown above the ## Log section. The\n// Apply node re-splices the Log half on save, so the operator never\n// sees or edits it. Capped at 256 KB — bumped 2026-07-04 from 64 KB\n// after real-world long-form articles started hitting the ceiling.\n// Must match the SPA's handleUpdateProject maxBody cap; the SPA\n// bounces oversize saves before they get here, so this is defense\n// in depth against a direct-webhook attacker.\nconst MAX_BODY = 256 * 1024;\nif (body.body !== undefined && body.body !== null) {\n  const newBody = String(body.body);\n  if (newBody.length > MAX_BODY) {\n    throw new Error('Bad request: body exceeds ' + MAX_BODY + ' bytes');\n  }\n  updates.body = newBody;\n}\n\nif (Object.keys(updates).length === 0) {\n  throw new Error('Bad request: at least one of status, body is required');\n}\n\n// Revision snapshot source: 'auto' (autosave-triggered) or 'manual'\n// (explicit Save button / Cmd+S). Recorded in the revision front\n// matter so the History modal can tag rows. Anything else defaults\n// to 'manual' rather than erroring — belt-and-suspenders vs. a stale\n// client. Added 2026-07-06 with the revision-history feature.\nconst rawSource = String(body.source || 'manual').toLowerCase();\nconst source = (rawSource === 'auto' || rawSource === 'manual') ? rawSource : 'manual';\n\nreturn [{ json: { projectAbs, slug: rawSlug, updates, source } }];"
+      },
+      "id": "4083af5e-cf6d-8b5f-d17e-6eab8fb09235",
+      "name": "Verify and Validate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Apply the validated updates to the project file. Front matter\n// status is rewritten surgically. Body edits replace ONLY the\n// operator-editable portion above '## Log' — the Log section\n// (where capture_resolve appends bullets) is preserved verbatim,\n// so the operator can never accidentally clobber the rolled-up\n// capture history by saving an edit.\n//\n// If the project file has no '## Log' yet (rare — only when\n// created outside capture_resolve), the entire body is treated as\n// editable. The next capture_resolve will append a bullet without\n// re-creating the heading, which is consistent with how\n// capture_resolve currently works.\n\nconst fs = require('fs');\n\nconst input = $input.first().json;\nconst { projectAbs, slug, updates } = input;\n\nlet raw;\ntry {\n  raw = fs.readFileSync(projectAbs, 'utf8');\n} catch (e) {\n  throw new Error('project file not found: 04_Projects/' + slug + '.md');\n}\n\nconst fmMatch = raw.match(/^---\\n([\\s\\S]*?)\\n---\\n?([\\s\\S]*)$/);\nif (!fmMatch) {\n  throw new Error('project file has no front matter: 04_Projects/' + slug + '.md');\n}\nlet fmText = fmMatch[1];\nlet bodyText = fmMatch[2];\n\nconst setField = (fm, name, value) => {\n  const re = new RegExp('^' + name + ':.*$', 'm');\n  if (re.test(fm)) return fm.replace(re, name + ': ' + value);\n  return fm + (fm.endsWith('\\n') ? '' : '\\n') + name + ': ' + value;\n};\n\nif (Object.prototype.hasOwnProperty.call(updates, 'status')) {\n  fmText = setField(fmText, 'status', updates.status);\n}\n\nif (Object.prototype.hasOwnProperty.call(updates, 'body')) {\n  // Split the existing body at the first occurrence of '## Log' (at\n  // the start of a line). Everything from that line onward is the\n  // Log section, preserved verbatim. Everything above it is the\n  // editable body and is replaced.\n  const logIdx = bodyText.search(/^## Log\\b/m);\n  let logPart = '';\n  if (logIdx >= 0) {\n    logPart = bodyText.substring(logIdx);\n    // If the editable section ended with a newline before '## Log',\n    // include it in the separator below — we'll rebuild with\n    // explicit \\n\\n between the new body and the Log.\n  }\n  // Normalize: trim trailing whitespace on the new body, then join\n  // with the Log section using a blank line as separator.\n  let newEditable = updates.body.replace(/\\s+$/, '');\n  let combined;\n  if (logPart) {\n    combined = (newEditable ? newEditable + '\\n\\n' : '') + logPart;\n  } else {\n    combined = newEditable + '\\n';\n  }\n  // Ensure body starts with exactly one '\\n' after front matter for\n  // readable rendering (matches the seed template's shape).\n  if (!combined.startsWith('\\n')) {\n    combined = '\\n' + combined;\n  }\n  bodyText = combined;\n}\n\nconst newContent = '---\\n' + fmText + '\\n---\\n' + (bodyText.startsWith('\\n') ? bodyText : '\\n' + bodyText);\nfs.writeFileSync(projectAbs, newContent);\n\n// Revision snapshot — write the editable body (not the full project\n// file) to 04_Projects/<slug>/revisions/<timestamp>.md so the operator\n// can view / restore prior versions from the History modal. Added\n// 2026-07-06.\n//\n// Dedup: if the most recent existing revision is <60s old AND has the\n// same body_bytes as the current save, skip writing a new one. Stops\n// a 30-min autosave session from producing 500 near-identical snapshots\n// while still capturing every substantive change (typing pause = new\n// snapshot; a stray whitespace re-save without content change = same\n// bytes, skipped).\n//\n// The Log-half of the project file is NOT snapshotted; only the\n// editable body is. Log is auto-appended by capture_resolve and never\n// operator-edited, so snapshotting it would just duplicate the same\n// bullets across every revision.\nconst source = input.source || 'manual';\nif (Object.prototype.hasOwnProperty.call(updates, 'body')) {\n  const revDir = '/vault/ScheffVault/04_Projects/' + slug + '/revisions';\n  fs.mkdirSync(revDir, { recursive: true });\n\n  const bodyForSnapshot = updates.body.replace(/\\s+$/, '');\n  const bodyBytes = Buffer.byteLength(bodyForSnapshot, 'utf8');\n  const wordCount = (bodyForSnapshot.match(/\\b[\\w']+\\b/g) || []).length;\n\n  let skipWrite = false;\n  try {\n    const entries = fs.readdirSync(revDir)\n      .filter(function(f) { return f.endsWith('.md'); })\n      .sort();\n    if (entries.length > 0) {\n      const newest = revDir + '/' + entries[entries.length - 1];\n      const stat = fs.statSync(newest);\n      const ageMs = Date.now() - stat.mtimeMs;\n      if (ageMs < 60000) {\n        const raw = fs.readFileSync(newest, 'utf8');\n        const m = raw.match(/^body_bytes:\\s*(\\d+)/m);\n        if (m && parseInt(m[1], 10) === bodyBytes) {\n          skipWrite = true;\n        }\n      }\n    }\n  } catch (_) {\n    // No revisions/ yet, or unreadable — proceed with write.\n  }\n\n  if (!skipWrite) {\n    const now = new Date();\n    // Filename shape: YYYY-MM-DD-HHMMSS.md (matches source ingest\n    // filename convention). Sortable lexicographically.\n    const pad = function(n) { return String(n).padStart(2, '0'); };\n    const stamp = now.getUTCFullYear() + '-' +\n                  pad(now.getUTCMonth() + 1) + '-' +\n                  pad(now.getUTCDate()) + '-' +\n                  pad(now.getUTCHours()) +\n                  pad(now.getUTCMinutes()) +\n                  pad(now.getUTCSeconds());\n    const revAbs = revDir + '/' + stamp + '.md';\n    const revContent =\n      '---\\n' +\n      'saved_at: ' + now.toISOString() + '\\n' +\n      'word_count: ' + wordCount + '\\n' +\n      'source: ' + source + '\\n' +\n      'body_bytes: ' + bodyBytes + '\\n' +\n      '---\\n\\n' +\n      bodyForSnapshot + '\\n';\n    fs.writeFileSync(revAbs, revContent);\n  }\n}\n\nreturn [{ json: {\n  slug,\n  updated_fields: Object.keys(updates),\n  status: updates.status !== undefined ? updates.status : null,\n  source,\n} }];"
+      },
+      "id": "5194b06f-d07e-9c60-e28f-7fbc9c01a346",
+      "name": "Apply Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Verify and Validate", "type": "main", "index": 0 }]]
+    },
+    "Verify and Validate": {
+      "main": [[{ "node": "Apply Update", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": true,
+    "executionTimeout": 60
+  },
+  "tags": []
+}

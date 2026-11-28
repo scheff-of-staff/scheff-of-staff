@@ -1,0 +1,518 @@
+---
+# Scheff of Staff control plane stack.
+#
+# Run from the project root: `make up` (calls docker compose -f
+# compose/docker-compose.yml --env-file .env up -d). The .env file is
+# rendered by Ansible role scheff_layout from vault-encrypted secrets.
+#
+# IMPORTANT: the litellm-database and open-webui image tags below
+# should be verified against the upstream registries before the first
+# real deploy — they move fast. Upgrade to digest pins once verified.
+
+name: scheff
+
+networks:
+  scheff-net:
+    driver: bridge
+    name: scheff-net
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: scheff-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_SUPERUSER}
+      POSTGRES_OPENWEBUI_USER: ${POSTGRES_OPENWEBUI_USER}
+      POSTGRES_OPENWEBUI_PASSWORD: ${POSTGRES_OPENWEBUI_PASSWORD}
+      POSTGRES_OPENWEBUI_DB: ${POSTGRES_OPENWEBUI_DB}
+      POSTGRES_LITELLM_USER: ${POSTGRES_LITELLM_USER}
+      POSTGRES_LITELLM_PASSWORD: ${POSTGRES_LITELLM_PASSWORD}
+      POSTGRES_LITELLM_DB: ${POSTGRES_LITELLM_DB}
+      POSTGRES_N8N_USER: ${POSTGRES_N8N_USER}
+      POSTGRES_N8N_PASSWORD: ${POSTGRES_N8N_PASSWORD}
+      POSTGRES_N8N_DB: ${POSTGRES_N8N_DB}
+    volumes:
+      - ../data/postgres:/var/lib/postgresql/data
+      - ../config/postgres/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - scheff-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_SUPERUSER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 1g
+
+  litellm:
+    # Verify tag against ghcr.io/berriai/litellm-database before deploy.
+    image: ghcr.io/berriai/litellm-database:main-v1.59.0
+    container_name: scheff-litellm
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      DATABASE_URL: "postgresql://${POSTGRES_LITELLM_USER}:${POSTGRES_LITELLM_PASSWORD}@postgres:5432/${POSTGRES_LITELLM_DB}"
+    volumes:
+      - ../config/litellm/config.yaml:/app/config.yaml:ro
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    networks:
+      - scheff-net
+    healthcheck:
+      # litellm-database is Wolfi-based and has no curl; use wget.
+      test: ["CMD", "wget", "-qO-", "http://localhost:4000/health/liveliness"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    mem_limit: 512m
+
+  qdrant:
+    # Vector database for semantic search over the vault (RAG Layer 1).
+    # Only reachable on the docker network — no host port publication,
+    # no tailscale-serve rule. n8n reindex workflow + the SPA search
+    # endpoint call it directly on the internal network.
+    #
+    # Verify tag against docker.io/qdrant/qdrant before deploy.
+    image: qdrant/qdrant:v1.11.0
+    container_name: scheff-qdrant
+    restart: unless-stopped
+    environment:
+      # No API key — internal-only surface, docker-network scoped.
+      # Enable QDRANT__SERVICE__API_KEY here if the surface widens
+      # (e.g. if we later expose it via tailscale-serve).
+      QDRANT__TELEMETRY_DISABLED: "true"
+    volumes:
+      - ../data/qdrant:/qdrant/storage
+    networks:
+      - scheff-net
+    mem_limit: 512m
+
+  n8n:
+    # Verify tag against docker.n8n.io/n8nio/n8n before deploy.
+    image: docker.n8n.io/n8nio/n8n:1.78.0
+    container_name: scheff-n8n
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Publish on the host loopback only — Tailscale Serve proxies to
+    # 127.0.0.1:5678. UFW would block 0.0.0.0 anyway, but binding to
+    # loopback explicitly prevents accidental LAN exposure if the
+    # firewall is ever disabled.
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: ${POSTGRES_N8N_DB}
+      DB_POSTGRESDB_USER: ${POSTGRES_N8N_USER}
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_N8N_PASSWORD}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      N8N_HOST: ${N8N_HOST}
+      N8N_PROTOCOL: ${N8N_PROTOCOL}
+      N8N_PORT: 5678
+      # WEBHOOK_URL is the externally-reachable URL (Tailscale Serve port
+      # included). n8n uses it for OAuth callback URLs and webhook URLs
+      # advertised to callers.
+      WEBHOOK_URL: ${WEBHOOK_URL}
+      # Trust X-Forwarded-* headers from Caddy in front.
+      N8N_PROXY_HOPS: 1
+      # Timezone for cron triggers and timestamped writes.
+      GENERIC_TIMEZONE: ${TZ}
+      TZ: ${TZ}
+      # No telemetry, no upgrade nags, no UI clutter (docs/security.md).
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      N8N_HIRING_BANNER_ENABLED: "false"
+      # The Code-node VM sandbox blocks Node built-ins by default. Our
+      # workflows write Markdown into the vault, which needs fs + path.
+      # The container user is uid 1000 with rw on /home/node/.n8n and
+      # /vault/ScheffVault — that's the blast radius.
+      # fs+path needed by capture / project_update / chat_update for
+      # vault writes. https/http added 2026-06-25 so source_ingest
+      # can fetch operator-supplied URLs in a Code node without an
+      # extra HTTP Request node + IF-branch in the workflow graph.
+      # `url` added defensively the same day — URL is a Node global
+      # so it's not strictly required, but adding it here means a
+      # future workflow that does `require('url')` won't 500 on load.
+      NODE_FUNCTION_ALLOW_BUILTIN: "fs,path,https,http,url,crypto"
+      # Workflow secrets (consumed by workflows/*.json via $env.*).
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      N8N_CAPTURE_WEBHOOK_TOKEN: ${N8N_CAPTURE_WEBHOOK_TOKEN}
+      N8N_GMAIL_WEBHOOK_TOKEN: ${N8N_GMAIL_WEBHOOK_TOKEN}
+      N8N_MORNING_BRIEF_WEBHOOK_TOKEN: ${N8N_MORNING_BRIEF_WEBHOOK_TOKEN}
+      N8N_CAPTURE_RESOLVE_WEBHOOK_TOKEN: ${N8N_CAPTURE_RESOLVE_WEBHOOK_TOKEN}
+      N8N_CAPTURE_UPDATE_WEBHOOK_TOKEN: ${N8N_CAPTURE_UPDATE_WEBHOOK_TOKEN}
+      N8N_PROJECT_UPDATE_WEBHOOK_TOKEN: ${N8N_PROJECT_UPDATE_WEBHOOK_TOKEN}
+      N8N_PROJECT_RENAME_WEBHOOK_TOKEN: ${N8N_PROJECT_RENAME_WEBHOOK_TOKEN}
+      N8N_VAULT_REINDEX_WEBHOOK_TOKEN: ${N8N_VAULT_REINDEX_WEBHOOK_TOKEN}
+      # Research intake nudges the runner (POST /jobs) with this token.
+      RUNNER_TOKEN: ${RUNNER_TOKEN}
+      # reading_schedule (06:30) starts scheff-reader's gather with this
+      # token (P3d); capture and morning_brief save links to its library
+      # with it (POST /api/v1/saved, P5a). The reader writes 07_Reading/.
+      READER_API_TOKEN: ${READER_API_TOKEN:-}
+      # Intake Schedule (every 5 min) starts scheff-intake's poll with
+      # this token (P4d).
+      INTAKE_API_TOKEN: ${INTAKE_API_TOKEN:-}
+      # research_create webhook (SPA "New research" form, OpenWebUI tool).
+      N8N_RESEARCH_CREATE_WEBHOOK_TOKEN: ${N8N_RESEARCH_CREATE_WEBHOOK_TOKEN}
+      # research_publish pushes finished reports into OpenWebUI's
+      # "Scheff Research" knowledge collection. The operator's own OpenWebUI
+      # API key; empty = the workflow no-ops.
+      OPENWEBUI_API_KEY: ${OPENWEBUI_API_KEY:-}
+      # Vault embedding index (RAG Layer 1). Internal DNS name; no
+      # auth (docker-network scoped). If widened, add QDRANT_API_KEY
+      # here and QDRANT__SERVICE__API_KEY on the qdrant service.
+      QDRANT_URL: "http://qdrant:6333"
+    volumes:
+      - ../data/n8n:/home/node/.n8n
+      - ../vault/ScheffVault:/vault/ScheffVault
+    networks:
+      - scheff-net
+    healthcheck:
+      # Spell out 127.0.0.1: n8n binds IPv4 only, and `localhost` inside
+      # the container can resolve to IPv6 ::1 first and get refused.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5678/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    mem_limit: 1g
+
+  open-webui:
+    # Built locally from compose/open-webui/Dockerfile, which extends
+    # ghcr.io/open-webui/open-webui:v0.9.5 and overlays the Scheff /
+    # Tracked Therapy branding (logo, favicon, custom CSS). Branding
+    # lives in the image, not in admin-panel DB state — re-pasting
+    # CSS after a postgres wipe is exactly the toil this avoids.
+    #
+    # Upstream tag pin lives in compose/open-webui/Dockerfile's
+    # OPEN_WEBUI_VERSION arg; bump there when ready to upgrade.
+    build:
+      context: ..
+      dockerfile: compose/open-webui/Dockerfile
+    image: scheff-openwebui:local
+    container_name: scheff-openwebui
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      litellm:
+        condition: service_healthy
+    # Publish on the host loopback only — Tailscale Serve proxies to
+    # 127.0.0.1:8080. Not 0.0.0.0: UFW would block external traffic
+    # anyway, but loopback-only stops any accidental LAN exposure if
+    # the firewall is ever disabled.
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      WEBUI_SECRET_KEY: ${OPENWEBUI_SECRET_KEY}
+      WEBUI_AUTH: ${WEBUI_AUTH}
+      WEBUI_NAME: ${WEBUI_NAME}
+      ENABLE_SIGNUP: ${ENABLE_SIGNUP}
+      # Route all chat through LiteLLM. Open WebUI thinks LITELLM_MASTER_KEY
+      # is its OpenAI key; LiteLLM validates it as the master key.
+      OPENAI_API_BASE_URL: "http://litellm:4000/v1"
+      OPENAI_API_KEY: ${LITELLM_MASTER_KEY}
+      DATABASE_URL: "postgresql://${POSTGRES_OPENWEBUI_USER}:${POSTGRES_OPENWEBUI_PASSWORD}@postgres:5432/${POSTGRES_OPENWEBUI_DB}"
+      # Disable features beyond plain chat for MVP (docs/security.md).
+      ENABLE_OLLAMA_API: "false"
+      ENABLE_RAG_WEB_SEARCH: "false"
+      ENABLE_IMAGE_GENERATION: "false"
+      ENABLE_COMMUNITY_SHARING: "false"
+      # API keys let n8n's research_publish workflow add reports to a
+      # knowledge collection. This is a persistent setting: the env
+      # value seeds it on first start; afterwards the admin toggle
+      # (Admin → Settings → General → Enable API Keys) wins.
+      ENABLE_API_KEYS: "true"
+    volumes:
+      - ../data/open-webui:/app/backend/data
+    networks:
+      - scheff-net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    mem_limit: 2g
+
+  spa:
+    # Built locally from ../spa. The image isn't pushed anywhere — the
+    # build context is small (a Go source file + ~350 KB of embedded
+    # static assets), so building on the host is faster than fetching.
+    build:
+      context: ../spa
+      dockerfile: Dockerfile
+    image: scheff-spa:local
+    container_name: scheff-spa
+    restart: unless-stopped
+    depends_on:
+      # The SPA proxies capture-form and refresh-brief actions to n8n
+      # webhooks. n8n doesn't need to be healthy for the read-only
+      # list views to work, but a soft dependency keeps the boot order
+      # sane.
+      n8n:
+        condition: service_started
+    # Publish on the host loopback only — Tailscale Serve proxies to
+    # 127.0.0.1:8444. Same pattern as openwebui (:8080) and n8n (:5678).
+    ports:
+      - "127.0.0.1:8444:8444"
+    environment:
+      SCHEFF_LISTEN_ADDR: ":8444"
+      SCHEFF_VAULT_PATH: /vault/ScheffVault
+      # n8n base URL inside the scheff-net docker network. Webhook
+      # tokens are forwarded server-side so they never reach the
+      # browser — the SPA acts as a token-aware proxy.
+      SCHEFF_N8N_BASE_URL: "http://n8n:5678"
+      SCHEFF_N8N_CAPTURE_TOKEN: ${N8N_CAPTURE_WEBHOOK_TOKEN}
+      SCHEFF_N8N_MORNING_BRIEF_TOKEN: ${N8N_MORNING_BRIEF_WEBHOOK_TOKEN}
+      SCHEFF_N8N_CAPTURE_RESOLVE_TOKEN: ${N8N_CAPTURE_RESOLVE_WEBHOOK_TOKEN}
+      SCHEFF_N8N_CAPTURE_UPDATE_TOKEN: ${N8N_CAPTURE_UPDATE_WEBHOOK_TOKEN}
+      SCHEFF_N8N_PROJECT_UPDATE_TOKEN: ${N8N_PROJECT_UPDATE_WEBHOOK_TOKEN}
+      SCHEFF_N8N_PROJECT_RENAME_TOKEN: ${N8N_PROJECT_RENAME_WEBHOOK_TOKEN}
+      SCHEFF_N8N_VAULT_REINDEX_TOKEN: ${N8N_VAULT_REINDEX_WEBHOOK_TOKEN}
+      SCHEFF_N8N_RESEARCH_CREATE_TOKEN: ${N8N_RESEARCH_CREATE_WEBHOOK_TOKEN}
+      # Vector store URL (RAG Layer 1). Internal docker DNS; no auth.
+      SCHEFF_QDRANT_URL: "http://qdrant:6333"
+      # LiteLLM on the same docker network: the SPA embeds semantic-
+      # search queries (read-only on the vault).
+      SCHEFF_LITELLM_BASE_URL: "http://litellm:4000"
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      # Base URL of scheff-writer (the writing surface since P2d). Project
+      # pages link to it, old /article URLs redirect to it, and the nav
+      # gets a "Writer ↗" link. Empty hides the links.
+      SCHEFF_WRITER_URL: ${SCHEFF_WRITER_URL:-}
+      # Base URL of scheff-reader (P3d): /reading and /reading/saved
+      # redirect there. Empty makes them 404 with a note.
+      SCHEFF_READER_URL: ${SCHEFF_READER_URL:-}
+      # Optional: base URL of sibling OpenWebUI chat. When set, every
+      # Scheff site nav gets a "Chat ↗" link. Empty string hides the
+      # link entirely — no fallback, no guess.
+      SCHEFF_OPENWEBUI_URL: ${SCHEFF_OPENWEBUI_URL:-}
+    volumes:
+      # Read-only mount: the SPA renders vault content but never writes
+      # directly — writes go through the n8n webhooks above, which
+      # then produce vault files via their existing pipelines.
+      - ../vault/ScheffVault:/vault/ScheffVault:ro
+    networks:
+      - scheff-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8444/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    mem_limit: 128m
+
+  # ─── Research network (docs/research-network.md) ────────────────
+  # Opt-in via the `research` profile: `make research-up`. Both images
+  # are built in sibling repos and pulled from GHCR — there is no
+  # source on this host and nothing to rebuild here; bump the tag and
+  # `make research-up` to upgrade. Neither publishes a port: they are
+  # reachable only on scheff-net (n8n → runner, runner → forager,
+  # both → litellm).
+  forager:
+    image: ghcr.io/scheff-of-staff/scheff-forager:${FORAGER_IMAGE_TAG:-0.5.1}
+    container_name: scheff-forager
+    profiles: ["research"]
+    restart: unless-stopped
+    depends_on:
+      litellm:
+        condition: service_started
+    environment:
+      FORAGER_LISTEN: ":8090"
+      # One token per caller, and each caller held to the providers it
+      # needs (the writer can't spend Tavily credits). See forager's
+      # docs/contract.md "Authentication".
+      FORAGER_TOKENS: "runner=${FORAGER_RUNNER_TOKEN},writer=${FORAGER_WRITER_TOKEN},reading=${FORAGER_READING_TOKEN}"
+      FORAGER_CALLER_PROVIDERS: ${FORAGER_CALLER_PROVIDERS:-runner=seeds,tavily;writer=seeds;reading=seeds,tavily}
+      FORAGER_LITELLM_URL: "http://litellm:4000"
+      FORAGER_LITELLM_KEY: ${LITELLM_MASTER_KEY}
+      FORAGER_MODEL: research-utility
+      FORAGER_PROVIDERS: ${FORAGER_PROVIDERS:-seeds,tavily}
+      FORAGER_TAVILY_KEY: ${TAVILY_API_KEY}
+      FORAGER_WAYBACK: "1"
+      FORAGER_WORKERS: "4"
+    networks:
+      - scheff-net
+    # 384m: the writer asks for PDFs up to 30 MB back as raw bytes.
+    mem_limit: 384m
+
+  scheff-runner:
+    image: ghcr.io/scheff-of-staff/scheff-runner:${RUNNER_IMAGE_TAG:-0.3.1}
+    container_name: scheff-runner
+    profiles: ["research"]
+    restart: unless-stopped
+    # uid/gid 1000 matches n8n's container user so research files have
+    # the same ownership as every other vault write.
+    user: "1000:1000"
+    depends_on:
+      forager:
+        condition: service_started
+      litellm:
+        condition: service_started
+    environment:
+      RUNNER_LISTEN: ":8080"
+      RUNNER_TOKEN: ${RUNNER_TOKEN}
+      RUNNER_VAULT_PATH: /vault/ScheffVault
+      RUNNER_LITELLM_URL: "http://litellm:4000"
+      RUNNER_LITELLM_KEY: ${LITELLM_MASTER_KEY}
+      RUNNER_PLAN_MODEL: research-utility
+      RUNNER_RESEARCH_MODEL: ${RUNNER_RESEARCH_MODEL:-claude-best}
+      # Validator (R2). Empty = same as the research model; a different
+      # model family gives a more independent review.
+      RUNNER_VALIDATE_MODEL: ${RUNNER_VALIDATE_MODEL:-}
+      # on | off. Off skips the validator for every project; projects can
+      # also opt out one at a time (validate: no / form checkbox).
+      RUNNER_VALIDATION: ${RUNNER_VALIDATION:-on}
+      # Reporter (R3): writes the final report from reviewed findings.
+      RUNNER_REPORTER: ${RUNNER_REPORTER:-on}
+      RUNNER_REPORT_MODEL: ${RUNNER_REPORT_MODEL:-}
+      RUNNER_FORAGER_URL: "http://forager:8090"
+      RUNNER_FORAGER_TOKEN: ${FORAGER_RUNNER_TOKEN}
+      RUNNER_PROVIDERS: ${FORAGER_PROVIDERS:-seeds,tavily}
+    volumes:
+      # Read-write: the runner writes findings + report.md under
+      # 04_Projects/<slug>/research/ and updates the project's front
+      # matter. Its code refuses any path outside that scope.
+      - ../vault/ScheffVault:/vault/ScheffVault
+    networks:
+      - scheff-net
+    mem_limit: 256m
+
+  # ─── Writer (scheff-writer) ──────────────────────────────────────
+  # Opt-in via the `writer` profile: `make writer-up`. Image is built in
+  # the sibling scheff-writer repo and shipped with `make ship` there.
+  # Runs alongside the dashboard's built-in editor until the P2d
+  # switch-over. Writes project bodies, revisions, chat, sources and
+  # attachments under 04_Projects/ directly; its store refuses any
+  # path outside a project's own files.
+  scheff-writer:
+    image: ghcr.io/scheff-of-staff/scheff-writer:${WRITER_IMAGE_TAG:-0.3.1}
+    container_name: scheff-writer
+    profiles: ["writer"]
+    restart: unless-stopped
+    # Same uid/gid as n8n and the runner, so writer files have the
+    # ownership every other vault write has.
+    user: "1000:1000"
+    depends_on:
+      litellm:
+        condition: service_started
+    # Host loopback only; Tailscale Serve fronts it at :8445.
+    ports:
+      - "127.0.0.1:8445:8445"
+    environment:
+      WRITER_LISTEN: ":8445"
+      WRITER_ROOT: /vault/ScheffVault
+      WRITER_TOKEN: ${WRITER_TOKEN}
+      WRITER_LLM_URL: "http://litellm:4000"
+      WRITER_LLM_KEY: ${LITELLM_MASTER_KEY}
+      WRITER_MODEL: ${SCHEFF_TRANSFORM_MODEL:-claude-best}
+      WRITER_HOME_URL: ${WRITER_HOME_URL:-}
+      WRITER_PROJECT_URL: ${WRITER_PROJECT_URL:-}
+      # Optional JSON API (/api/v1/); off while WRITER_API_TOKEN is empty.
+      WRITER_API_TOKEN: ${WRITER_API_TOKEN:-}
+      WRITER_API_MODELS: ${WRITER_API_MODELS:-}
+      WRITER_API_MAX_CONCURRENT: ${WRITER_API_MAX_CONCURRENT:-}
+      # URL sources are fetched by forager (research profile; run
+      # `make research-up`). Without it, text and PDF upload still work.
+      WRITER_FORAGER_URL: "http://forager:8090"
+      WRITER_FORAGER_TOKEN: ${FORAGER_WRITER_TOKEN}
+    volumes:
+      - ../vault/ScheffVault:/vault/ScheffVault
+    networks:
+      - scheff-net
+    # 384m: a 30 MB PDF is held, base64-encoded and sent on.
+    mem_limit: 384m
+
+  # scheff-reader (P3): the reading list (queue, saved library,
+  # interests). Image shipped from the sibling repo (`make ship` there);
+  # start with `make reader-up`. Writes only 07_Reading/ and, on an
+  # explicit operator action, 06_Reference/interests.md (contracts §1).
+  # Since P3d it is the reading list: the dashboard's /reading
+  # redirects here and n8n only schedules the gather.
+  scheff-reader:
+    image: ghcr.io/scheff-of-staff/scheff-reader:${READER_IMAGE_TAG:-0.4.2}
+    container_name: scheff-reader
+    profiles: ["reader"]
+    restart: unless-stopped
+    user: "1000:1000"
+    # Host loopback only; Tailscale Serve fronts it at :8446.
+    ports:
+      - "127.0.0.1:8446:8446"
+    environment:
+      READER_LISTEN: ":8446"
+      READER_ROOT: /vault/ScheffVault
+      READER_TOKEN: ${READER_TOKEN}
+      READER_HOME_URL: ${READER_HOME_URL:-}
+      # The gather: web search and RSS summaries through forager with
+      # the "reading" caller token, RSS classification through LiteLLM.
+      # n8n's Reading Schedule starts it at 06:30 (READER_API_TOKEN).
+      # Needs the research profile up for forager.
+      READER_FORAGER_URL: "http://forager:8090"
+      READER_FORAGER_TOKEN: ${FORAGER_READING_TOKEN}
+      READER_LLM_URL: "http://litellm:4000"
+      READER_LLM_KEY: ${LITELLM_MASTER_KEY}
+      READER_LLM_MODEL: research-utility
+      # Optional gather API (/api/v1/) for the schedule; off when empty.
+      READER_API_TOKEN: ${READER_API_TOKEN:-}
+      # Newsletter intake (P4d): scheff-intake posts newsletter emails to
+      # /api/v1/newsletter with this token, which opens nothing else.
+      READER_INTAKE_TOKEN: ${READER_INTAKE_TOKEN:-}
+    volumes:
+      - ../vault/ScheffVault:/vault/ScheffVault
+    networks:
+      - scheff-net
+    mem_limit: 128m
+
+  scheff-intake:
+    # Mail intake (P4d): reads Gmail (its own OAuth client, gmail.readonly
+    # only) and routes each labelled message: Scheff/Capture to the
+    # capture webhook, Scheff/Research to research-create, Scheff/Reading
+    # to scheff-reader. n8n's Intake Schedule calls POST /api/v1/poll
+    # every 5 minutes. No vault mount; no host port (compose network
+    # only). Image shipped from the sibling repo (`make ship`).
+    image: ghcr.io/scheff-of-staff/scheff-intake:${INTAKE_IMAGE_TAG:-0.1.3}
+    container_name: scheff-intake
+    profiles: ["intake"]
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      INTAKE_LISTEN: ":8447"
+      INTAKE_API_TOKEN: ${INTAKE_API_TOKEN}
+      INTAKE_STATE: /data/state.json
+      INTAKE_ROUTES: "Scheff/Capture=capture:7d;Scheff/Research=research:14d;Scheff/Reading=newsletter:14d"
+      INTAKE_GMAIL_CLIENT_ID: ${INTAKE_GMAIL_CLIENT_ID}
+      INTAKE_GMAIL_CLIENT_SECRET: ${INTAKE_GMAIL_CLIENT_SECRET}
+      INTAKE_GMAIL_REFRESH_TOKEN: ${INTAKE_GMAIL_REFRESH_TOKEN}
+      INTAKE_CAPTURE_URL: "http://n8n:5678/webhook/capture"
+      INTAKE_CAPTURE_TOKEN: ${N8N_CAPTURE_WEBHOOK_TOKEN}
+      INTAKE_RESEARCH_URL: "http://n8n:5678/webhook/research-create"
+      INTAKE_RESEARCH_TOKEN: ${N8N_RESEARCH_CREATE_WEBHOOK_TOKEN}
+      INTAKE_NEWSLETTER_URL: "http://scheff-reader:8446/api/v1/newsletter"
+      INTAKE_NEWSLETTER_TOKEN: ${READER_INTAKE_TOKEN}
+    volumes:
+      # Intake's own processed-message record (state.json, mode 0600).
+      - ../data/intake:/data
+    networks:
+      - scheff-net
+    mem_limit: 64m
+
+# Ingress: `tailscale serve` on the host terminates TLS with valid
+# Tailscale-issued certs and proxies to 127.0.0.1:8080 (Open WebUI),
+# 127.0.0.1:5678 (n8n via :8443), 127.0.0.1:8444 (Scheff SPA) and
+# 127.0.0.1:8445 (scheff-writer). See
+# scripts/tailscale-serve-setup.sh for the one-time setup, and
+# docs/runbook.md for operational details. Caddy is intentionally
+# absent — Tailscale Serve handles TLS, certs, and routing.

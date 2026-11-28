@@ -1,0 +1,31 @@
+---
+# Role: backup_cron
+# Installs a daily systemd timer that runs the project's backup script
+# under {{ scheff_root }}/scripts/backup.sh. The script itself ships
+# in Sub-project F via scheff_layout's repo-to-host sync; this role
+# is pure systemd plumbing.
+
+- name: Install scheff-backup service unit
+  ansible.builtin.template:
+    src: scheff-backup.service.j2
+    dest: /etc/systemd/system/scheff-backup.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload systemd
+
+- name: Install scheff-backup timer unit
+  ansible.builtin.template:
+    src: scheff-backup.timer.j2
+    dest: /etc/systemd/system/scheff-backup.timer
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload systemd
+
+- name: Enable and start scheff-backup timer
+  ansible.builtin.systemd:
+    name: scheff-backup.timer
+    enabled: true
+    state: started
+    daemon_reload: true

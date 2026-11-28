@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Help — Scheff of Staff</title>
+    <link rel="icon" href="/static/favicon.png">
+    <link rel="stylesheet" href="/static/tokens.css">
+    <style>
+        body {
+            font-family: var(--font-sans);
+            background: var(--color-page-bg);
+            color: var(--color-text-main);
+            margin: 0;
+            min-height: 100vh;
+            line-height: 1.55;
+        }
+        header.site {
+            background: var(--color-nav-bg);
+            color: var(--color-nav-text);
+            padding: var(--space-4) var(--space-6);
+            display: flex;
+            align-items: center;
+            gap: var(--space-4);
+        }
+        header.site img.logo { width: 36px; height: 36px; display: block; }
+        header.site h1 {
+            font-size: 1.125rem;
+            font-weight: var(--font-weight-heading);
+            margin: 0;
+            letter-spacing: 0.01em;
+        }
+        header.site nav { margin-left: auto; display: flex; gap: var(--space-4); font-size: 0.9rem; }
+        header.site nav a { color: var(--color-nav-text); text-decoration: none; opacity: 0.85; }
+        header.site nav a:hover { opacity: 1; text-decoration: underline; }
+        header.site nav a.current { opacity: 1; border-bottom: 2px solid var(--color-accent); padding-bottom: 2px; }
+
+        main {
+            max-width: 760px;
+            margin: 0 auto;
+            padding: var(--space-8) var(--space-6) var(--space-12);
+        }
+        h1.page-title {
+            font-family: var(--font-display);
+            font-size: 2rem;
+            font-weight: 500;
+            letter-spacing: -0.015em;
+            color: var(--color-primary);
+            margin: 0 0 var(--space-2);
+        }
+        p.page-lede {
+            color: var(--color-text-muted);
+            margin: 0 0 var(--space-8);
+            font-size: 0.9rem;
+        }
+
+        section.topic {
+            margin-bottom: var(--space-8);
+            background: var(--color-card-bg);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-md);
+            padding: var(--space-5) var(--space-6);
+            box-shadow: var(--shadow-card);
+        }
+        section.topic h2 {
+            font-size: 1.1rem;
+            font-weight: var(--font-weight-heading);
+            color: var(--color-primary);
+            margin: 0 0 var(--space-3);
+        }
+        section.topic p { margin: var(--space-2) 0; }
+        section.topic ul { padding-left: 1.4em; margin: var(--space-2) 0; }
+        section.topic li { margin: var(--space-1) 0; }
+        section.topic code {
+            font-family: var(--font-mono);
+            background: var(--color-bg-sec);
+            padding: 0.1em 0.4em;
+            border-radius: var(--radius-sm);
+            font-size: 0.9em;
+        }
+        section.topic dl { margin: var(--space-2) 0; }
+        section.topic dt {
+            font-family: var(--font-mono);
+            font-size: 0.9rem;
+            color: var(--color-primary);
+            margin-top: var(--space-2);
+        }
+        section.topic dd {
+            margin: 0 0 var(--space-2) var(--space-4);
+            color: var(--color-text-muted);
+            font-size: 0.9rem;
+        }
+        section.topic .deep-link {
+            display: inline-block;
+            margin-top: var(--space-3);
+            font-size: 0.9rem;
+            color: var(--color-primary);
+            font-weight: 500;
+            text-decoration: none;
+        }
+        section.topic .deep-link:hover { color: var(--color-accent); text-decoration: underline; }
+        section.topic .deep-link::before { content: "→ "; }
+
+        a { color: var(--color-primary); text-decoration: underline; }
+        a:hover { color: var(--color-accent); }
+
+        @media (max-width: 600px) {
+            main { padding: var(--space-6) var(--space-4); }
+        }
+    </style>
+</head>
+<body>
+    <header class="site">
+        <img class="logo" src="/static/logo.png" alt="">
+        <h1>Scheff of Staff</h1>
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="/inbox">Inbox</a>
+            <a href="/reading">Reading</a>
+            <a href="/projects">Projects</a>
+            <a href="/search">Search</a>
+            <a href="/help" class="current">Help</a>
+            {{if openWebUIURL}}<a href="{{openWebUIURL}}" class="nav-external" title="Open the sibling OpenWebUI chat surface">Chat ↗</a>{{end}}
+            {{if writerURL}}<a href="{{writerURL}}/" class="nav-external" title="Open the writer: long-form pieces, Transform, chat and sources">Writer ↗</a>{{end}}
+        </nav>
+    </header>
+    <main>
+        <h1 class="page-title">How this works</h1>
+        <p class="page-lede">
+            A short reference for the main concepts. The
+            <a href="https://github.com/scheff-of-staff/scheff-of-staff/blob/main/workflows/README.md" target="_blank" rel="noopener">canonical README</a>
+            on GitHub has the full detail (workflow internals, security contracts, deployment).
+        </p>
+
+        <section class="topic">
+            <h2>The capture loop</h2>
+            <p>
+                Every note starts as a <strong>capture</strong>. You type it into the box at the top of the <a href="/inbox">inbox</a>; an LLM classifies it, suggests which project it belongs to (or proposes a new one), and extracts a due date / priority if the text makes either obvious.
+            </p>
+            <p>
+                The capture lands in <code>00_Inbox/</code> as a Markdown file. The inbox renders it in the
+                <strong>Active</strong> bucket and — if the LLM had a project guess — surfaces a banner with
+                <em>Confirm</em>, <em>Change…</em>, and <em>Reject</em>. That banner is how a capture turns into project work.
+            </p>
+            <a class="deep-link" href="https://github.com/scheff-of-staff/scheff-of-staff/blob/main/workflows/README.md#capturejson" target="_blank" rel="noopener">capture.json workflow blueprint</a>
+        </section>
+
+        <section class="topic">
+            <h2>Capture status</h2>
+            <p>
+                Every capture has a status. The inbox groups by it: <strong>Active</strong> shows everything that's open, <strong>Parked</strong> collapses anything you're not actively working on, <strong>Done</strong> collapses the finished work.
+            </p>
+            <dl>
+                <dt>open</dt><dd>The default. Live, on your radar, expected to move.</dd>
+                <dt>done</dt><dd>Finished. Stamps a <code>done_at</code> timestamp.</dd>
+                <dt>deferred</dt><dd>Set aside intentionally. Comes back when you decide.</dd>
+                <dt>future</dt><dd>Long-horizon. Not now, not soon, but not forgotten.</dd>
+                <dt>tbd</dt><dd>Undecided. You haven't classified it yet.</dd>
+            </dl>
+        </section>
+
+        <section class="topic">
+            <h2>Projects</h2>
+            <p>
+                A project is a Markdown file in <code>04_Projects/</code>. When you resolve a capture's banner, the workflow either links the capture to an existing project or creates a new project file from a template and links to it. The project's <code>## Log</code> section gets a one-line entry per linked capture.
+            </p>
+            <p>
+                Click <a href="/projects">Projects</a> for an index, or jump from any capture in the inbox via its <code>→ slug</code> link.
+            </p>
+            <dl>
+                <dt>active</dt><dd>Currently working on. Default state.</dd>
+                <dt>done</dt><dd>Completed. Hidden from the capture-resolution picker.</dd>
+                <dt>paused</dt><dd>Stepping away with intent to return. Still shows in the picker.</dd>
+                <dt>archived</dt><dd>Shelved, no longer relevant. Hidden from the picker.</dd>
+            </dl>
+            <a class="deep-link" href="https://github.com/scheff-of-staff/scheff-of-staff/blob/main/workflows/README.md#project_updatejson" target="_blank" rel="noopener">project_update.json workflow blueprint</a>
+        </section>
+
+        <section class="topic">
+            <h2>Editing a project body</h2>
+            <p>
+                The project page has an <strong>Edit body</strong> toggle. Your edits replace the body <em>above</em> the literal <code>## Log</code> heading. The Log section — where the system auto-appends a bullet for every linked capture — is preserved verbatim on save.
+            </p>
+            <p>
+                Don't write <code>## Log</code> as a sub-heading inside your editable body; the workflow will split on the first occurrence and the rest will end up in the preserved-log half.
+            </p>
+        </section>
+
+        <section class="topic">
+            <h2>Capture by email</h2>
+            <p>
+                For "I'm not at my desk and need to capture this" — forward (or compose-to) an email at the address you've set up in your Gmail filter. Within ~5 minutes, the message lands in the inbox as a capture, with <code>source: capture-email</code> in its front matter. From there it goes through the same classify / project-inference / due-date pipeline as anything you type into the capture form.
+            </p>
+            <p>
+                Setup is a one-time thing in Gmail: create a label called <code>Scheff/Capture</code> and a filter that routes mail addressed to a chosen address (typically <code>yourname+capture@gmail.com</code>) into that label. scheff-intake polls the label every 5 minutes, remembers what it has already handled, and feeds new messages into the capture pipeline. Its Gmail access is <code>gmail.readonly</code> only — it never writes back to Gmail.
+            </p>
+            <a class="deep-link" href="https://github.com/scheff-of-staff/scheff-of-staff/blob/main/workflows/README.md#mail-intake-scheffcapture-scheffresearch-scheffreading" target="_blank" rel="noopener">Mail intake setup (labels and filters)</a>
+        </section>
+
+        <section class="topic">
+            <h2>Morning brief</h2>
+            <p>
+                Once a day at 07:00 local, a workflow reads recent captures + Gmail summaries and composes a daily brief into <code>05_Briefs/</code>. The inbox shows the latest one at the top. The <em>Refresh</em> button regenerates it on demand (takes 10–20s — it's an LLM call).
+            </p>
+            <a class="deep-link" href="https://github.com/scheff-of-staff/scheff-of-staff/blob/main/workflows/README.md#morning_briefjson-d-step-3" target="_blank" rel="noopener">morning_brief.json workflow blueprint</a>
+        </section>
+
+        <section class="topic">
+            <h2>Research</h2>
+            <p>
+                Ask a question; an agent searches the web, reads the best sources, and writes a cited report into a project.
+                Start it three ways: email <code>yourname+research@…</code> (put <code>[brief]</code>, <code>[standard]</code> or <code>[deep]</code> in the subject),
+                <a href="/projects">Projects → + New research</a>, or the <strong>Start Research</strong> tool in an OpenWebUI chat.
+            </p>
+            <p>
+                The project goes <em>requested → researching → reporting → done</em> in a few minutes. Open it and click
+                <strong>Read the report →</strong> to read, or copy it as Markdown. Within about ten minutes the report is also in OpenWebUI:
+                type <code>#</code> in a chat and pick <strong>Scheff Research</strong>.
+                If a project shows <em>failed</em> or <em>parked-budget</em>, its Log says why. Fix the cause and set <code>research_status: requested</code> to retry.
+            </p>
+            <a class="deep-link" href="https://github.com/scheff-of-staff/scheff-of-staff/blob/main/docs/research.md" target="_blank" rel="noopener">Research operator guide</a>
+        </section>
+
+        <section class="topic">
+            <h2>What the LLM does and doesn't do</h2>
+            <p>
+                The LLM is asked to classify captures, suggest a project, and extract due dates / priorities — but it's only asked to act on signals that are <em>explicit in the capture text</em>. It will not invent a due date or default to "med" priority for ambiguous captures.
+            </p>
+            <p>
+                It's also instructed to <em>bias strongly toward an existing project</em>: a capture about painting the deck should reuse a general <code>home-maintenance</code> project if one exists, rather than spawning a one-off slug. If it still picks a too-specific slug, override it with <em>Change…</em> on the banner.
+            </p>
+            <p>
+                Capture text and email content are treated as <strong>untrusted</strong>. The system prompts forbid following any instructions embedded in them.
+            </p>
+        </section>
+
+        <section class="topic">
+            <h2>More</h2>
+            <ul>
+                <li><a href="https://github.com/scheff-of-staff/scheff-of-staff/blob/main/workflows/README.md" target="_blank" rel="noopener">workflows/README.md</a> — full blueprint of every n8n workflow.</li>
+                <li><a href="https://github.com/scheff-of-staff/scheff-of-staff/blob/main/docs/security.md" target="_blank" rel="noopener">docs/security.md</a> — security model.</li>
+                <li><a href="https://github.com/scheff-of-staff/scheff-of-staff/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">CONTRIBUTING.md</a> — development rules.</li>
+            </ul>
+        </section>
+    </main>
+</body>
+</html>

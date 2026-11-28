@@ -1,0 +1,1602 @@
+// scheff-spa is the Scheff of Staff control-plane SPA. It serves a small
+// Go-rendered HTML+htmx UI on top of the vault filesystem, behind
+// Tailscale Serve, on port 8444.
+package main
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/scheff-of-staff/scheff-of-staff/spa/llm"
+	"github.com/scheff-of-staff/scheff-of-staff/spa/qdrant"
+	"github.com/scheff-of-staff/scheff-of-staff/spa/render"
+	"github.com/scheff-of-staff/scheff-of-staff/spa/vault"
+	"github.com/scheff-of-staff/scheff-of-staff/spa/webhook"
+)
+
+//go:embed static
+var staticFiles embed.FS
+
+//go:embed templates
+var templateFiles embed.FS
+
+const (
+	// captureWindowDays gates ONLY the Done bucket on the dashboard
+	// (see vault.CaptureBuckets). Active + Parked show every capture
+	// regardless of age — outstanding work is outstanding.
+	captureWindowDays = 30 // "recently completed" scope for the Done bucket; bumped 2026-07-06 from 7
+	summaryWindowDays = 7
+)
+
+// openWebUIURL is populated from SCHEFF_OPENWEBUI_URL at startup and read
+// by the openWebUIURL template func. Set once in main() before any handler
+// runs, so no synchronization is needed. Empty string hides the nav link.
+var openWebUIURL string
+
+// writerURL is the base URL of the scheff-writer service (P2d: the
+// writing surface lives there). Populated from SCHEFF_WRITER_URL at
+// startup; read by the writerURL template func and /article's
+// redirect. Empty hides the writer links.
+var writerURL string
+
+// writerBase is writerURL without a trailing slash, so links and the
+// redirect never produce "//article".
+func writerBase() string { return strings.TrimRight(writerURL, "/") }
+
+// readerURL is the base URL of scheff-reader (P3d: the reading list
+// lives there). Populated from SCHEFF_READER_URL; /reading and
+// /reading/saved redirect to it. Empty makes them 404 with a note.
+var readerURL string
+
+func readerBase() string { return strings.TrimRight(readerURL, "/") }
+
+// readingRedirect sends the old reading pages to the same page in
+// scheff-reader, so bookmarks and the nav keep working.
+func readingRedirect(path string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if readerBase() == "" {
+			http.Error(w, "The reading list moved to scheff-reader, but SCHEFF_READER_URL is not set on this dashboard.", http.StatusNotFound)
+			return
+		}
+		http.Redirect(w, r, readerBase()+path, http.StatusFound)
+	}
+}
+
+func main() {
+	addr := envOr("SCHEFF_LISTEN_ADDR", ":8444")
+	vaultPath := envOr("SCHEFF_VAULT_PATH", "/vault/ScheffVault")
+	n8nBase := envOr("SCHEFF_N8N_BASE_URL", "http://n8n:5678")
+	captureTok := os.Getenv("SCHEFF_N8N_CAPTURE_TOKEN")
+	briefTok := os.Getenv("SCHEFF_N8N_MORNING_BRIEF_TOKEN")
+	resolveTok := os.Getenv("SCHEFF_N8N_CAPTURE_RESOLVE_TOKEN")
+	updateTok := os.Getenv("SCHEFF_N8N_CAPTURE_UPDATE_TOKEN")
+	projectUpdateTok := os.Getenv("SCHEFF_N8N_PROJECT_UPDATE_TOKEN")
+	projectRenameTok := os.Getenv("SCHEFF_N8N_PROJECT_RENAME_TOKEN")
+	vaultReindexTok := os.Getenv("SCHEFF_N8N_VAULT_REINDEX_TOKEN")
+	litellmBase := envOr("SCHEFF_LITELLM_BASE_URL", "http://litellm:4000")
+	litellmKey := os.Getenv("LITELLM_MASTER_KEY")
+	embedModel := envOr("SCHEFF_EMBED_MODEL", "openai-embed")
+	qdrantURL := envOr("SCHEFF_QDRANT_URL", "http://qdrant:6333")
+	openWebUIURL = envOr("SCHEFF_OPENWEBUI_URL", "")
+	writerURL = envOr("SCHEFF_WRITER_URL", "")
+	readerURL = envOr("SCHEFF_READER_URL", "")
+
+	if _, err := os.Stat(vaultPath); err != nil {
+		log.Printf("warn: vault path %q not accessible: %v (the SPA will "+
+			"still start but lists will be empty)", vaultPath, err)
+	}
+	if captureTok == "" {
+		log.Print("warn: SCHEFF_N8N_CAPTURE_TOKEN not set; capture form will fail")
+	}
+	if briefTok == "" {
+		log.Print("warn: SCHEFF_N8N_MORNING_BRIEF_TOKEN not set; refresh-brief will fail")
+	}
+	if resolveTok == "" {
+		log.Print("warn: SCHEFF_N8N_CAPTURE_RESOLVE_TOKEN not set; project-suggestion banner actions will fail")
+	}
+	if updateTok == "" {
+		log.Print("warn: SCHEFF_N8N_CAPTURE_UPDATE_TOKEN not set; status / due / priority changes will fail")
+	}
+	if projectUpdateTok == "" {
+		log.Print("warn: SCHEFF_N8N_PROJECT_UPDATE_TOKEN not set; project status changes will fail")
+	}
+	if projectRenameTok == "" {
+		log.Print("warn: SCHEFF_N8N_PROJECT_RENAME_TOKEN not set; project slug rename will fail")
+	}
+	if vaultReindexTok == "" {
+		log.Print("warn: SCHEFF_N8N_VAULT_REINDEX_TOKEN not set; on-demand vault re-index button will fail")
+	}
+	if litellmKey == "" {
+		log.Print("warn: LITELLM_MASTER_KEY not set; semantic search will fail")
+	}
+	if readerURL == "" {
+		log.Print("warn: SCHEFF_READER_URL not set; /reading returns 404")
+	}
+	if writerURL == "" {
+		log.Print("warn: SCHEFF_WRITER_URL not set; writer links are hidden and /article returns 404")
+	}
+
+	app := newApp(vaultPath, n8nBase, captureTok, briefTok, resolveTok, updateTok, projectUpdateTok,
+		projectRenameTok, vaultReindexTok, litellmBase, litellmKey, embedModel, qdrantURL)
+	// Set after construction rather than growing newApp's positional
+	// parameter list further.
+	app.forwarder.ResearchCreateToken = os.Getenv("SCHEFF_N8N_RESEARCH_CREATE_TOKEN")
+	if app.forwarder.ResearchCreateToken == "" {
+		log.Print("warn: SCHEFF_N8N_RESEARCH_CREATE_TOKEN not set; New research is off (the Projects page says so)")
+	}
+	mux := app.routes()
+
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		log.Printf("scheff-spa listening on %s, vault=%s", addr, vaultPath)
+		errCh <- srv.ListenAndServe()
+	}()
+
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	select {
+	case sig := <-sigCh:
+		log.Printf("received %s, shutting down", sig)
+	case err := <-errCh:
+		if err != nil && err != http.ErrServerClosed {
+			log.Fatalf("server error: %v", err)
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(ctx); err != nil {
+		log.Printf("shutdown: %v", err)
+	}
+}
+
+// app bundles request-scoped dependencies. Constructed once at startup.
+type app struct {
+	scanner   *vault.Scanner
+	forwarder *webhook.Forwarder
+	// embedder is the llm.Client for the semantic-search embedding
+	// alias (openai-embed → text-embedding-3-small).
+	embedder   *llm.Client
+	embedModel string
+	qdrant     *qdrant.Client
+	templates  *template.Template
+}
+
+func newApp(vaultPath, n8nBase, captureTok, briefTok, resolveTok, updateTok, projectUpdateTok, projectRenameTok,
+	vaultReindexTok, litellmBase, litellmKey, embedModel, qdrantURL string) *app {
+	tpl := template.Must(template.New("").Funcs(templateFuncs).ParseFS(
+		templateFiles, "templates/*.html",
+	))
+	return &app{
+		scanner:    vault.New(vaultPath),
+		forwarder:  webhook.New(n8nBase, captureTok, briefTok, resolveTok, updateTok, projectUpdateTok, projectRenameTok, vaultReindexTok),
+		embedder:   llm.New(litellmBase, litellmKey, embedModel),
+		embedModel: embedModel,
+		qdrant:     qdrant.New(qdrantURL, "scheff_vault"),
+		templates:  tpl,
+	}
+}
+
+func (a *app) routes() *http.ServeMux {
+	mux := http.NewServeMux()
+
+	staticSub, err := fs.Sub(staticFiles, "static")
+	if err != nil {
+		log.Fatalf("static fs: %v", err)
+	}
+	mux.Handle("GET /static/", http.StripPrefix("/static/",
+		http.FileServer(http.FS(staticSub))))
+
+	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFileFS(w, r, staticFiles, "static/favicon.png")
+	})
+
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte("ok\n"))
+	})
+
+	mux.HandleFunc("GET /{$}", a.handleDashboard)
+	mux.HandleFunc("GET /inbox", a.handleInbox)
+	mux.HandleFunc("GET /brief", a.handleBrief)
+	mux.HandleFunc("GET /item", a.handleItem)
+	mux.HandleFunc("GET /project", a.handleProject)
+	mux.HandleFunc("GET /report", a.handleReport)
+	mux.HandleFunc("POST /api/research-create", a.handleResearchCreate)
+	mux.HandleFunc("GET /projects", a.handleProjectsIndex)
+	mux.HandleFunc("GET /article", handleArticleRedirect)
+	mux.HandleFunc("GET /help", a.handleHelp)
+	mux.HandleFunc("GET /search", a.handleSearchPage)
+	mux.HandleFunc("POST /api/search", a.handleSearch)
+	mux.HandleFunc("POST /api/reindex-vault", a.handleReindexVault)
+	mux.HandleFunc("GET /api/index-count", a.handleIndexCount)
+	mux.HandleFunc("GET /reading", readingRedirect("/"))
+	mux.HandleFunc("GET /reading/saved", readingRedirect("/saved"))
+	mux.HandleFunc("POST /api/capture", a.handleCapture)
+	mux.HandleFunc("POST /api/refresh-brief", a.handleRefreshBrief)
+	mux.HandleFunc("POST /api/resolve-capture", a.handleResolveCapture)
+	mux.HandleFunc("POST /api/update-capture", a.handleUpdateCapture)
+	mux.HandleFunc("POST /api/update-project", a.handleUpdateProject)
+	mux.HandleFunc("POST /api/rename-project", a.handleRenameProject)
+	mux.HandleFunc("GET /api/attachment", a.handleAttachment)
+
+	return mux
+}
+
+// pageData feeds the inbox.html and dashboard.html templates. Some
+// fields are shared, others (Focus, NewestSaved, LatestBriefPath)
+// are dashboard-only.
+type pageData struct {
+	DateLong      string
+	Brief         *briefView
+	ReadingTeaser *readingTeaserView // compact "Reading — N today · N saved →" one-liner
+	Active        []listView
+	Parked        []listView
+	Done          []listView
+	Summaries     []listView
+	Projects      []vault.ProjectMeta
+
+	// Dashboard-only fields — /inbox handler leaves these nil.
+	//
+	// Focus is the LLM's cockpit output (see vault.FocusPayload). nil
+	// until the first brief regenerates with the priority-model
+	// prompt; dashboard.html gracefully falls back when absent.
+	Focus *vault.FocusPayload
+
+	// NewestSaved is the 3 newest reading-saved items, used as a
+	// day-one fallback when Focus is nil so the dashboard has
+	// something to show. Also used as the "Reading" strip content
+	// when Focus.ReadingPicks is empty.
+	NewestSaved []vault.SavedReadingItem
+
+	// LatestBriefPath is the vault-relative path of the newest
+	// -morning-brief.md, or empty when there's no brief yet. The
+	// dashboard renders a "Read the full brief →" link to /item?path=…
+	// using this value.
+	LatestBriefPath string
+}
+
+type briefView struct {
+	Title string
+	HTML  template.HTML
+}
+
+type listView struct {
+	RelPath      string
+	Title        string
+	Excerpt      string
+	FrontMatter  map[string]any
+	RelativeTime string
+	// MTimeISO is the file's modification time as RFC3339 — emitted as
+	// data-mtime on the <li> so the client-side date filter can compare
+	// against a range without an extra API call.
+	MTimeISO string
+}
+
+// handleDashboard renders / — the editorial cockpit. Loads the
+// LLM-generated focus payload (05_Briefs/*-focus.json) if present
+// and hands it to dashboard.html. Missing focus payload is a
+// legitimate state (no brief regenerated with the priority model
+// yet) — dashboard.html falls back to a "refresh brief" hint plus
+// the newest 3 saved reading items. Deliberately does NOT load the
+// full captures list, projects, gmail summaries, or the brief
+// markdown: those live at /inbox, /projects, and /brief respectively.
+func (a *app) handleDashboard(w http.ResponseWriter, r *http.Request) {
+	data := pageData{
+		DateLong: time.Now().Format("Monday, January 2, 2006"),
+	}
+
+	if focus, err := a.scanner.LatestFocus(); err != nil {
+		log.Printf("scan focus: %v", err)
+	} else if focus != nil {
+		data.Focus = focus
+	}
+
+	// Reading strip fallback — when there's no focus payload yet, the
+	// dashboard still shows the 3 newest saved reading items so it
+	// isn't an empty page on day one.
+	if saved, err := a.scanner.ListSavedReading(); err != nil {
+		log.Printf("list saved reading: %v", err)
+	} else if len(saved) > 0 {
+		n := 3
+		if n > len(saved) {
+			n = len(saved)
+		}
+		data.NewestSaved = saved[:n]
+	}
+
+	// Latest brief filename so the "Read the full brief →" link on the
+	// dashboard resolves to a specific path rather than a directory.
+	if brief, err := a.scanner.LatestMorningBrief(); err != nil {
+		log.Printf("scan latest brief: %v", err)
+	} else if brief != nil {
+		data.LatestBriefPath = brief.RelPath
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if err := a.templates.ExecuteTemplate(w, "dashboard.html", data); err != nil {
+		log.Printf("execute dashboard.html: %v", err)
+	}
+}
+
+// handleBrief redirects to /item?path=... on the latest morning
+// brief. Cheaper than duplicating the item-viewer's markdown pipeline
+// in a dedicated handler, and gives us a stable URL for the "Read
+// the full brief" link on the dashboard.
+func (a *app) handleBrief(w http.ResponseWriter, r *http.Request) {
+	brief, err := a.scanner.LatestMorningBrief()
+	if err != nil {
+		log.Printf("scan latest brief: %v", err)
+		http.Error(w, "no brief available", http.StatusNotFound)
+		return
+	}
+	if brief == nil {
+		http.Error(w, "no brief has been generated yet", http.StatusNotFound)
+		return
+	}
+	http.Redirect(w, r, "/item?path="+url.QueryEscape(brief.RelPath), http.StatusSeeOther)
+}
+
+// handleInbox renders /inbox — the captures + projects + gmail
+// summaries surface that used to live at /. Kept its historical
+// data-load pattern; only the template name changed (today.html →
+// inbox.html) and the brief markdown moved off this page onto /brief.
+func (a *app) handleInbox(w http.ResponseWriter, r *http.Request) {
+	data := pageData{
+		DateLong: time.Now().Format("Monday, January 2, 2006"),
+	}
+
+	if brief, err := a.scanner.LatestMorningBrief(); err != nil {
+		log.Printf("scan brief: %v", err)
+	} else if brief != nil {
+		body, err := a.scanner.ReadByRelPath(brief.RelPath)
+		if err != nil {
+			log.Printf("read brief: %v", err)
+		} else {
+			html, err := render.Markdown(body.Markdown)
+			if err != nil {
+				log.Printf("render brief: %v", err)
+			} else {
+				data.Brief = &briefView{
+					Title: body.Title,
+					HTML:  enrichBriefHTML(html, a.scanner.SavedReadingURLs()),
+				}
+			}
+		}
+	}
+
+	// Reading teaser — light-touch counts only; the list itself lives
+	// in scheff-reader (/reading redirects there). If either count
+	// errors, we surface no teaser rather than a scary count-zero.
+	teaser := &readingTeaserView{}
+	// Counts match /reading: "today" = added in the last 24h, plus the
+	// whole queue so older unread items aren't forgotten.
+	if items, err := a.scanner.ListReadingQueue(); err != nil {
+		log.Printf("list reading queue: %v", err)
+	} else if len(items) > 0 {
+		cutoff := time.Now().Add(-24 * time.Hour)
+		for _, it := range items {
+			if it.AddedAt.After(cutoff) {
+				teaser.TodayCount++
+			}
+		}
+		teaser.HasToday = true
+		teaser.QueueTotal = len(items)
+	}
+	if saved, err := a.scanner.ListSavedReading(); err != nil {
+		log.Printf("list saved reading: %v", err)
+	} else {
+		teaser.SavedTotal = len(saved)
+	}
+	// Only surface a teaser if there's something to point at.
+	if teaser.HasToday || teaser.SavedTotal > 0 {
+		data.ReadingTeaser = teaser
+	}
+
+	if buckets, err := a.scanner.CaptureBuckets(captureWindowDays); err != nil {
+		log.Printf("scan captures: %v", err)
+	} else {
+		data.Active = toListViews(buckets.Active)
+		data.Parked = toListViews(buckets.Parked)
+		data.Done = toListViews(buckets.Done)
+	}
+
+	if sums, err := a.scanner.RecentGmailSummaries(summaryWindowDays); err != nil {
+		log.Printf("scan summaries: %v", err)
+	} else {
+		data.Summaries = toListViews(sums)
+	}
+
+	if projects, err := a.scanner.ListProjects(); err != nil {
+		log.Printf("list projects: %v", err)
+	} else {
+		// Picker only offers projects that are reasonable link targets.
+		// Done / archived projects are hidden — reopen via /project to surface them.
+		pickable := make([]vault.ProjectMeta, 0, len(projects))
+		for _, p := range projects {
+			if p.Status == "active" || p.Status == "paused" {
+				pickable = append(pickable, p)
+			}
+		}
+		data.Projects = pickable
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if err := a.templates.ExecuteTemplate(w, "inbox.html", data); err != nil {
+		log.Printf("execute inbox.html: %v", err)
+	}
+}
+
+// validProjectSlug matches the same shape capture_resolve.json
+// sanitizes to: lowercase kebab-case alphanumeric, dashes only. We
+// double-check at the handler boundary so a forged URL can't sneak
+// a traversal sequence past safeJoin even if a future change loosens
+// the safeJoin allow-list.
+var validProjectSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
+
+// handleProject renders the project detail page. The `slug` query
+// parameter is validated against `^[a-z0-9-]+$` and the project file
+// is read from 04_Projects/<slug>.md. Captures with project_resolved
+// equal to the slug are bucketed into Active / Parked / Done — the
+// same layout as the inbox, scoped to one project.
+func (a *app) handleProject(w http.ResponseWriter, r *http.Request) {
+	slug := r.URL.Query().Get("slug")
+	if !validProjectSlug.MatchString(slug) {
+		http.Error(w, "invalid project slug", http.StatusBadRequest)
+		return
+	}
+	body, err := a.scanner.LoadProject(slug)
+	if err != nil {
+		log.Printf("load project %q: %v", slug, err)
+		http.Error(w, "project not found", http.StatusNotFound)
+		return
+	}
+	html, err := render.MarkdownForArticle(body.Markdown, slug)
+	if err != nil {
+		log.Printf("render project: %v", err)
+		http.Error(w, "render failed", http.StatusInternalServerError)
+		return
+	}
+	buckets, err := a.scanner.CapturesByProject(slug)
+	if err != nil {
+		log.Printf("captures by project %q: %v", slug, err)
+		// Render the project page anyway — better to show the body than 500.
+		buckets = vault.CaptureBuckets{}
+	}
+	data := struct {
+		Slug   string
+		Title  string
+		Status string
+		HTML   template.HTML
+		Active []listView
+		Parked []listView
+		Done   []listView
+		// Research is non-nil only for kind: research projects; the
+		// template renders the research panel (state, level, budget,
+		// directive, seeds) above the body when set.
+		Research *vault.ResearchInfo
+	}{
+		Slug:     slug,
+		Title:    body.Title,
+		Status:   vault.ProjectStatus(body.FrontMatter),
+		HTML:     html,
+		Active:   toListViews(buckets.Active),
+		Parked:   toListViews(buckets.Parked),
+		Done:     toListViews(buckets.Done),
+		Research: vault.ResearchFromFrontMatter(body.FrontMatter),
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if err := a.templates.ExecuteTemplate(w, "project.html", data); err != nil {
+		log.Printf("execute project.html: %v", err)
+	}
+}
+
+// researchOffNote explains a missing research form. Research needs the
+// research network (forager and scheff-runner), which is optional and
+// which the demo leaves out because it fetches the live web.
+const researchOffNote = "Research isn't set up here: it needs the research network (forager and scheff-runner). See docs/research-network.md."
+
+// researchURLRe pulls http(s) URLs out of the seeds textarea.
+var researchURLRe = regexp.MustCompile(`https?://[^\s<>"'` + "`" + `]+`)
+
+// handleResearchCreate starts a research project from the Projects
+// page form. Validation here is a first pass for good error messages;
+// the research_create workflow re-validates everything (defence in
+// depth — it is also the entry point the OpenWebUI tool will use).
+func (a *app) handleResearchCreate(w http.ResponseWriter, r *http.Request) {
+	if a.forwarder.ResearchCreateToken == "" {
+		writeFragmentError(w, researchOffNote)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		writeFragmentError(w, "Bad form.")
+		return
+	}
+	title := strings.TrimSpace(r.PostFormValue("title"))
+	request := strings.TrimSpace(r.PostFormValue("request"))
+	level := strings.ToLower(strings.TrimSpace(r.PostFormValue("level")))
+	budgetRaw := strings.TrimSpace(r.PostFormValue("budget_usd"))
+	if title == "" || len(title) > 100 {
+		writeFragmentError(w, "Give the research a title (max 100 characters).")
+		return
+	}
+	if len(request) > 8000 {
+		writeFragmentError(w, "Request text is too long (max 8000 characters).")
+		return
+	}
+	switch level {
+	case "brief", "standard", "deep":
+	default:
+		level = "standard"
+	}
+	// An unticked checkbox sends nothing, so absence means "skip review".
+	validate := r.PostFormValue("validate") != ""
+	payload := map[string]any{"title": title, "request": request, "level": level, "source": "spa", "validate": validate}
+	if budgetRaw != "" {
+		b, err := strconv.ParseFloat(budgetRaw, 64)
+		if err != nil || b <= 0 || b > 100 {
+			writeFragmentError(w, "Budget must be a number between 0 and 100 (USD).")
+			return
+		}
+		payload["budget_usd"] = b
+	}
+	seeds := researchURLRe.FindAllString(r.PostFormValue("seeds"), 20)
+	if len(seeds) > 0 {
+		payload["seeds"] = seeds
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	resp, err := a.forwarder.ResearchCreate(ctx, payload)
+	if err != nil {
+		log.Printf("research-create: %v", err)
+		writeFragmentError(w, "Could not start research: "+userFacingError(err))
+		return
+	}
+	slug, _ := resp["slug"].(string)
+	if !validProjectSlug.MatchString(slug) {
+		writeFragmentError(w, "Research was created but the workflow returned no slug; check Projects.")
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = fmt.Fprintf(w, `<div class="form-result ok">Started <a href="/project?slug=%s">%s</a> — the runner picks it up within a couple of minutes.</div>`,
+		template.HTMLEscapeString(slug), template.HTMLEscapeString(title))
+}
+
+// handleReport renders /report?slug=X — the research report for a
+// kind: research project as a full, readable page, with the toolbar
+// and knowledge-collection note a plain /item page doesn't have. The
+// report path comes from the project's `report:` front matter, which
+// ResearchFromFrontMatter only honours inside 04_Projects/. The raw
+// Markdown is embedded for the "Copy as Markdown" button.
+func (a *app) handleReport(w http.ResponseWriter, r *http.Request) {
+	slug := r.URL.Query().Get("slug")
+	if !validProjectSlug.MatchString(slug) {
+		http.Error(w, "invalid project slug", http.StatusBadRequest)
+		return
+	}
+	proj, err := a.scanner.ReadByRelPath("04_Projects/" + slug + ".md")
+	if err != nil {
+		http.Error(w, "project not found", http.StatusNotFound)
+		return
+	}
+	info := vault.ResearchFromFrontMatter(proj.FrontMatter)
+	if info == nil || info.ReportPath == "" || !strings.HasPrefix(info.ReportPath, "04_Projects/"+slug+"/research/") {
+		http.Error(w, "no report for this project yet", http.StatusNotFound)
+		return
+	}
+	rep, err := a.scanner.ReadByRelPath(info.ReportPath)
+	if err != nil {
+		http.Error(w, "report file missing", http.StatusNotFound)
+		return
+	}
+	html, err := render.Markdown(rep.Markdown)
+	if err != nil {
+		log.Printf("render report: %v", err)
+		http.Error(w, "render failed", http.StatusInternalServerError)
+		return
+	}
+	data := struct {
+		Slug         string
+		ProjectTitle string
+		Research     *vault.ResearchInfo
+		HTML         template.HTML
+		Markdown     string
+		Generated    string
+		Model        string
+		Published    bool
+	}{
+		Slug:         slug,
+		ProjectTitle: proj.Title,
+		Research:     info,
+		HTML:         html,
+		Markdown:     rep.Markdown,
+		Generated:    fmt.Sprint(rep.FrontMatter["generated"]),
+		Model:        fmt.Sprint(rep.FrontMatter["model"]),
+		Published:    proj.FrontMatter["openwebui_file_id"] != nil && fmt.Sprint(proj.FrontMatter["openwebui_file_id"]) != "",
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if err := a.templates.ExecuteTemplate(w, "report.html", data); err != nil {
+		log.Printf("execute report.html: %v", err)
+	}
+}
+
+// firstClauseOf extracts the leading clause of an error string up to
+// the first ':' so we surface useful info to the operator without
+// bouncing internal-path detail back to the browser.
+func firstClauseOf(s string) string {
+	if i := strings.IndexByte(s, ':'); i > 0 {
+		return s[:i]
+	}
+	if len(s) > 80 {
+		return s[:80]
+	}
+	return s
+}
+
+// userFacingError renders an error from the forwarder into text the
+// SPA can safely show in a toast. When the error is a
+// *webhook.UpstreamError (n8n returned a non-2xx and we captured the
+// body), we surface the extracted message verbatim — that's usually
+// the exact string a Code node threw, which is what the operator
+// actually needs to see (e.g. "HTTP 403 GET https://darkreading.com/…").
+// Anything else falls back to firstClauseOf so pre-network / transport
+// errors don't leak stack detail.
+func userFacingError(err error) string {
+	if err == nil {
+		return ""
+	}
+	var ue *webhook.UpstreamError
+	if errors.As(err, &ue) {
+		if ue.Message != "" {
+			return ue.Message
+		}
+		return fmt.Sprintf("upstream returned HTTP %d (empty body)", ue.StatusCode)
+	}
+	return firstClauseOf(err.Error())
+}
+
+// handleProjectsIndex renders /projects — a flat list of all projects
+// in 04_Projects/, grouped by status (Active → Paused → Done →
+// Archived). Each row links to /project?slug=X. No filtering: the
+// index is the operator's window into "what's in the system" and
+// should show everything, with status badges making the state obvious.
+func (a *app) handleProjectsIndex(w http.ResponseWriter, r *http.Request) {
+	projects, err := a.scanner.ListProjects()
+	if err != nil {
+		log.Printf("list projects: %v", err)
+		http.Error(w, "list failed", http.StatusInternalServerError)
+		return
+	}
+	var active, paused, done, archived []vault.ProjectMeta
+	for _, p := range projects {
+		switch p.Status {
+		case "done":
+			done = append(done, p)
+		case "paused":
+			paused = append(paused, p)
+		case "archived":
+			archived = append(archived, p)
+		default:
+			active = append(active, p)
+		}
+	}
+	data := struct {
+		Active, Paused, Done, Archived []vault.ProjectMeta
+		ResearchEnabled                bool
+	}{active, paused, done, archived, a.forwarder.ResearchCreateToken != ""}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if err := a.templates.ExecuteTemplate(w, "projects.html", data); err != nil {
+		log.Printf("execute projects.html: %v", err)
+	}
+}
+
+// handleIndexCount returns the current Qdrant point count as JSON.
+// Polled by the Search page during a reindex so the operator sees the
+// number rise as documents get embedded, instead of staring at an
+// indeterminate spinner. Also called on initial page load if we want
+// to refresh without a full reload.
+//
+// Errors resolve to count=0 with an error field so the client can
+// distinguish "empty" from "unreachable" without HTTP-status parsing.
+func (a *app) handleIndexCount(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	count, err := a.qdrant.PointsCount(ctx)
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	if err != nil {
+		_, _ = fmt.Fprintf(w, `{"count":0,"error":%q}`, err.Error())
+		return
+	}
+	_, _ = fmt.Fprintf(w, `{"count":%d}`, count)
+}
+
+// readingTeaserView is what handleToday needs to render the Inbox's
+// compact "Reading — N today · N saved →" one-liner. Both counts
+// come from a light-touch scan (no full digest parse) — see
+// handleToday for the fast path.
+type readingTeaserView struct {
+	TodayCount int  // queue items added in the last 24h
+	QueueTotal int  // everything in the reading queue
+	SavedTotal int  // total saved-bucket items
+	HasToday   bool // false when there is no digest today
+}
+
+// handleSearchPage renders /search — the semantic search surface.
+// The initial GET carries no data (empty results); the operator types
+// a query and posts to /api/search which returns rendered result HTML
+// via htmx.
+func (a *app) handleSearchPage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+
+	// Show the current index size in the page header so the operator
+	// can see the collection is populated. Best-effort; if Qdrant is
+	// unreachable or the collection is missing, show "index empty".
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	count, err := a.qdrant.PointsCount(ctx)
+	if err != nil {
+		log.Printf("qdrant count: %v", err)
+		count = 0
+	}
+
+	data := struct {
+		IndexCount int
+	}{IndexCount: count}
+
+	if err := a.templates.ExecuteTemplate(w, "search.html", data); err != nil {
+		log.Printf("execute search.html: %v", err)
+	}
+}
+
+// searchHit is what the template renders per result row. Mirrors
+// qdrant.Hit but pre-formats a few fields for display.
+type searchHit struct {
+	RelPath      string
+	Href         string // where clicking the result navigates
+	Title        string
+	Excerpt      string
+	Kind         string
+	Category     string
+	ProjectSlug  string
+	RelativeTime string
+	Score        int // 0-100 for display
+}
+
+// handleSearch runs a semantic search against the vault index. The
+// browser POSTs (form-encoded):
+//
+//	q       the operator's natural-language query
+//	limit   optional int, defaults to 20
+//
+// Returns rendered HTML for the results list (htmx-swaps into the
+// results container). Empty query returns an empty fragment.
+func (a *app) handleSearch(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	q := strings.TrimSpace(r.PostFormValue("q"))
+	if q == "" {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		return
+	}
+	if len(q) > 2000 {
+		writeFragmentError(w, "Query too long (max 2000 chars).")
+		return
+	}
+
+	limit := 20
+	if v := r.PostFormValue("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 100 {
+			limit = n
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+
+	// Short-circuit on empty index — friendlier than surfacing a
+	// "collection not found" or an empty result list.
+	count, err := a.qdrant.PointsCount(ctx)
+	if err != nil {
+		log.Printf("search: qdrant count: %v", err)
+		writeFragmentError(w, "Vector index is unreachable. Is Qdrant running?")
+		return
+	}
+	if count == 0 {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = fmt.Fprint(w,
+			`<p class="search-empty">The vault index is empty. Click <strong>Re-index vault</strong> above to populate it.</p>`)
+		return
+	}
+
+	vectors, err := a.embedder.Embed(ctx, a.embedModel, []string{q})
+	if err != nil {
+		log.Printf("search: embed: %v", err)
+		writeFragmentError(w, "Embedding failed. Check LiteLLM's openai-embed alias.")
+		return
+	}
+	if len(vectors) != 1 || len(vectors[0]) == 0 {
+		writeFragmentError(w, "Empty embedding returned.")
+		return
+	}
+
+	hits, err := a.qdrant.Search(ctx, vectors[0], limit)
+	if err != nil {
+		log.Printf("search: qdrant: %v", err)
+		writeFragmentError(w, "Search failed. Check Qdrant is healthy.")
+		return
+	}
+
+	out := make([]searchHit, 0, len(hits))
+	for _, h := range hits {
+		out = append(out, searchHit{
+			RelPath:      h.RelPath,
+			Href:         hrefForHit(h),
+			Title:        h.Title,
+			Excerpt:      h.Excerpt,
+			Kind:         h.Kind,
+			Category:     h.Category,
+			ProjectSlug:  h.ProjectSlug,
+			RelativeTime: relativeTime(h.MTime),
+			Score:        int(h.Score*100 + 0.5),
+		})
+	}
+
+	data := struct {
+		Query string
+		Hits  []searchHit
+	}{Query: q, Hits: out}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := a.templates.ExecuteTemplate(w, "search-results", data); err != nil {
+		log.Printf("execute search-results: %v", err)
+	}
+}
+
+// hrefForHit maps a semantic search result to the right detail page:
+// captures → the /item detail panel, projects → project page,
+// briefs / references / daily → the /item detail panel.
+func hrefForHit(h qdrant.Hit) string {
+	if h.Kind == "project" && h.ProjectSlug != "" {
+		return "/project?slug=" + url.QueryEscape(h.ProjectSlug)
+	}
+	return "/item?path=" + url.QueryEscape(h.RelPath)
+}
+
+// handleReindexVault fires the vault-reindex workflow. Used by the
+// "Re-index vault" button on the Search page for on-demand refresh
+// between the nightly scheduled runs. The workflow itself is idempotent
+// and safe to trigger multiple times.
+func (a *app) handleReindexVault(w http.ResponseWriter, r *http.Request) {
+	// Long deadline — walking + embedding a large vault can take
+	// minutes. The workflow's own executionTimeout is 600s; give it
+	// the full budget here too.
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
+	defer cancel()
+
+	result, err := a.forwarder.ReindexVault(ctx)
+	if err != nil {
+		log.Printf("forward reindex-vault: %v", err)
+		writeFragmentError(w, "Reindex failed. Is the vault-reindex workflow imported and active in n8n?")
+		return
+	}
+
+	var msg string
+	if v, ok := result["indexed"]; ok {
+		switch n := v.(type) {
+		case float64:
+			msg = fmt.Sprintf("Re-indexed <strong>%d</strong> item%s. Fresh search results should be available now.", int(n), plural(int(n)))
+		case int:
+			msg = fmt.Sprintf("Re-indexed <strong>%d</strong> item%s. Fresh search results should be available now.", n, plural(n))
+		}
+	}
+	if msg == "" {
+		msg = "Re-index complete."
+	}
+	writeFragmentOK(w, msg, 0)
+}
+
+// handleHelp renders /help — a one-screen reference of the key
+// concepts (capture lifecycle, project lifecycle, status meanings,
+// Log-split rule) with links into the canonical README on GitHub.
+// Static template; no data needed beyond what's baked into the file.
+func (a *app) handleHelp(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if err := a.templates.ExecuteTemplate(w, "help.html", nil); err != nil {
+		log.Printf("execute help.html: %v", err)
+	}
+}
+
+// handleItem serves the detail view (htmx target). The `path` query
+// parameter is validated by vault.ReadByRelPath — directory-traversal
+// attempts and non-allowlisted folders are rejected there.
+func (a *app) handleItem(w http.ResponseWriter, r *http.Request) {
+	rel := r.URL.Query().Get("path")
+	if rel == "" {
+		http.Error(w, "missing path", http.StatusBadRequest)
+		return
+	}
+	body, err := a.scanner.ReadByRelPath(rel)
+	if err != nil {
+		// Don't echo back the user-supplied path in the error message —
+		// avoids reflected-XSS surface if a caller smuggles HTML.
+		log.Printf("read item %q: %v", filepath.Base(rel), err)
+		http.Error(w, "item not found", http.StatusNotFound)
+		return
+	}
+	html, err := render.Markdown(body.Markdown)
+	if err != nil {
+		log.Printf("render item: %v", err)
+		http.Error(w, "render failed", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Vary", "HX-Request")
+	// htmx (the inbox and project detail modals) gets the fragment; a
+	// direct visit (the dashboard's Focus rows, /brief) gets a full page.
+	if r.Header.Get("HX-Request") != "true" {
+		section, backLabel, backHref := itemSection(rel)
+		if err := a.templates.ExecuteTemplate(w, "item_page.html", struct {
+			Title, RelPath, Section, BackLabel, BackHref string
+			HTML                                         template.HTML
+		}{body.Title, rel, section, backLabel, backHref, html}); err != nil {
+			log.Printf("execute item_page.html: %v", err)
+		}
+		return
+	}
+	if err := a.templates.ExecuteTemplate(w, "item.html", struct {
+		Title       string
+		FrontMatter map[string]any
+		HTML        template.HTML
+	}{
+		Title:       body.Title,
+		FrontMatter: body.FrontMatter,
+		HTML:        html,
+	}); err != nil {
+		log.Printf("execute item.html: %v", err)
+	}
+}
+
+// itemSection maps a vault path to the nav section a full /item page
+// belongs to, and the breadcrumb that leads back to it.
+func itemSection(rel string) (section, backLabel, backHref string) {
+	switch strings.SplitN(filepath.ToSlash(rel), "/", 2)[0] {
+	case "00_Inbox":
+		return "inbox", "Inbox", "/inbox"
+	case "04_Projects":
+		return "projects", "Projects", "/projects"
+	default:
+		return "dashboard", "Dashboard", "/"
+	}
+}
+
+// handleCapture proxies a form submit to the n8n capture webhook.
+// The browser POSTs `text` (form-encoded); the SPA attaches the
+// server-side shared-secret token and re-issues the request to n8n.
+// On success returns a small htmx-friendly HTML fragment.
+//
+// The frontend will replace the form's hx-target with this response.
+// A success response includes `<meta http-equiv="refresh"...>` so the
+// page reloads after a couple of seconds to surface the new capture
+// in the list.
+func (a *app) handleCapture(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	text := strings.TrimSpace(r.PostFormValue("text"))
+	if text == "" {
+		writeFragmentError(w, "Capture text was empty.")
+		return
+	}
+	// Defensive length cap. The capture workflow truncates anyway,
+	// but bounding it here keeps a runaway client from filling memory.
+	const maxLen = 4000
+	if len(text) > maxLen {
+		text = text[:maxLen]
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+
+	resp, err := a.forwarder.Capture(ctx, text)
+	if err != nil {
+		log.Printf("forward capture: %v", err)
+		writeFragmentError(w, "n8n rejected the capture. Check workflow is active.")
+		return
+	}
+
+	category, _ := resp["category"].(string)
+	filename, _ := resp["filename"].(string)
+	writeFragmentOK(w,
+		fmt.Sprintf("Captured as <em>%s</em> → <code>%s</code>",
+			templateEscape(category), templateEscape(filename)),
+		2,
+	)
+}
+
+// handleResolveCapture proxies a project-suggestion banner action to
+// the n8n capture-resolve webhook. The browser POSTs (form-encoded):
+//
+//	capture_path  vault-relative path of the capture being resolved
+//	action        confirm | change | new | reject
+//	slug          required for confirm/change/new (kebab-case)
+//	description   optional, only used for action=new
+//
+// We do light validation here so that obviously wrong requests don't
+// even hit n8n. The workflow re-validates everything authoritatively.
+func (a *app) handleResolveCapture(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	capturePath := strings.TrimSpace(r.PostFormValue("capture_path"))
+	action := strings.ToLower(strings.TrimSpace(r.PostFormValue("action")))
+	slug := strings.TrimSpace(r.PostFormValue("slug"))
+	description := strings.TrimSpace(r.PostFormValue("description"))
+
+	if capturePath == "" {
+		writeFragmentError(w, "Missing capture path.")
+		return
+	}
+	switch action {
+	case "confirm", "change", "new", "reject":
+	default:
+		writeFragmentError(w, "Unknown action.")
+		return
+	}
+	if action != "reject" && slug == "" {
+		writeFragmentError(w, "Pick a project slug first.")
+		return
+	}
+	// Defensive caps — workflow truncates description anyway.
+	const maxDesc = 200
+	if len(description) > maxDesc {
+		description = description[:maxDesc]
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+
+	if _, err := a.forwarder.ResolveCapture(ctx, capturePath, action, slug, description); err != nil {
+		log.Printf("forward resolve-capture: %v", err)
+		writeFragmentError(w, "n8n rejected the resolve. Check workflow is active.")
+		return
+	}
+
+	var msg string
+	switch action {
+	case "confirm":
+		msg = fmt.Sprintf("Linked to project <code>%s</code>.", templateEscape(slug))
+	case "change":
+		msg = fmt.Sprintf("Linked to project <code>%s</code>.", templateEscape(slug))
+	case "new":
+		msg = fmt.Sprintf("Created project <code>%s</code> and linked.", templateEscape(slug))
+	case "reject":
+		msg = "Capture marked unfiled."
+	}
+	writeFragmentOK(w, msg, 2)
+}
+
+// handleUpdateCapture proxies a status / due / priority change to the
+// n8n capture-update webhook. The browser POSTs (form-encoded):
+//
+//	capture_path  vault-relative path of the capture being updated
+//	status        optional: one of open|done|deferred|future|tbd
+//	due           optional: YYYY-MM-DD, or "null" to clear
+//	priority      optional: high|med|low, or "null" to clear
+//
+// At least one of status/due/priority must be provided. Light
+// validation here keeps obviously-wrong requests off n8n; the
+// workflow re-validates authoritatively.
+func (a *app) handleUpdateCapture(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	capturePath := strings.TrimSpace(r.PostFormValue("capture_path"))
+	status := strings.ToLower(strings.TrimSpace(r.PostFormValue("status")))
+	due := strings.TrimSpace(r.PostFormValue("due"))
+	priority := strings.ToLower(strings.TrimSpace(r.PostFormValue("priority")))
+
+	if capturePath == "" {
+		writeFragmentError(w, "Missing capture path.")
+		return
+	}
+	if status == "" && due == "" && priority == "" {
+		writeFragmentError(w, "Nothing to update.")
+		return
+	}
+	if status != "" {
+		switch status {
+		case "open", "done", "deferred", "future", "tbd":
+		default:
+			writeFragmentError(w, "Unknown status.")
+			return
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+
+	if _, err := a.forwarder.UpdateCapture(ctx, capturePath, status, due, priority); err != nil {
+		log.Printf("forward update-capture: %v", err)
+		writeFragmentError(w, "n8n rejected the update. Check workflow is active.")
+		return
+	}
+
+	var msg string
+	switch {
+	case status != "":
+		msg = fmt.Sprintf("Status: <strong>%s</strong>.", templateEscape(status))
+	case due != "":
+		msg = "Due updated."
+	case priority != "":
+		msg = "Priority updated."
+	}
+	writeFragmentOK(w, msg, 2)
+}
+
+// handleUpdateProject proxies a project status change to the n8n
+// project-update webhook. The browser POSTs (form-encoded):
+//
+//	slug     kebab-case project slug
+//	status   one of active|done|paused|archived
+//
+// Status is the orchestrator's (contracts §1). Body edits moved to
+// scheff-writer in P2d, so a `body` field is refused rather than
+// forwarded. The workflow re-validates authoritatively.
+func (a *app) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	slug := strings.TrimSpace(r.PostFormValue("slug"))
+	status := strings.ToLower(strings.TrimSpace(r.PostFormValue("status")))
+
+	if !validProjectSlug.MatchString(slug) {
+		writeFragmentError(w, "Invalid project slug.")
+		return
+	}
+	if r.PostForm.Has("body") {
+		writeFragmentError(w, "Project bodies are edited in the writer now.")
+		return
+	}
+	switch status {
+	case "active", "done", "paused", "archived":
+	case "":
+		writeFragmentError(w, "Nothing to update.")
+		return
+	default:
+		writeFragmentError(w, "Unknown status.")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	if _, err := a.forwarder.UpdateProject(ctx, slug, status, ""); err != nil {
+		log.Printf("forward update-project: %v", err)
+		writeFragmentError(w, "n8n rejected the update. Check workflow is active.")
+		return
+	}
+	writeFragmentOK(w, fmt.Sprintf("Project status: <strong>%s</strong>.", templateEscape(status)), 2)
+}
+
+// handleArticleRedirect sends the old /article?slug=… editor URL to the
+// same piece in scheff-writer, so bookmarks keep working. The slug is
+// validated before it goes into the Location header.
+func handleArticleRedirect(w http.ResponseWriter, r *http.Request) {
+	slug := r.URL.Query().Get("slug")
+	if !validProjectSlug.MatchString(slug) {
+		http.Error(w, "invalid project slug", http.StatusBadRequest)
+		return
+	}
+	if writerBase() == "" {
+		http.Error(w, "The writing surface moved to scheff-writer, but SCHEFF_WRITER_URL is not set on this dashboard.", http.StatusNotFound)
+		return
+	}
+	http.Redirect(w, r, writerBase()+"/article?slug="+url.QueryEscape(slug), http.StatusFound)
+}
+
+// handleRenameProject proxies an atomic project slug rename to the
+// n8n project-rename webhook. The browser POSTs (form-encoded):
+//
+//	old_slug  the current project slug
+//	new_slug  the target slug (kebab-case, ≤40 chars)
+//
+// The workflow performs the full atomic rename (project file, revisions
+// dir, capture references in 00_Inbox + 99_Archive) and returns
+// captures_updated counts.
+//
+// On success the fragment redirects the browser to /project?slug=<new>
+// so the operator lands on the renamed project's page (the old URL
+// would 404 since the file has moved).
+func (a *app) handleRenameProject(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	oldSlug := strings.TrimSpace(r.PostFormValue("old_slug"))
+	newSlug := strings.TrimSpace(r.PostFormValue("new_slug"))
+
+	if !validProjectSlug.MatchString(oldSlug) {
+		writeFragmentError(w, "Invalid current slug.")
+		return
+	}
+	if !validProjectSlug.MatchString(newSlug) {
+		writeFragmentError(w, "New slug must be kebab-case alphanumeric, max 40 chars.")
+		return
+	}
+	if oldSlug == newSlug {
+		writeFragmentError(w, "New slug is the same as the current slug.")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+
+	result, err := a.forwarder.RenameProject(ctx, oldSlug, newSlug)
+	if err != nil {
+		log.Printf("forward rename-project: %v", err)
+		writeFragmentError(w, "n8n rejected the rename. Check workflow is active and target slug isn't taken.")
+		return
+	}
+
+	// Extract counts for the success message; fall back gracefully
+	// if the workflow's shape ever changes.
+	var updatedNote string
+	if v, ok := result["captures_updated"]; ok {
+		switch n := v.(type) {
+		case float64:
+			if n > 0 {
+				updatedNote = fmt.Sprintf(" %d capture reference%s rewritten.", int(n), plural(int(n)))
+			}
+		case int:
+			if n > 0 {
+				updatedNote = fmt.Sprintf(" %d capture reference%s rewritten.", n, plural(n))
+			}
+		}
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = fmt.Fprintf(w,
+		`<div class="form-result ok">Renamed to <strong>%s</strong>.%s Redirecting…</div>
+<script>setTimeout(function(){ window.location.assign('/project?slug=%s'); }, 1500);</script>`,
+		templateEscape(newSlug), updatedNote, templateEscape(newSlug))
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
+}
+
+// handleRefreshBrief triggers a fresh morning-brief run. The workflow
+// takes 10-20 seconds (LLM call), so the response is "kicking off…"
+// and the page is reloaded after a longer delay to surface the new
+// brief.
+func (a *app) handleRefreshBrief(w http.ResponseWriter, r *http.Request) {
+	// hours window stays at 24 for now. Future: accept a query param.
+	const hours = 24
+
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancel()
+
+	resp, err := a.forwarder.RefreshMorningBrief(ctx, hours)
+	if err != nil {
+		log.Printf("forward refresh-brief: %v", err)
+		writeFragmentError(w, "n8n rejected the refresh. Check workflow is active.")
+		return
+	}
+	filename, _ := resp["filename"].(string)
+	writeFragmentOK(w,
+		fmt.Sprintf("New brief: <code>%s</code>",
+			templateEscape(filename)),
+		2,
+	)
+}
+
+// Attachment upload / serve endpoints. Two paths:
+//
+//   POST /api/upload-attachment  — multipart form with slug + image;
+//     validates size + MIME + magic bytes, base64-encodes, forwards to
+//     the workflow which writes the file to
+//     04_Projects/<slug>/attachments/<timestamp>-<hexrand>.<ext>.
+//     Returns JSON { filename: "..." } which the paste handler
+//     inserts as `![](attachments/<filename>)` at the cursor.
+//
+//   GET /api/attachment?slug=X&name=Y  — reads the file back from
+//     the vault (via vault.LoadAttachment which enforces the same
+//     name-shape regex the workflow does) and serves it with a
+//     stable extension-inferred Content-Type. Used by the preview
+//     renderer via the URL-rewrite in render.MarkdownForArticle.
+
+// handleAttachment serves an attachment file back to the browser so
+// the live preview's <img src="/api/attachment?slug=X&name=Y"> tags
+// resolve. Read-only — no write path exists here.
+func (a *app) handleAttachment(w http.ResponseWriter, r *http.Request) {
+	slug := r.URL.Query().Get("slug")
+	if !validProjectSlug.MatchString(slug) {
+		http.Error(w, "invalid project slug", http.StatusBadRequest)
+		return
+	}
+	name := r.URL.Query().Get("name")
+	// vault.LoadAttachment enforces the same name shape the workflow
+	// does — no path traversal past it.
+	data, contentType, err := a.scanner.LoadAttachment(slug, name)
+	if err != nil {
+		log.Printf("attachment %q/%q: %v", slug, filepath.Base(name), err)
+		http.Error(w, "attachment not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(data)
+}
+
+// writeFragmentOK writes a small success fragment that triggers a
+// client-side reload after `reloadSec` seconds. Pass reloadSec <= 0
+// to skip the reload (used by the article surface so a save mid-edit
+// doesn't blow away the operator's cursor and scroll position).
+func writeFragmentOK(w http.ResponseWriter, html string, reloadSec int) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if reloadSec <= 0 {
+		_, _ = fmt.Fprintf(w, `<div class="form-result ok">%s</div>`, html)
+		return
+	}
+	_, _ = fmt.Fprintf(w,
+		`<div class="form-result ok">%s</div>
+<script>setTimeout(function(){ window.location.reload(); }, %d000);</script>`,
+		html, reloadSec)
+}
+
+func writeFragmentError(w http.ResponseWriter, msg string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK) // keep htmx happy; surface via class
+	_, _ = fmt.Fprintf(w, `<div class="form-result err">%s</div>`,
+		templateEscape(msg))
+}
+
+// templateEscape is the same escape Go's html/template uses for
+// untrusted text inside element content. We use it explicitly when
+// composing fragment HTML by hand.
+func templateEscape(s string) string {
+	return template.HTMLEscapeString(s)
+}
+
+// briefAnchorRe matches an <a href="URL">TEXT</a> in the brief HTML.
+// Group 1 is the href value, group 2 is the anchor's inner text.
+// Non-greedy on both so back-to-back links don't collapse. Anchored
+// on the closing </a> so a naked href="..." inside another tag can't
+// match.
+var briefAnchorRe = regexp.MustCompile(`(?s)<a\s+href="([^"]+)"[^>]*>(.*?)</a>`)
+
+// enrichBriefHTML decorates already-persisted anchors in a rendered
+// morning-brief with a "Saved" pill so the operator sees at a glance
+// which links live in the 07_Reading/saved/ bucket vs. which are
+// still ephemeral to today's brief. Called on every Today-page
+// render — cheap (regex over the brief body, saved set built once).
+//
+// Href comparison uses html.UnescapeString-style logic on & → &amp;
+// only, since that's the sole entity Go's markdown pipeline emits
+// inside href values.
+func enrichBriefHTML(html template.HTML, saved map[string]bool) template.HTML {
+	if len(saved) == 0 || html == "" {
+		return html
+	}
+	out := briefAnchorRe.ReplaceAllStringFunc(string(html), func(match string) string {
+		m := briefAnchorRe.FindStringSubmatch(match)
+		if m == nil {
+			return match
+		}
+		href := strings.ReplaceAll(m[1], "&amp;", "&")
+		if !saved[href] {
+			return match
+		}
+		return match + ` <span class="brief-saved-pill" title="Already in your Reading Saved bucket">saved</span>`
+	})
+	return template.HTML(out)
+}
+
+// toListViews preserves caller-supplied order. CaptureBuckets sorts
+// Active by due/priority and Done by done_at; mtime ordering for
+// other lists comes from vault.Scanner.list() upstream.
+func toListViews(items []vault.Item) []listView {
+	out := make([]listView, 0, len(items))
+	for _, it := range items {
+		out = append(out, listView{
+			RelPath:      it.RelPath,
+			Title:        it.Title,
+			Excerpt:      it.Excerpt,
+			FrontMatter:  it.FrontMatter,
+			RelativeTime: relativeTime(it.ModTime),
+			MTimeISO:     it.ModTime.UTC().Format(time.RFC3339),
+		})
+	}
+	return out
+}
+
+// relativeTime renders an mtime as a short human-friendly age.
+func relativeTime(t time.Time) string {
+	d := time.Since(t)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	case d < 48*time.Hour:
+		return "yesterday"
+	case d < 7*24*time.Hour:
+		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	default:
+		return t.Format("Jan 2")
+	}
+}
+
+// templateFuncs is the function map handed to html/template.
+var templateFuncs = template.FuncMap{
+	// openWebUIURL returns the base URL of the sibling OpenWebUI chat
+	// surface on the tailnet, or "" if unset. Templates use it to
+	// conditionally render the cross-app "Chat ↗" nav link.
+	"openWebUIURL": func() string { return openWebUIURL },
+	// writerURL is the scheff-writer base URL (no trailing slash), or
+	// "" when SCHEFF_WRITER_URL is unset.
+	"writerURL": writerBase,
+	// add — integer addition. Used on the dashboard's focus list to
+	// render 1-based rank numbers over a 0-based range index
+	// ({{add $i 1}}).
+	"add": func(a, b int) int { return a + b },
+	// dict builds a map from alternating key/value args so we can pass
+	// keyword-style params into sub-templates ({{template "x" (dict
+	// "Label" "Active" "Items" .Active)}}). Standard html/template
+	// has no equivalent — this is the smallest possible replacement.
+	"dict": func(args ...any) (map[string]any, error) {
+		if len(args)%2 != 0 {
+			return nil, fmt.Errorf("dict: odd number of args")
+		}
+		m := make(map[string]any, len(args)/2)
+		for i := 0; i < len(args); i += 2 {
+			k, ok := args[i].(string)
+			if !ok {
+				return nil, fmt.Errorf("dict: key %d is not a string", i)
+			}
+			m[k] = args[i+1]
+		}
+		return m, nil
+	},
+	// fmField pulls a value from a front-matter map. Returns "" when
+	// missing — keeps templates terse without ugly index-or-default
+	// chains.
+	"fmField": func(fm map[string]any, key string) string {
+		if v, ok := fm[key]; ok {
+			if v == nil {
+				return ""
+			}
+			return fmt.Sprintf("%v", v)
+		}
+		return ""
+	},
+	// status, due, priority — pull the task-state fields out of front
+	// matter, defaulting to safe values when missing so legacy captures
+	// (created before the schema existed) render sensibly.
+	"status":        vault.CaptureStatus,
+	"due":           vault.CaptureDue,
+	"priority":      vault.CapturePriority,
+	"project":       vault.CaptureProject,
+	"projectStatus": vault.ProjectStatus,
+	// dueLabel renders a due-date string as a short human label
+	// ("Today", "Tomorrow", "Overdue 2d", "May 22") so the badge stays
+	// scannable. Returns "" if the date is missing or unparseable.
+	"dueLabel": func(date string) string {
+		if date == "" {
+			return ""
+		}
+		t, err := time.Parse("2006-01-02", date)
+		if err != nil {
+			return date
+		}
+		now := time.Now()
+		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+		days := int(t.Sub(today).Hours() / 24)
+		switch {
+		case days < 0:
+			return fmt.Sprintf("Overdue %dd", -days)
+		case days == 0:
+			return "Today"
+		case days == 1:
+			return "Tomorrow"
+		case days < 7:
+			return t.Format("Mon")
+		default:
+			return t.Format("Jan 2")
+		}
+	},
+	// dueClass returns a CSS modifier class for due-date badges so
+	// overdue/today/soon items get different colors without inline
+	// styles.
+	"dueClass": func(date string) string {
+		if date == "" {
+			return ""
+		}
+		t, err := time.Parse("2006-01-02", date)
+		if err != nil {
+			return ""
+		}
+		now := time.Now()
+		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+		days := int(t.Sub(today).Hours() / 24)
+		switch {
+		case days < 0:
+			return "overdue"
+		case days == 0:
+			return "today"
+		case days <= 3:
+			return "soon"
+		default:
+			return "later"
+		}
+	},
+	// needsResolve reports whether the capture's project-suggestion
+	// banner should be shown: there's a suggestion to act on, and the
+	// operator hasn't resolved it yet.
+	"needsResolve": func(fm map[string]any) bool {
+		sugType, _ := fm["project_suggestion_type"].(string)
+		if sugType != "existing" && sugType != "new" {
+			return false
+		}
+		// project_resolved is set to a string slug once resolved.
+		// YAML 'null' decodes as Go nil; "" or missing also means unresolved.
+		v, present := fm["project_resolved"]
+		if !present || v == nil {
+			return true
+		}
+		if s, ok := v.(string); ok && s == "" {
+			return true
+		}
+		return false
+	},
+}
+
+func envOr(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}

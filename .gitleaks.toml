@@ -1,0 +1,25 @@
+title = "Scheff of Staff secret scan"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow placeholder values in committed example/doc files."
+paths = [
+  '''\.env\.example$''',
+  '''ansible/group_vars/.*\.example$''',
+  '''README\.md$''',
+  '''docs/.*\.md$''',
+  '''Claude\.md$''',
+  '''PRD\.md$''',
+  '''Claude_scheff_of_staff_mvp\.md$''',
+  '''scheff-of-staff-mvp-prd\.md$''',
+  '''\.gitleaks\.toml$''',
+]
+regexes = [
+  '''change-me''',
+  '''your-[a-z0-9-]+-here''',
+  # A bare Ansible vault variable name (scripts/check_secrets.py lists
+  # them) is a key name, not a secret value.
+  '''^vault_[a-z0-9_]+$''',
+]

@@ -1,0 +1,112 @@
+---
+# Template for ansible/group_vars/control_plane/vault.yml.
+#
+# Copy, fill in, then encrypt with:
+#   cp vault.yml.example vault.yml
+#   ansible-vault encrypt vault.yml
+#
+# Ansible auto-loads everything under group_vars/control_plane/ for any
+# host in the control_plane group, so vault.yml is picked up alongside
+# main.yml without any extra wiring.
+#
+# Provide the vault password on every playbook run via either:
+#   --ask-vault-pass
+# or:
+#   --vault-password-file ansible/.vault-password    (gitignored)
+#
+# All values here are placeholders. Do NOT commit a real vault file
+# unencrypted — `.gitignore` blocks `group_vars/*/vault.yml`, but only
+# after it is named correctly.
+
+# ─── Operator identity (not secret, but operator-specific) ─────────────
+# Kept in the vault so the committed main.yml stays generic and any
+# fork can set these without touching the repo.
+#
+# vault_scheff_user:        your sudo user (created during Ubuntu OOBE).
+# vault_scheff_timezone:    your local TZ in IANA format
+#                           (e.g. America/Toronto, Europe/London, UTC).
+# vault_tailnet_name:       the suffix after <hostname> in your full
+#                           Tailscale URL — find it at
+#                           https://login.tailscale.com/admin/dns.
+# vault_scheff_hostname:    the server's Tailscale device name (the
+#                           <hostname> in https://<hostname>.<tailnet>).
+#                           Ansible sets the machine's hostname from it.
+vault_scheff_user: "REPLACE-WITH-YOUR-SUDO-USER"
+vault_scheff_timezone: "REPLACE-WITH-YOUR-TIMEZONE"
+vault_tailnet_name: "REPLACE-WITH-YOUR-TAILNET.ts.net"
+vault_scheff_hostname: "REPLACE-WITH-YOUR-HOST-NAME"
+
+# ─── SSH ───────────────────────────────────────────────────────────────
+# Public keys authorised on the sudo user. One entry per line; you can
+# list multiple devices.
+vault_ssh_public_keys:
+  - "ssh-ed25519 AAAA...replace-me you@laptop"
+
+# ─── Tailscale ─────────────────────────────────────────────────────────
+# Generate at https://login.tailscale.com/admin/settings/keys
+# Use a tagged, reusable, ephemeral=false key scoped to your tag.
+# (If you do browser-auth first run instead, this can stay placeholder.)
+vault_tailscale_authkey: "tskey-auth-your-key-here"
+
+# ─── Postgres ──────────────────────────────────────────────────────────
+vault_postgres_superuser_password: "change-me"
+vault_postgres_openwebui_password: "change-me"
+vault_postgres_litellm_password: "change-me"
+vault_postgres_n8n_password: "change-me"
+
+# ─── App secrets ───────────────────────────────────────────────────────
+vault_openwebui_secret_key: "change-me"
+vault_litellm_master_key: "change-me"
+vault_n8n_encryption_key: "change-me"
+vault_n8n_capture_webhook_token: "change-me"
+vault_n8n_gmail_webhook_token: "change-me"
+vault_n8n_morning_brief_webhook_token: "change-me"
+vault_n8n_capture_resolve_webhook_token: "change-me"
+vault_n8n_capture_update_webhook_token: "change-me"
+vault_n8n_project_update_webhook_token: "change-me"
+vault_n8n_project_rename_webhook_token: "change-me"
+vault_n8n_vault_reindex_webhook_token: "change-me"
+# Forager: one token per caller (min 16 chars, all different):
+# openssl rand -hex 24
+vault_forager_runner_token: "change-me"
+vault_forager_writer_token: "change-me"
+vault_forager_reading_token: "change-me"
+# n8n -> runner.
+vault_runner_token: "change-me"
+vault_n8n_research_create_webhook_token: "change-me"
+# Writer sign-in token (min 16 chars): openssl rand -hex 24
+vault_writer_token: "change-me"
+# Reader sign-in token (min 16 chars): openssl rand -hex 24
+vault_reader_token: "change-me"
+# Reader gather API token (min 16 chars, must differ from
+# vault_reader_token): n8n's Reading Schedule starts the gather with it.
+vault_reader_api_token: ""
+# Reader newsletter intake token (min 16 chars, different from the two
+# above): scheff-intake posts newsletters to the reader with it.
+vault_reader_intake_token: "change-me"
+# scheff-intake API token (min 16 chars): n8n's Intake Schedule starts
+# the 5-minute poll with it. openssl rand -hex 24
+vault_intake_api_token: "change-me"
+# scheff-intake's own Gmail access: a Desktop app OAuth client with only
+# the gmail.readonly scope, and the refresh token printed by `make auth`
+# in the scheff-intake repo. Separate from n8n's Gmail credential.
+vault_intake_gmail_client_id: "change-me"
+vault_intake_gmail_client_secret: "change-me"
+vault_intake_gmail_refresh_token: "change-me"
+# Optional: writer JSON API token (min 16 chars, must differ from
+# vault_writer_token). Leave empty to keep the API off.
+vault_writer_api_token: ""
+# n8n public API key (n8n: Settings → n8n API → Create an API key).
+# Used only by workflows/_loader/retire.sh. Optional until needed.
+vault_n8n_api_key: ""
+# OpenWebUI API key for the operator's account (Settings → Account → API Keys)
+# — research_publish adds reports to the "Scheff Research" collection.
+vault_openwebui_api_key: ""
+
+# ─── LLM provider keys (only OpenAI required for MVP) ──────────────────
+vault_openai_api_key: "your-openai-key-here"
+vault_anthropic_api_key: ""
+vault_huggingface_api_key: ""
+vault_gemini_api_key: ""
+# Tavily search API (https://tavily.com) for forager's web discovery.
+vault_tavily_api_key: ""

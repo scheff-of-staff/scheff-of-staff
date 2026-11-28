@@ -1,0 +1,10 @@
+---
+# Defaults for role cockpit. Override in group_vars as needed.
+
+# Minimal Cockpit footprint for the MVP. Add modules deliberately later
+# (cockpit-podman is intentionally omitted — we use Docker, not podman).
+cockpit_packages:
+  - cockpit
+  - cockpit-storaged
+
+# (cockpit_bind_interface is set in group_vars/control_plane.yml.)

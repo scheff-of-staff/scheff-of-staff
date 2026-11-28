@@ -1,0 +1,12 @@
+---
+# Defaults for role backup_cron.
+
+# systemd OnCalendar expression — daily at 03:00 local time.
+backup_cron_schedule: "*-*-* 03:00:00"
+
+# Where backup output is appended.
+backup_cron_log_path: "{{ scheff_root }}/logs/backup.log"
+
+# Spread the start within a window after OnCalendar to avoid wedge
+# behaviour if multiple timers ever land on the same minute.
+backup_cron_randomized_delay: 30m

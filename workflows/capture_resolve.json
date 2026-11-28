@@ -1,0 +1,55 @@
+{
+  "name": "Scheff Capture Resolve",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "capture-resolve",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "8f502c3d-6daa-b09e-0181-84bca10324d5",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "scheff-capture-resolve"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate the token, the request shape, and the user-supplied\n// paths/slugs. Refuses anything that would write outside the vault.\n// Rejects unknown actions early so downstream nodes can be simple.\n\nconst expected = $env.N8N_CAPTURE_RESOLVE_WEBHOOK_TOKEN;\nconst headers = $input.first().json.headers || {};\nconst received = headers['x-scheff-token'] || headers['X-Scheff-Token'];\nif (!expected || received !== expected) {\n  throw new Error('Unauthorized: invalid or missing X-Scheff-Token header');\n}\n\nconst body = $input.first().json.body || {};\nconst action = String(body.action || '').toLowerCase();\nconst allowedActions = new Set(['confirm', 'change', 'new', 'reject']);\nif (!allowedActions.has(action)) {\n  throw new Error('Bad request: action must be one of confirm|change|new|reject');\n}\n\n// capture_path is the vault-relative path under 00_Inbox/, e.g.\n// '00_Inbox/2026-05-19-152541-change-the-water-filter.md'.\nconst rawCapPath = String(body.capture_path || '').trim();\nif (!rawCapPath) {\n  throw new Error('Bad request: capture_path is required');\n}\nif (rawCapPath.includes('..') || rawCapPath.startsWith('/')) {\n  throw new Error('Bad request: capture_path contains path traversal');\n}\nif (!/^00_Inbox\\/[A-Za-z0-9._-]+\\.md$/.test(rawCapPath)) {\n  throw new Error('Bad request: capture_path must be 00_Inbox/<name>.md with safe chars only');\n}\nconst captureAbs = '/vault/ScheffVault/' + rawCapPath;\n\n// slug validation: lowercase kebab-case, max 40, dash-collapsed, trimmed.\nconst cleanSlug = (s) => String(s || '')\n  .toLowerCase()\n  .replace(/[^a-z0-9-]/g, '-')\n  .replace(/-+/g, '-')\n  .replace(/^-|-$/g, '')\n  .slice(0, 40);\n\nlet slug = '';\nlet description = '';\nif (action === 'confirm' || action === 'change' || action === 'new') {\n  slug = cleanSlug(body.slug);\n  if (!slug) {\n    throw new Error('Bad request: slug is required (and must be kebab-case) for action=' + action);\n  }\n  if (action === 'new') {\n    description = String(body.description || '').slice(0, 200);\n  }\n}\n\nreturn [{ json: { action, captureAbs, capturePath: rawCapPath, slug, description } }];"
+      },
+      "id": "9061a3b5-7ebb-c1af-1292-95cdb214358e",
+      "name": "Verify and Validate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Apply the resolution:\n// - confirm / change: append the capture's text body to\n//   04_Projects/<slug>.md (creates the file from a minimal template\n//   if it doesn't exist for 'change'). 'confirm' assumes the project\n//   exists; 'change' to a non-existent slug is treated like 'new'.\n// - new: always creates 04_Projects/<slug>.md if missing, then appends.\n// - reject: skips the project file entirely.\n// In all cases, the capture's own file is rewritten with\n// project_resolved set and project_suggestion_* cleared so the SPA\n// stops showing the banner.\n//\n// Idempotent on project_resolved: if the capture is already resolved,\n// the project file isn't re-appended and the response notes the no-op.\n\nconst fs = require('fs');\nconst path = require('path');\n\nconst input = $input.first().json;\nconst { action, captureAbs, capturePath, slug, description } = input;\n\nconst projectsDir = '/vault/ScheffVault/04_Projects';\nconst projectAbs = slug ? path.join(projectsDir, slug + '.md') : '';\n\n// ─── Read + parse the capture file ───\nlet capRaw;\ntry {\n  capRaw = fs.readFileSync(captureAbs, 'utf8');\n} catch (e) {\n  throw new Error('capture file not found: ' + capturePath);\n}\n\n// Split front matter from body. We're parsing a known-shape file we\n// wrote ourselves, so a regex match is sufficient.\nconst fmMatch = capRaw.match(/^---\\n([\\s\\S]*?)\\n---\\n?([\\s\\S]*)$/);\nif (!fmMatch) {\n  throw new Error('capture file has no front matter: ' + capturePath);\n}\nlet fmText = fmMatch[1];\nconst bodyText = fmMatch[2];\n\n// Quick re-read of the relevant fields. Defensive: don't crash if a\n// field is missing.\nconst getField = (name) => {\n  const m = fmText.match(new RegExp('^' + name + ':\\\\s*(.+?)\\\\s*$', 'm'));\n  return m ? m[1] : '';\n};\nconst alreadyResolvedRaw = getField('project_resolved');\nconst alreadyResolved = alreadyResolvedRaw && alreadyResolvedRaw !== 'null' && alreadyResolvedRaw !== '\"null\"';\nconst originalCategory = getField('category');\n\n// Idempotency: if already resolved, don't append again.\nlet projectAppended = false;\nlet projectCreated = false;\n\nif (!alreadyResolved && action !== 'reject') {\n  // Ensure 04_Projects/ exists\n  fs.mkdirSync(projectsDir, { recursive: true });\n\n  // For new (or change to a non-existent slug), seed the file.\n  let projectExists = false;\n  try { fs.statSync(projectAbs); projectExists = true; } catch (_) {}\n\n  if (!projectExists) {\n    if (action === 'confirm') {\n      // confirm expects the project to exist already. Don't auto-create.\n      throw new Error('confirm: project ' + slug + ' does not exist; use action=new or change');\n    }\n    const now = new Date();\n    const seed =\n      '---\\n' +\n      'created: ' + now.toISOString() + '\\n' +\n      'type: project\\n' +\n      'status: active\\n' +\n      'started: ' + now.toISOString().slice(0, 10) + '\\n' +\n      'tags:\\n  - project\\n' +\n      '---\\n\\n' +\n      '# ' + (description ? description.split('.')[0].slice(0, 60) : slug) + '\\n\\n' +\n      (description ? '## Overview\\n\\n' + description + '\\n\\n' : '') +\n      '## Log\\n\\n';\n    fs.writeFileSync(projectAbs, seed);\n    projectCreated = true;\n  }\n\n  // Append the capture as a Log bullet. One bullet per resolve; the\n  // operator can refactor in Obsidian / SPA later.\n  const stamp = new Date().toISOString();\n  const bullet =\n    '- **' + stamp + '** — `' +\n    capturePath.replace(/^00_Inbox\\//, '') +\n    '` (' + (originalCategory || 'note') + '): ' +\n    bodyText.trim().split('\\n')[0] + '\\n';\n  fs.appendFileSync(projectAbs, bullet);\n  projectAppended = true;\n}\n\n// ─── Rewrite the capture's front matter ───\nlet newResolvedValue = 'null';\nif (action !== 'reject' && slug) {\n  newResolvedValue = '\"' + slug + '\"';\n}\n\n// Replace each field surgically. Anything we don't touch stays.\nconst setField = (fm, name, value) => {\n  const re = new RegExp('^' + name + ':.*$', 'm');\n  if (re.test(fm)) return fm.replace(re, name + ': ' + value);\n  return fm + (fm.endsWith('\\n') ? '' : '\\n') + name + ': ' + value;\n};\n\n// Clear the suggestion fields once we've acted on them, win or lose.\nfmText = setField(fmText, 'project_suggestion_type', 'none');\nfmText = setField(fmText, 'project_suggestion_slug', '\"\"');\nfmText = setField(fmText, 'project_suggestion_description', '\"\"');\nfmText = setField(fmText, 'project_resolved', newResolvedValue);\n\nconst newContent = '---\\n' + fmText + '\\n---\\n' + (bodyText.startsWith('\\n') ? bodyText : '\\n' + bodyText);\nfs.writeFileSync(captureAbs, newContent);\n\nreturn [{ json: {\n  action,\n  capture_path: capturePath,\n  project_slug: slug || null,\n  project_created: projectCreated,\n  project_appended: projectAppended,\n  was_already_resolved: alreadyResolved,\n} }];"
+      },
+      "id": "a172b4c6-8fcc-d2b0-23a3-a6dec3254690",
+      "name": "Apply Resolution",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Verify and Validate", "type": "main", "index": 0 }]]
+    },
+    "Verify and Validate": {
+      "main": [[{ "node": "Apply Resolution", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": true,
+    "executionTimeout": 60
+  },
+  "tags": []
+}

@@ -1,0 +1,45 @@
+{
+  "_about": "Fictional data the demo sends through the real endpoints on first start (scripts/demo.py seed). Every link and address is on the reserved example.org domain.",
+  "captures": [
+    "Order boards for garden beds 9 to 12 before Friday",
+    "idea: a seed swap table at the spring open day",
+    "https://example.org/guides/street-tree-care worth reading before the tree walk",
+    "remind me to ask the bakery about the loading bay times",
+    "urgent: residents' association wants the bike corral draft by Thursday",
+    "The bench at the library bus stop has been fixed"
+  ],
+  "newsletter": {
+    "id": "demo-pedal-post-12",
+    "from": "The Pedal Post <editor@example.org>",
+    "subject": "The Pedal Post #12: cargo bikes, roof gardens, winter riding",
+    "text_plain": "Hello again from The Pedal Post.\n\nCargo bikes are taking over city deliveries. A pilot in one district moved a quarter of its parcels by bike over six months (https://example.org/news/cargo-bike-pilot). Drivers said loading bays were the bottleneck, not the bikes.\n\nThis issue is brought to you by a helmet company. Use code PEDAL for 10% off.\n\nRoof gardens cool the flats below them. Two cities measured indoor temperatures under planted and bare roofs through a summer (https://example.org/research/roof-gardens). The planted roofs kept top floors several degrees cooler.\n\nWinter riding is mostly about lights and tyres. A short guide from a city cycling office covers what actually matters (https://example.org/guides/winter-riding).\n\nCommunity gardens are getting longer waiting lists. A survey of thirty gardens found most had more applicants than plots (https://example.org/news/garden-waiting-lists).\n\nForward this to a friend. Unsubscribe at https://example.org/unsubscribe",
+    "text_html": ""
+  },
+  "saved": [
+    {
+      "url": "https://example.org/guides/sourdough-starter",
+      "title": "Keeping a sourdough starter alive through winter",
+      "source": "capture",
+      "capture_source": "capture-webhook",
+      "original_text": "sourdough starter winter guide"
+    },
+    {
+      "url": "https://example.org/research/protected-lanes-review",
+      "title": "A review of protected lane studies",
+      "source": "capture",
+      "capture_source": "capture-webhook",
+      "original_text": "protected lanes review for the corral piece"
+    },
+    {
+      "url": "https://example.org/guides/raised-bed-timber",
+      "title": "Which timber lasts in raised beds",
+      "source": "capture",
+      "capture_source": "capture-webhook",
+      "original_text": "raised bed timber, for beds 9-12"
+    }
+  ],
+  "writer_chat": {
+    "project": "bike-corral-piece",
+    "message": "Is the opening line strong enough, or should I start with the trees outside number 14?"
+  }
+}

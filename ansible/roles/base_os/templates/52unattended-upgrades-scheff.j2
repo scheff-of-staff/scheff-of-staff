@@ -1,0 +1,18 @@
+// Managed by Ansible role base_os. Edits will be overwritten.
+
+// Limit unattended upgrades to security pockets only.
+Unattended-Upgrade::Allowed-Origins {
+    "${distro_id}:${distro_codename}-security";
+    "${distro_id}ESMApps:${distro_codename}-apps-security";
+    "${distro_id}ESM:${distro_codename}-infra-security";
+};
+
+// No automatic reboots — the operator decides when to bounce the host.
+Unattended-Upgrade::Automatic-Reboot "false";
+
+// Clean up unused dependencies left behind by upgrades.
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
+
+// Enable the periodic update + upgrade timers.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";

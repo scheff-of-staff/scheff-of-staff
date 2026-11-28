@@ -1,0 +1,47 @@
+---
+# Non-secret defaults for the control_plane group.
+# Secrets and operator-specific identifiers live in vault.yml
+# (ansible-vault encrypted; see vault.yml.example for the expected
+# shape). Both files load automatically because Ansible reads every
+# YAML file under group_vars/<group>/ for hosts in that group.
+
+# ─── Host basics ──────────────────────────────────────────────────────
+# scheff_user and scheff_timezone are operator-specific (each deployment
+# has its own sudo user and local TZ), so they pull from the encrypted
+# vault. scheff_hostname is the server's Tailscale device name, also
+# from the vault, with no default: Ansible sets the machine's hostname
+# and its Tailscale name from it, so a wrong default would rename a host.
+scheff_user: "{{ vault_scheff_user }}"
+scheff_hostname: "{{ vault_scheff_hostname }}"
+scheff_timezone: "{{ vault_scheff_timezone }}"
+scheff_root: /opt/scheff-of-staff
+
+# ─── Tailscale ────────────────────────────────────────────────────────
+tailscale_advertise_tags:
+  - tag:scheff
+tailscale_accept_routes: false
+tailscale_ssh: true
+
+# ─── Cockpit ──────────────────────────────────────────────────────────
+# Cockpit binds to this interface only (default: Tailscale interface).
+cockpit_bind_interface: tailscale0
+
+# ─── Docker daemon ────────────────────────────────────────────────────
+docker_log_max_size: "10m"
+docker_log_max_files: 3
+docker_live_restore: true
+docker_userland_proxy: false
+
+# ─── Ingress ─────────────────────────────────────────────────────────
+# Tailscale Serve handles TLS termination and routing (see
+# scripts/tailscale-serve-setup.sh). No external hostnames needed —
+# every URL is `https://{{ scheff_hostname }}.{{ tailnet_name }}[:port]/`.
+#
+# The tailnet name is operator-specific (every Tailscale account has
+# its own); pulled from the vault. Find yours at
+# https://login.tailscale.com/admin/dns.
+tailnet_name: "{{ vault_tailnet_name }}"
+
+scheff_runner_validate_model: openai-best
+
+scheff_writer_api_models: "openai-fast,openai-best,claude-fast,claude-best"
