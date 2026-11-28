@@ -1,7 +1,7 @@
 ---
 type: reference
 purpose: voice-and-background reference for scheff-writer (Transform and chat)
-edit: this is meant to be hand-edited; the LLM never writes here
+edit: hand-edit freely; scheff-writer changes only the two Voice sections, and only when you save a reviewed draft on its Your voice page
 name: ""
 pronouns: ""
 ---
@@ -22,8 +22,9 @@ operator" and "their". A name is at most 40 characters and five words.
 
 **Replace the sections below with your own content.** Half a page
 is enough. Only the first 4 KB of the body is sent, so keep it pithy.
-Tip: give a chat model your `tone/` samples and ask it to draft the
-two Voice sections, then edit until it reads like you.
+Tip: scheff-writer's **Your voice** page can draft the two Voice
+sections (and pick samples for `tone/`) from your own writing. You
+review and edit the draft, and nothing is saved here until you do.
 
 ---
 
