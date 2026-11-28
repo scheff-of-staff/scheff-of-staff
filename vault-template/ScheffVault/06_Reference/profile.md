@@ -1,6 +1,6 @@
 ---
 type: reference
-purpose: voice-and-background reference fed to the article Transform pass
+purpose: voice-and-background reference for scheff-writer (Transform and chat)
 edit: this is meant to be hand-edited; the LLM never writes here
 name: ""
 pronouns: ""
@@ -8,10 +8,11 @@ pronouns: ""
 
 # Profile
 
-This file is the voice + background reference the article writing
-surface (`/article?slug=X`) stuffs into the Transform prompt. The
-LLM uses it to ground the polish pass: who you are, what you know,
-what register you write in, what you'd never say.
+This file is the voice + background reference that scheff-writer
+sends with every Transform and chat turn. The model uses it to ground
+the polish: who you are, what you know, what register you write in,
+what you'd never say. Setup guide: the "Your voice" section of the
+scheff-writer README.
 
 **Name and pronouns (front matter above).** Optional. `name` is how
 Scheff refers to you (the morning brief says "You are <name>'s chief of
@@ -20,7 +21,9 @@ possessive ("his", "her", "their"). Left blank, Scheff says "the
 operator" and "their". A name is at most 40 characters and five words.
 
 **Replace the sections below with your own content.** Half a page
-is enough. More is fine. The file is read on every Transform call.
+is enough. Only the first 4 KB of the body is sent, so keep it pithy.
+Tip: give a chat model your `tone/` samples and ask it to draft the
+two Voice sections, then edit until it reads like you.
 
 ---
 
@@ -77,12 +80,10 @@ it.")
 
 ## Notes
 
-- Edit this file in Obsidian, your editor of choice, or directly via
-  the SPA's project page for `06_Reference`. (The SPA currently
-  doesn't render `/profile`, but you can edit via Obsidian or
-  via a Markdown editor over SSH.)
-- The Transform pass caps this file at ~4 KB of content. Keep it
-  pithy.
-- See also `06_Reference/tone/` — drop 3-5 past pieces in there as
-  voice samples, one `.md` per piece. The LLM imitates *cadence* from
-  those, not just facts.
+- Edit this file in Obsidian or any Markdown editor. Keep the `---`
+  fences around the front matter when you paste, or `name` and
+  `pronouns` stop being read.
+- Only the first 4 KB of the body (below the front matter) is sent.
+- See also `06_Reference/tone/`: drop 3-5 past pieces in there as
+  voice samples, one `.md` per piece. The model imitates *cadence*
+  from those, not just facts.

@@ -1,15 +1,15 @@
 ---
 type: reference
-purpose: tone-corpus convention for the article Transform pass
+purpose: tone-corpus convention for scheff-writer (Transform and chat)
 edit: this README is documentation; the .md files alongside it are operator-supplied voice samples
 ---
 
 # Tone Corpus
 
-Drop past pieces in this directory, one `.md` per piece. The article
-writing surface (`/article?slug=X`) → **Transform** action reads
-every `.md` in here (excluding this README) and includes them in the
-LLM prompt as voice samples.
+Drop past pieces in this directory, one `.md` per piece. scheff-writer
+sends them with every **Transform** and chat turn as voice samples
+(this README is skipped). Setup guide: the "Your voice" section of the
+scheff-writer README.
 
 ## What to put here
 
@@ -17,8 +17,9 @@ LLM prompt as voice samples.
   scrubbed, even good email drafts you sent.
 - Raw Markdown. No need to curate. The LLM imitates **cadence,
   register, vocabulary, sentence rhythm** — it doesn't quote.
-- **3-5 samples is plenty.** More isn't necessarily better; the
-  Transform pass caps total tone content at ~32 KB.
+- **3-5 samples is plenty.** More isn't necessarily better: the
+  writer reads the 8 most recently modified files, 8 KB of each and
+  32 KB in total.
 
 ## Filename convention
 
@@ -44,16 +45,17 @@ descriptive enough that *you* can find them later.
 - Unrelated reference material. Sources for a specific article go in
   `04_Projects/<slug>/sources/`, not here.
 
-## How the Transform pass uses it
+## How the writer uses it
 
-When you click **Transform ✨** on an article page, the SPA:
+On every Transform or chat turn, scheff-writer:
 
-1. Reads every `.md` in this directory (this README is filtered out by
-   filename match).
-2. Passes them to the LLM prompt as `=== TONE SAMPLES ===`, capped at
-   ~8 KB per sample and ~32 KB total.
-3. Instructs the model: "match the cadence, register, vocabulary, and
-   sense of humor of these samples while polishing the raw draft."
+1. Reads the 8 most recently modified `.md` files here (this README is
+   skipped by name), so a newly added piece always counts.
+2. Sends them as `=== TONE SAMPLES ===`, at most 8 KB of each and
+   32 KB in total.
+3. Tells the model to match their register, technical depth,
+   vocabulary and sense of humour, and not to quote them unless asked.
 
-The samples are sent **whole**. Don't put anything in here you wouldn't
-send to Claude.
+The project page shows how many samples it found. The samples are sent
+**whole** to your model provider: don't put anything in here you
+wouldn't send there.
