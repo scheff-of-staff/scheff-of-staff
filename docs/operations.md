@@ -203,7 +203,7 @@ sources file, and its token in the vault.
    browser asks:
 
    ```bash
-   docker run --rm -it -p 127.0.0.1:8765:8765 -v ~/Downloads/client_secret.json:/client.json:ro ghcr.io/scheff-of-staff/scheff-intake:0.2.0 auth -client /client.json -listen 0.0.0.0:8765
+   docker run --rm -it -p 127.0.0.1:8765:8765 -v ~/Downloads/client_secret.json:/client.json:ro ghcr.io/scheff-of-staff/scheff-intake:0.2.1 auth -client /client.json -listen 0.0.0.0:8765
    ```
 
    The token is the only thing printed on stdout.
