@@ -186,6 +186,26 @@ new workflows: it would create a second copy of an existing one.
   `vault_reader_intake_token`: `make deploy`, `make reader-up`, `make
   intake-up`.
 
+## Build your voice in the writer
+
+The writer's **Your voice** page (`https://<host>.<tailnet>.ts.net:8445/voice`,
+writer 0.4.0+) drafts the two Voice sections of `profile.md` and picks
+samples for `tone/` from your own writing; you review before anything is
+saved. Steps and limits: the
+[writer README, "Your voice"](https://github.com/scheff-of-staff/scheff-writer#your-voice).
+
+- **Model.** Set `scheff_writer_voice_model` in group vars (e.g. your
+  strongest alias) to use a different model from Transform; empty uses
+  `SCHEFF_TRANSFORM_MODEL`. Deploy, then `make writer-up`.
+- **Privacy patterns (optional).** Put names, employer and project code
+  names in `.voice-patterns` at the repo root on the controller (one
+  case-insensitive regex per line, `#` comments; same format as
+  `.pii-patterns`, and gitignored). `make deploy` copies it to
+  `data/writer/voice-patterns` (0400) and points the writer at it;
+  `make writer-up` to apply. A bad pattern stops the writer at start-up
+  (`make writer-logs` names the line, never the pattern). Without the
+  file, only the built-in checks run (emails, phones, internal links).
+
 ## Call the writer's JSON API
 
 Set `vault_writer_api_token` (and, to let callers pick a model,

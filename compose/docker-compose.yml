@@ -399,7 +399,7 @@ services:
   # attachments under 04_Projects/ directly; its store refuses any
   # path outside a project's own files.
   scheff-writer:
-    image: ghcr.io/scheff-of-staff/scheff-writer:${WRITER_IMAGE_TAG:-0.3.1}
+    image: ghcr.io/scheff-of-staff/scheff-writer:${WRITER_IMAGE_TAG:-0.4.0}
     container_name: scheff-writer
     profiles: ["writer"]
     restart: unless-stopped
@@ -429,8 +429,17 @@ services:
       # `make research-up`). Without it, text and PDF upload still work.
       WRITER_FORAGER_URL: "http://forager:8090"
       WRITER_FORAGER_TOKEN: ${FORAGER_WRITER_TOKEN}
+      # Voice builder (/voice, 0.4.0+). The model for its draft and
+      # select calls; empty uses WRITER_MODEL. The privacy-check
+      # patterns file is optional: when WRITER_VOICE_PATTERNS_FILE names
+      # a host file (the deploy copies .voice-patterns there), it is
+      # mounted read-only and the writer reads it; otherwise only the
+      # built-in checks run.
+      WRITER_VOICE_MODEL: ${WRITER_VOICE_MODEL:-}
+      WRITER_VOICE_PATTERNS: ${WRITER_VOICE_PATTERNS_FILE:+/run/writer/voice-patterns}
     volumes:
       - ../vault/ScheffVault:/vault/ScheffVault
+      - ${WRITER_VOICE_PATTERNS_FILE:-/dev/null}:/run/writer/voice-patterns:ro
     networks:
       - scheff-net
     # 384m: a 30 MB PDF is held, base64-encoded and sent on.

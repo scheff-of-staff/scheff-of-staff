@@ -72,6 +72,8 @@ design/logo-source.png
 
 # Personal-data scan patterns (scripts/pii_scan.py) — personal by definition.
 .pii-patterns
+# Writer voice-builder privacy patterns (personal data; deployed to data/writer/)
+.voice-patterns
 
 # ─── Demo runtime state (make demo) ───────────────────────────────────
 /demo/run/
