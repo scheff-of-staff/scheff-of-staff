@@ -4,6 +4,9 @@ Common admin tasks. For service-by-service recovery see [runbook.md](runbook.md)
 
 ## Start / stop / status
 
+These run on the server, in its scheff-of-staff folder. On any other
+machine they stop with a message instead of starting a stack there.
+
 ```bash
 make up           # docker compose up -d
 make down         # docker compose down
