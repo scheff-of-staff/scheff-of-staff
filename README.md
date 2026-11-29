@@ -190,6 +190,12 @@ Teardown removes containers, volumes, images, `/opt/scheff-of-staff/`, and `tail
 
 ## Make targets
 
+Targets marked **[server]** act on the running stack and only run on the
+server: the deploy marks the server's copy (`.scheff-server`), and
+anywhere else they stop before touching Docker and say where to run
+them. `SCHEFF_ANY_HOST=1` overrides that for a stack you run elsewhere
+on purpose.
+
 | Target | What it does |
 |---|---|
 | `make deploy` | **[controller]** Ansible-sync code and config to the server |

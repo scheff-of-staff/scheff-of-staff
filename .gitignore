@@ -76,6 +76,8 @@ design/logo-source.png
 .voice-patterns
 # Intake's extra mailboxes (addresses are personal data; deployed to data/intake/)
 .intake-sources.json
+# Written by the deploy on the server only (server-only make targets check for it)
+.scheff-server
 
 # ─── Demo runtime state (make demo) ───────────────────────────────────
 /demo/run/

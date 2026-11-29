@@ -163,6 +163,14 @@
     mode: preserve
   loop: "{{ scheff_layout_synced_files }}"
 
+- name: Mark this copy as the server's (server-only make targets check for it)
+  ansible.builtin.copy:
+    dest: "{{ scheff_root }}/.scheff-server"
+    content: "This is the server's copy of scheff-of-staff. make targets that act on the running stack check for this file.\n"
+    owner: "{{ scheff_user }}"
+    group: "{{ scheff_user }}"
+    mode: '0644'
+
 - name: Check whether ScheffVault is already populated
   ansible.builtin.stat:
     path: "{{ scheff_root }}/vault/ScheffVault"

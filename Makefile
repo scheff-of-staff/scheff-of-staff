@@ -2,6 +2,25 @@
 
 COMPOSE := docker compose -f compose/docker-compose.yml --env-file .env
 
+# Targets that act on the running stack run only on the server. The
+# deploy writes .scheff-server into the server's copy; anywhere else
+# these stop before touching Docker (a server command pasted into a
+# laptop's terminal once started a stray container there).
+# SCHEFF_ANY_HOST=1 overrides, for a stack you run elsewhere on purpose.
+SERVER_ONLY := up down logs ps restart restart-litellm build-spa backup restore-check healthcheck \
+	research-up research-logs writer-up writer-logs reader-up reader-logs \
+	intake-up intake-logs intake-status intake-poll intake-switch
+
+.PHONY: on-server
+on-server:
+	@test -f .scheff-server || test "$(SCHEFF_ANY_HOST)" = 1 || { \
+		echo "✗ 'make $(MAKECMDGOALS)' runs on the server: it acts on the running stack."; \
+		echo "  This folder ($(CURDIR)) isn't the server's copy, so nothing was run."; \
+		echo "  Run it in your server's terminal, in its scheff-of-staff folder."; \
+		exit 1; }
+
+$(SERVER_ONLY): on-server
+
 help:
 	@echo "Scheff of Staff control plane"
 	@echo ""
