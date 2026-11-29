@@ -134,9 +134,11 @@ routes keep working.
 
 ### State and IDs
 
-- The processed-message record becomes `source → route → message key`.
-  Version 1 files migrate in place into the `default` source, so
-  nothing already handled is delivered again.
+- **No state migration.** The default source keeps its route keys as
+  they are (`capture`); other sources' routes are keyed
+  `<source>/<handler>`. An existing record stays valid as is, so
+  nothing already handled is delivered again. (Naming the existing
+  mailbox `default` in a sources file keeps this continuity.)
 - Message IDs are unique only inside one mailbox. Handlers send
   `<source>:<id>` for every source except `default`, which keeps bare
   IDs so the reader's existing newsletter record still matches.
@@ -149,8 +151,10 @@ routes keep working.
 On a source's first poll (no record at all), everything already in the
 route windows is adopted (recorded without delivery), so a newly
 connected mailbox doesn't replay the last two weeks and the operator
-doesn't have to remember adopt. `"backfill": true` on a source
-delivers the window instead.
+doesn't have to remember adopt. A start marker, which pruning never
+removes, makes this happen once even if the window was empty.
+`"backfill": true` on a source delivers the window instead. The legacy
+single mailbox (no sources file) keeps today's behaviour.
 
 ### Isolation and status
 
@@ -322,7 +326,7 @@ checkpoints ([roadmap](roadmap.md)).
 Written before each phase's code:
 
 - **C1:** sources file parsing and validation; backwards-compatible
-  single source; v1 → v2 state migration; prefixed IDs; `deliveredto:`
+  single source; route keys per source with no migration; prefixed IDs; `deliveredto:`
   queries; first-poll adopt and `backfill`; one failing source doesn't
   stop others; status per source.
 - **C2:** registration and reply tokens can't do each other's job;
