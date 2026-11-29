@@ -60,10 +60,10 @@ which are not synced. It does not restart containers: follow with
 
 ## Update a sibling-repo image (forager, scheff-runner, scheff-writer, scheff-reader, scheff-intake)
 
-1. In that repo on the controller: `make ship VERSION=x.y.z`.
+1. Release it from that repo: bump `VERSION` in its Makefile through a pull request, then push the matching tag (`git tag vX.Y.Z && git push origin vX.Y.Z`). Its release workflow builds amd64 + arm64 and publishes to ghcr.io. (For an unreleased build, `make ship VERSION=x.y.z` there loads it straight onto the server instead.)
 2. Set `scheff_<name>_image_tag` (or the `env.j2` default) to the new tag, then `make deploy`.
-3. On the server: `make research-up`, `make writer-up`, `make reader-up` or `make intake-up` (all use `--pull never`, so an unshipped tag fails loudly).
-4. To roll back, set the previous tag, deploy, and run the same `-up` target.
+3. On the server: `make research-up`, `make writer-up`, `make reader-up` or `make intake-up`. They use `--pull missing`: the pinned tag is pulled from ghcr.io unless the server already has it.
+4. To roll back, set the previous tag, deploy, and run the same `-up` target (the old tag is still in the registry).
 
 ## Rotate a secret
 

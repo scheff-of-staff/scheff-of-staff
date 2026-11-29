@@ -69,14 +69,16 @@ build-spa:
 restart-litellm:
 	$(COMPOSE) restart litellm
 
-# Research network (docs/research-network.md). forager + scheff-runner
-# images are built in their sibling repos and loaded straight into
-# this host's Docker with `make ship` (docker save | ssh | docker
-# load) — no registry. --pull never makes compose use those local
-# images and fail loudly if one hasn't been shipped yet. Run on
-# the server after `make deploy`.
+# Package images (forager, scheff-runner, scheff-writer, scheff-reader,
+# scheff-intake) are released from their own repos to ghcr.io by a
+# GitHub Actions workflow on a version tag. --pull missing pulls the
+# pinned tag when this host doesn't have it, and uses a local image when
+# one is present (e.g. an unreleased build loaded with `make ship` in
+# that repo). Run on the server after `make deploy`.
+#
+# Research network (docs/research-network.md): forager + scheff-runner.
 research-up:
-	$(COMPOSE) --profile research up -d --pull never forager scheff-runner
+	$(COMPOSE) --profile research up -d --pull missing forager scheff-runner
 
 # The encrypted Ansible vault (scripts/vault_keys.py). vault-init makes
 # it from vault.yml.example; vault-fill generates keys that are missing
@@ -122,24 +124,23 @@ release-export:
 research-logs:
 	$(COMPOSE) --profile research logs -f --tail=100 forager scheff-runner
 
-# scheff-writer: image shipped from the sibling repo (`make ship`).
-# --pull never so an unshipped image fails loudly instead of fetching.
+# scheff-writer (image: see "Package images" above).
 writer-up:
-	$(COMPOSE) --profile writer up -d --pull never scheff-writer
+	$(COMPOSE) --profile writer up -d --pull missing scheff-writer
 
 writer-logs:
 	$(COMPOSE) --profile writer logs -f --tail=100 scheff-writer
 
-# scheff-reader: image shipped from the sibling repo (`make ship`).
+# scheff-reader (image: see "Package images" above).
 reader-up:
-	$(COMPOSE) --profile reader up -d --pull never scheff-reader
+	$(COMPOSE) --profile reader up -d --pull missing scheff-reader
 
 reader-logs:
 	$(COMPOSE) --profile reader logs -f --tail=100 scheff-reader
 
-# scheff-intake: image shipped from the sibling repo (`make ship`).
+# scheff-intake (image: see "Package images" above).
 intake-up:
-	$(COMPOSE) --profile intake up -d --pull never scheff-intake
+	$(COMPOSE) --profile intake up -d --pull missing scheff-intake
 
 intake-logs:
 	$(COMPOSE) --profile intake logs -f --tail=100 scheff-intake
