@@ -69,7 +69,7 @@ function report(s) {
   console.log("  last poll " + s.last_finished + (s.last_adopt ? " (adopting " + s.last_adopt.join(",") + ")" : "") +
     (s.running ? "; another is running now" : ""));
   for (const r of l.by_route || []) {
-    const pad = (r.label + " → " + r.handler).padEnd(34);
+    const pad = ((r.label || r.route) + " → " + r.handler).padEnd(34);
     console.log("  " + pad + counts(r));
   }
   console.log("  " + "total".padEnd(34) + counts(l) + "; record holds " + s.seen);
