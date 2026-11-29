@@ -162,3 +162,35 @@ def test_gmail_summary_skips_intake_mail(intake: dict[str, Any], repo_root: path
     q = next(p["value"] for p in node["parameters"]["queryParameters"]["parameters"] if p["name"] == "q")
     for label in labels:
         assert f"-label:{label.replace(' ', '-')}" in q, f"gmail_summary still reads {label} mail"
+
+
+def test_intake_reads_per_mailbox_tokens_from_its_own_env_file(compose_doc: dict[str, Any]) -> None:
+    """Extra mailboxes' refresh tokens arrive through an optional env
+    file (rendered from the vault by the deploy) that only intake gets,
+    so the public compose file never names an operator's mailboxes."""
+    services = compose_doc["services"]
+    files = services["scheff-intake"].get("env_file") or []
+    paths = [(f["path"] if isinstance(f, dict) else f) for f in files]
+    assert any(p.endswith("intake-sources.env") for p in paths), paths
+    for f in files:
+        if isinstance(f, dict) and str(f.get("path", "")).endswith("intake-sources.env"):
+            assert f.get("required") is False, "the file must be optional (no extra mailboxes is normal)"
+    for name, svc in services.items():
+        if name == "scheff-intake":
+            continue
+        other = [(f["path"] if isinstance(f, dict) else f) for f in (svc.get("env_file") or [])]
+        assert not any(p.endswith("intake-sources.env") for p in other), f"{name} gets intake's mailbox tokens"
+
+
+def test_intake_sources_file_is_optional(intake: dict[str, Any]) -> None:
+    """The sources file lives in intake's own data folder (/data, already
+    mounted); the setting is empty unless the deploy copied one."""
+    assert _env(intake)["INTAKE_SOURCES_FILE"] == "${INTAKE_SOURCES_FILE:-}"
+
+
+def test_intake_source_tokens_template(repo_root: pathlib.Path) -> None:
+    tpl = (repo_root / "ansible/roles/scheff_layout/templates/intake-sources.env.j2").read_text()
+    assert "vault_intake_source_tokens" in tpl and "default([], true)" in tpl
+    tasks = (repo_root / "ansible/roles/scheff_layout/tasks/main.yml").read_text()
+    assert "intake-sources.env" in tasks and "INTAKE_[A-Z0-9_]" in tasks, "tokens must be checked before rendering"
+    assert ".intake-sources.json" in (repo_root / ".gitignore").read_text()

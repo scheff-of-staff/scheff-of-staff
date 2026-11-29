@@ -491,8 +491,13 @@ services:
     # capture webhook, Scheff/Research to research-create, Scheff/Reading
     # to scheff-reader. n8n's Intake Schedule calls POST /api/v1/poll
     # every 5 minutes. No vault mount; no host port (compose network
-    # only). Image shipped from the sibling repo (`make ship`).
-    image: ghcr.io/scheff-of-staff/scheff-intake:${INTAKE_IMAGE_TAG:-0.1.3}
+    # only). Image released from the sibling repo to ghcr.io.
+    #
+    # Extra mailboxes (0.2.0+): .intake-sources.json on the controller is
+    # copied to data/intake/sources.json (seen here as /data/sources.json)
+    # and their refresh tokens arrive in intake-sources.env, which only
+    # this service reads. Without them, the one mailbox below as before.
+    image: ghcr.io/scheff-of-staff/scheff-intake:${INTAKE_IMAGE_TAG:-0.2.0}
     container_name: scheff-intake
     profiles: ["intake"]
     restart: unless-stopped
@@ -511,8 +516,13 @@ services:
       INTAKE_RESEARCH_TOKEN: ${N8N_RESEARCH_CREATE_WEBHOOK_TOKEN}
       INTAKE_NEWSLETTER_URL: "http://scheff-reader:8446/api/v1/newsletter"
       INTAKE_NEWSLETTER_TOKEN: ${READER_INTAKE_TOKEN}
+      INTAKE_SOURCES_FILE: ${INTAKE_SOURCES_FILE:-}
+    env_file:
+      - path: ../intake-sources.env
+        required: false
     volumes:
-      # Intake's own processed-message record (state.json, mode 0600).
+      # Intake's own processed-message record (state.json, mode 0600)
+      # and, when there is one, its sources file.
       - ../data/intake:/data
     networks:
       - scheff-net
