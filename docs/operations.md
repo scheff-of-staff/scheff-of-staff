@@ -61,6 +61,20 @@ the host. Keep nothing host-only in those folders; secrets belong in
 which are not synced. It does not restart containers: follow with
 `make build-spa`, `make up` or the relevant `-up` target.
 
+## Is everything running what's pinned?
+
+A deploy updates `.env` and the synced files but restarts nothing, so a
+new pin only takes effect when its service restarts. On the server:
+
+```bash
+cd /opt/scheff-of-staff && make drift
+```
+
+It lists each service whose container runs a different image than is
+pinned, was built before its image was rebuilt, or isn't running, with
+the make target that fixes it. Optional services you never started show
+as not running; that's fine.
+
 ## Update a sibling-repo image (forager, scheff-runner, scheff-writer, scheff-reader, scheff-intake)
 
 1. Release it from that repo: bump `VERSION` in its Makefile through a pull request, then push the matching tag (`git tag vX.Y.Z && git push origin vX.Y.Z`). Its release workflow builds amd64 + arm64 and publishes to ghcr.io. (For an unreleased build, `make ship VERSION=x.y.z` there loads it straight onto the server instead.)

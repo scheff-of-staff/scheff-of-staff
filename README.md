@@ -212,6 +212,7 @@ on purpose.
 | `make intake-logs` | **[server]** Follow scheff-intake logs |
 | `make intake-status` | **[server]** Last intake poll: counts per label, totals, per-message errors |
 | `make intake-poll` | **[server]** Poll the mailbox now and wait for the result |
+| `make drift` | **[server]** Which running containers don't match what's pinned (after a deploy), and the target that fixes each |
 | `make demo` | Start the one-command demo on `127.0.0.1` (first run sets up and seeds; [demo/README.md](demo/README.md)) |
 | `make demo-check` | Smoke-test the running demo |
 | `make demo-down` | Stop the demo, keeping its data |
