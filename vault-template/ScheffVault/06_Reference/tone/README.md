@@ -21,6 +21,14 @@ scheff-writer README.
   writer reads the 8 most recently modified files, 8 KB of each and
   32 KB in total.
 
+## Or let the writer build it
+
+scheff-writer's **Your voice** page gathers your writing, checks it for
+private details, and picks the passages that sound most like you.
+Saving a reviewed set replaces the samples here and moves the previous
+ones to `archive/<stamp>/`, so nothing is deleted. The writer skips
+subfolders, so archived samples are no longer sent.
+
 ## Filename convention
 
 Free-form. `<short-slug>.md` is fine: e.g.
