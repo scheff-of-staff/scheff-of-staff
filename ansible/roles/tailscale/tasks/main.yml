@@ -41,9 +41,12 @@
     mode: '0644'
 
 - name: Add Tailscale apt repo
+  # Its own file name: "tailscale" would write tailscale.list, which the
+  # residue task above deletes, so every deploy removed and re-added the
+  # repo (and refreshed apt) for nothing.
   ansible.builtin.apt_repository:
     repo: 'deb [signed-by={{ tailscale_keyring_path }}] {{ tailscale_repo_url }} {{ ansible_facts["distribution_release"] }} main'
-    filename: tailscale
+    filename: scheff-tailscale
     state: present
     update_cache: true
 
