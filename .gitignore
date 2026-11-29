@@ -74,6 +74,8 @@ design/logo-source.png
 .pii-patterns
 # Writer voice-builder privacy patterns (personal data; deployed to data/writer/)
 .voice-patterns
+# Intake's extra mailboxes (addresses are personal data; deployed to data/intake/)
+.intake-sources.json
 
 # ─── Demo runtime state (make demo) ───────────────────────────────────
 /demo/run/

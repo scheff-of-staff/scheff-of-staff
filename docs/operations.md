@@ -186,6 +186,67 @@ new workflows: it would create a second copy of an existing one.
   `vault_reader_intake_token`: `make deploy`, `make reader-up`, `make
   intake-up`.
 
+## Add a mailbox to intake
+
+Intake 0.2.0+ can read several Gmail mailboxes (design:
+[channels.md](channels.md), C1). The first mailbox stays configured as
+above; each extra one needs its own consent, a line in a gitignored
+sources file, and its token in the vault.
+
+1. **Allow the mailbox in your OAuth client.** Google Cloud Console →
+   the project that holds intake's OAuth client → OAuth consent screen:
+   if the app is in "Testing", add the new mailbox under Test users (or
+   publish the app). The same client serves every mailbox.
+2. **Get the mailbox's refresh token.** On the controller, with the
+   client JSON you downloaded when you first set up intake (or a new
+   one from the same client), sign in as **the new mailbox** when the
+   browser asks:
+
+   ```bash
+   docker run --rm -it -p 127.0.0.1:8765:8765 -v ~/Downloads/client_secret.json:/client.json:ro ghcr.io/scheff-of-staff/scheff-intake:0.2.0 auth -client /client.json -listen 0.0.0.0:8765
+   ```
+
+   The token is the only thing printed on stdout.
+3. **Describe the mailboxes** in `.intake-sources.json` at the root of
+   this repo (gitignored; addresses are personal data). Keep your
+   existing mailbox as `default`, pointing at `INTAKE_GMAIL_REFRESH_TOKEN`
+   and its usual routes, so its record carries over and nothing is
+   delivered twice. Give the new one a name, its address, a token
+   variable starting with `INTAKE_`, and routes. Routing by address needs
+   no Gmail labels or filters:
+
+   ```json
+   {"sources": [
+     {"name": "default", "transport": "gmail", "refresh_token_env": "INTAKE_GMAIL_REFRESH_TOKEN",
+      "routes": [{"label": "Scheff/Capture", "handler": "capture", "window": "7d"},
+                 {"label": "Scheff/Research", "handler": "research", "window": "14d"},
+                 {"label": "Scheff/Reading", "handler": "newsletter", "window": "14d"}]},
+     {"name": "assistant", "transport": "gmail", "address": "assistant@example.org",
+      "refresh_token_env": "INTAKE_ASSISTANT_GMAIL_REFRESH_TOKEN",
+      "routes": [{"to": "+capture", "handler": "capture", "window": "7d"},
+                 {"to": "+research", "handler": "research", "window": "14d"}]}
+   ]}
+   ```
+
+4. **Put the token in the vault** (`make vault-edit`), one entry per
+   extra mailbox, named as in the file:
+
+   ```yaml
+   vault_intake_source_tokens:
+     - "INTAKE_ASSISTANT_GMAIL_REFRESH_TOKEN=1//…"
+   ```
+
+5. **Deploy, then restart intake:** `make deploy` on the controller,
+   then `make intake-up` on the server. The deploy copies the sources
+   file to `data/intake/sources.json` and the tokens to
+   `intake-sources.env`, which only intake reads.
+6. **Check it:** `make intake-poll`. A new mailbox starts from now: its
+   first poll records what's already there without delivering it, so
+   send a test to `assistant+capture@…` after that and poll again.
+
+Each mailbox's errors are named by source (`assistant/capture: list:
+…`); an `invalid_grant` for one means repeating step 2 for that mailbox.
+
 ## Build your voice in the writer
 
 The writer's **Your voice** page (`https://<host>.<tailnet>.ts.net:8445/voice`,

@@ -93,6 +93,12 @@ vault_intake_api_token: "change-me"
 vault_intake_gmail_client_id: "change-me"
 vault_intake_gmail_client_secret: "change-me"
 vault_intake_gmail_refresh_token: "change-me"
+# Optional: refresh tokens for intake's extra mailboxes (named in a
+# gitignored .intake-sources.json; see docs/operations.md, "Add a
+# mailbox to intake"). One entry per mailbox, the variable name the
+# sources file gives it, then = and the token from intake's auth:
+#   - "INTAKE_ASSISTANT_GMAIL_REFRESH_TOKEN=1//…"
+vault_intake_source_tokens:
 # Optional: writer JSON API token (min 16 chars, must differ from
 # vault_writer_token). Leave empty to keep the API off.
 vault_writer_api_token: ""

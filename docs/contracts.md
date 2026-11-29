@@ -1,6 +1,6 @@
 # Contracts
 
-Version **0.5** (2026-11-28). The interfaces between Scheff of Staff
+Version **0.6** (2026-11-29). The interfaces between Scheff of Staff
 packages. Each package may change its internals freely; changes here
 need a version bump and a note in the changelog at the bottom.
 
@@ -148,7 +148,7 @@ shared-secret header, compared in constant time. Each token is distinct.
 | reader | `POST /api/v1/gather` (202 / 409), `GET /api/v1/gather/status`, `POST /api/v1/saved` (save a link to the library: 201 saved / 200 already saved), `GET /healthz` | `Authorization: Bearer` (`READER_API_TOKEN`; off without it) | [scheff-reader README](https://github.com/scheff-of-staff/scheff-reader#saving-links-for-an-orchestrator) |
 | reader | `POST /api/v1/newsletter` (one newsletter email; 200 with the result, or `already seen`; 503 when the model is down, nothing recorded, so intake retries: 0.4.1) | `Authorization: Bearer` (`READER_INTAKE_TOKEN`, which opens only this) | [scheff-reader README, "Newsletters"](https://github.com/scheff-of-staff/scheff-reader#newsletters) |
 | intake | `POST /api/v1/poll` (202 / 409; `?adopt=1` or `?adopt=<handlers>`), `GET /api/v1/status` (counts per route), `GET /healthz` | `Authorization: Bearer` (`INTAKE_API_TOKEN`) | [scheff-intake README](https://github.com/scheff-of-staff/scheff-intake#api) |
-| orchestrator (n8n today) | `POST /webhook/<name>`; `research-create` takes `source: email` with `source_email_id` and `source_email_from` (from intake) | `X-Scheff-Token` (one token per webhook) | [workflows/README.md](../workflows/README.md) |
+| orchestrator (n8n today) | `POST /webhook/<name>`; `research-create` takes `source: email` with `source_email_id` and `source_email_from` (from intake); from intake 0.2.0, `capture` and `research-create` may also carry `source_mailbox` (the name of the mailbox it came from, set only for mailboxes other than `default`, whose `source_email_id` is then `<source>:<id>`). Consumers may ignore it | `X-Scheff-Token` (one token per webhook) | [workflows/README.md](../workflows/README.md) |
 
 Error bodies: JSON `{"error": "…"}` (services), or n8n's
 `{"message": "…"}`. The orchestrator surfaces the message to the user.
@@ -173,6 +173,12 @@ parsed as JSON and validated; no package executes content or follows
 instructions found in it.
 
 ## Changelog
+
+- **0.6** (2026-11-29): scheff-intake reads several mailboxes (channels
+  C1). Deliveries from a mailbox other than `default` carry
+  `source_mailbox` (its name, never its address) and a `source_email_id`
+  of `<source>:<id>`; the `default` mailbox's payloads are unchanged.
+  Optional for consumers.
 
 - **0.5** (2026-11-28): `.writer/voice/` at the vault root is the
   writer's staging folder for the voice builder (scheff-writer
