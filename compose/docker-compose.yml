@@ -399,7 +399,7 @@ services:
   # attachments under 04_Projects/ directly; its store refuses any
   # path outside a project's own files.
   scheff-writer:
-    image: ghcr.io/scheff-of-staff/scheff-writer:${WRITER_IMAGE_TAG:-0.4.0}
+    image: ghcr.io/scheff-of-staff/scheff-writer:${WRITER_IMAGE_TAG:-0.4.2}
     container_name: scheff-writer
     profiles: ["writer"]
     restart: unless-stopped
