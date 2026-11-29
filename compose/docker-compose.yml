@@ -497,7 +497,7 @@ services:
     # copied to data/intake/sources.json (seen here as /data/sources.json)
     # and their refresh tokens arrive in intake-sources.env, which only
     # this service reads. Without them, the one mailbox below as before.
-    image: ghcr.io/scheff-of-staff/scheff-intake:${INTAKE_IMAGE_TAG:-0.2.0}
+    image: ghcr.io/scheff-of-staff/scheff-intake:${INTAKE_IMAGE_TAG:-0.2.1}
     container_name: scheff-intake
     profiles: ["intake"]
     restart: unless-stopped
