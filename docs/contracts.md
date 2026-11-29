@@ -1,6 +1,6 @@
 # Contracts
 
-Version **0.4** (2026-11-22). The interfaces between Scheff of Staff
+Version **0.5** (2026-11-28). The interfaces between Scheff of Staff
 packages. Each package may change its internals freely; changes here
 need a version bump and a note in the changelog at the bottom.
 
@@ -25,6 +25,7 @@ work against any vault root (`*_VAULT_PATH`), never a hard-coded path.
 | `04_Projects/<slug>/research/` | research agent | orchestrator, writer | findings, report |
 | `04_Projects/<slug>/sources/` | writer (URL via forager, pasted text, PDF upload) | writer, research agent | source extracts |
 | `05_Briefs/` | orchestrator | orchestrator | briefs, focus payloads |
+| `.writer/voice/` | writer | writer | voice builder staging: pieces of the operator's own writing, keep decisions (`<id>.kept.json`) and the latest draft (`draft.json`); never read by Transform or chat |
 | `06_Reference/` | operator: by hand, via chat, or by an explicit operator action in a package UI (e.g. adding a topic in the reader). Never a package's own judgment. | all | `interests.md`, `profile.md`, `contacts.md`, `newsletter_senders.md`, `tone/` |
 | `07_Reading/{queue,saved,archive}/` | reader (scheff-reader) only, including newsletter stories (from scheff-intake, P4d) and links the orchestrator saves through `POST /api/v1/saved` (captured links, brief links; P5a). | orchestrator | reading items; the folder is the state |
 | `99_Archive/` | orchestrator | — | archived captures |
@@ -172,6 +173,12 @@ parsed as JSON and validated; no package executes content or follows
 instructions found in it.
 
 ## Changelog
+
+- **0.5** (2026-11-28): `.writer/voice/` at the vault root is the
+  writer's staging folder for the voice builder (scheff-writer
+  `docs/voice-builder.md`). Gathered pieces stay there; anything that
+  later reaches `06_Reference/profile.md` or `tone/` does so only
+  through an explicit operator save, per 0.2.
 
 - **0.4** (2026-11-22): mail intake is scheff-intake (P4): its poll
   API, and the reader's `POST /api/v1/newsletter` with its own token.
