@@ -186,7 +186,7 @@ front matter to `research_status: requested`.
 |---|---|---|
 | start / restart forager + runner | server | `make research-up` |
 | follow their logs | server | `make research-logs` |
-| upgrade forager or runner | controller, in that repo | `make ship VERSION=x.y.z`, bump the tag in `env.j2` defaults, `make deploy`, then `make research-up` on the server |
+| upgrade forager or runner | that repo, then the controller | release it (bump `VERSION`, push the `vX.Y.Z` tag), bump the tag in `env.j2` defaults, `make deploy`, then `make research-up` on the server (pulls the new tag) |
 | first deploy after the image rename (forager → `ghcr.io/scheff-of-staff/scheff-forager`) | controller, in the forager repo | `make ship VERSION=0.5.1` **before** `make deploy`; the server only has the image under its old name, so research won't start until the new name is loaded |
 | change the synthesis model | ansible vars | `scheff_runner_research_model` (default `claude-best`), `make deploy`, `make research-up` |
 | turn the reporter off | ansible vars | `scheff_runner_reporter: off` (keeps the researcher's draft report; saves one call) |

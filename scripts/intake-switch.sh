@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # P4d: moves mail intake from the three n8n Gmail workflows to
 # scheff-intake. Run on the host from /opt/scheff-of-staff after
-# `make deploy` and after shipping the scheff-intake and scheff-reader
-# images (`make ship` in each repo):
+# `make deploy`. The scheff-intake and scheff-reader images are pulled
+# from ghcr.io if this host doesn't have them (or load an unreleased
+# build with `make ship` in that repo first):
 #
 #   make intake-switch
 #
 # Order matters:
-#   1. preflight: secrets in .env, both images loaded
+#   1. preflight: secrets in .env, both images present (pulled if needed)
 #   2. recreate n8n (gets INTAKE_API_TOKEN) and the reader (0.3.0 with
 #      READER_INTAKE_TOKEN)
 #   3. retire Scheff Capture Email, Scheff Research Intake, Reading Email
@@ -56,8 +57,8 @@ fi
 intake_image="ghcr.io/scheff-of-staff/scheff-intake:$(env_get INTAKE_IMAGE_TAG)"
 reader_image="ghcr.io/scheff-of-staff/scheff-reader:$(env_get READER_IMAGE_TAG)"
 for img in "$intake_image" "$reader_image"; do
-    if ! docker image inspect "$img" >/dev/null 2>&1; then
-        echo "✗ image $img is not loaded (on the controller: make ship in that repo)"
+    if ! docker image inspect "$img" >/dev/null 2>&1 && ! docker pull -q "$img" >/dev/null 2>&1; then
+        echo "✗ image $img is neither on this host nor pullable from ghcr.io (release that tag, or make ship in that repo)"
         fail=1
     fi
 done
@@ -76,13 +77,13 @@ if [[ "$(docker inspect -f '{{.State.Health.Status}}' "$n8n")" != healthy ]]; th
     exit 1
 fi
 echo "✓ n8n healthy"
-"${COMPOSE[@]}" --profile reader up -d --pull never scheff-reader
+"${COMPOSE[@]}" --profile reader up -d --pull missing scheff-reader
 
 echo "── 3. retire the n8n Gmail workflows"
 bash workflows/_loader/retire.sh
 
 echo "── 4. intake"
-"${COMPOSE[@]}" --profile intake up -d --pull never scheff-intake
+"${COMPOSE[@]}" --profile intake up -d --pull missing scheff-intake
 seen=""
 for _ in $(seq 1 20); do
     if seen=$(bash scripts/intake.sh seen 2>/dev/null); then break; fi
