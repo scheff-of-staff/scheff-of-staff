@@ -17,20 +17,33 @@ nothing in Scheff of Staff sends anything. This design adds:
 | Package | Does | Holds |
 |---|---|---|
 | **scheff-intake** (exists) | reads sources, routes messages to handlers, starts conversations | read-only credentials |
-| **scheff-outbox** (new) | sends replies, enforces the send rules, keeps the conversation record | send-only credentials, the allowlists |
+| **scheff-delivery** (new) | sends replies, enforces the send rules, keeps the conversation record | send-only credentials, the allowlists |
 
 Splitting by privilege means neither package can do the other's job:
-intake can never send, and the outbox can never read a mailbox. A bug
-or compromise in one doesn't hand over the other's capability. The
-name `scheff-outbox` is a proposal.
+intake can never send, and delivery can never read a mailbox. A bug
+or compromise in one doesn't hand over the other's capability. `scheff-delivery` rather than an email-specific name: it delivers over
+whichever channel a conversation uses.
+
+### On an event bus (from C2)
+
+From C2 on, packages talk through an **event bus** rather than calling
+each other: intake publishes what arrives, scheff-runner consumes
+research requests and publishes results, delivery consumes results and
+questions and sends them. Adding a channel or a consumer is a new
+subscriber, retries and buffering come with the bus, and it is what
+makes packages on separate hosts practical. The bus, its subjects and
+who may publish or subscribe to each are designed separately in
+[events.md](events.md); the HTTP shapes below describe the messages and
+the rules, whichever way they travel. C1 is internal to intake and
+doesn't need the bus.
 
 They meet through one small contract: when a message starts work that
 may be answered (a research request, later a question for an agent),
-intake **registers a conversation** with the outbox: the source, the
+intake **registers a conversation** with delivery: the source, the
 original sender, the channel's thread reference and the reply
-preference. The outbox returns a conversation ID, which travels with
+preference. Delivery returns a conversation ID, which travels with
 the job (`conversation_id` on research-create). The job's owner later
-asks the outbox to reply on that conversation.
+asks delivery to reply on that conversation.
 
 ## Phases
 
@@ -39,9 +52,9 @@ Each phase ships on its own and is useful without the next.
 | Phase | Adds | Package |
 |---|---|---|
 | **C1** | Several mailboxes ("sources"), routing by recipient address, a new source starts from "now" | intake |
-| **C2** | Conversations and email replies (report attached as Markdown, or notify-only); sending accounts separate from reading accounts | outbox (new), intake registers conversations |
-| **C3** | Signal as a source and a reply channel | intake + outbox |
-| **C4** | Questions and answers for agents (research R4, the coding agent) | outbox + intake |
+| **C2** | Conversations and email replies (report attached as Markdown, or notify-only); sending accounts separate from reading accounts | delivery (new), intake registers conversations |
+| **C3** | Signal as a source and a reply channel | intake + delivery |
+| **C4** | Questions and answers for agents (research R4, the coding agent) | delivery + intake |
 | later | IMAP, Telegram, iMessage (through a Mac bridge), WhatsApp (public webhook) | each its own review |
 
 ## Concepts
@@ -54,13 +67,13 @@ Each phase ships on its own and is useful without the next.
 - **Route:** inside a source, which messages go to which handler
   (`capture`, `research`, `newsletter`). Today a route matches a Gmail
   label; C1 adds matching the recipient address.
-- **Sender account:** (C2) an account the outbox sends from. Any source
+- **Sender account:** (C2) an account delivery sends from. Any source
   can reply through any sender account, so a deployment can read from
   one mailbox and send from another.
 - **Conversation:** (C2) one exchange with one person: the request that
   started it, the original sender, the thread reference, the reply
   preference, and the jobs it started.
-- **Allowlist:** (C2) the senders the outbox may reply to, per source.
+- **Allowlist:** (C2) the senders delivery may reply to, per source.
 
 ## C1: several sources (intake)
 
@@ -102,7 +115,7 @@ Secrets stay in the environment; the file only names them:
 - **Backwards compatible.** Without a sources file, intake builds one
   source named `default` from today's `INTAKE_GMAIL_*` and
   `INTAKE_ROUTES`; existing deployments keep working unchanged.
-- **`reply_via`** (optional, used from C2) names the outbox sender
+- **`reply_via`** (optional, used from C2) names the delivery sender
   account that replies for this source. Without it, the source's
   conversations get no replies.
 - **Why a file.** Several sources with several routes don't fit
@@ -155,21 +168,21 @@ with Docker alone, no Go toolchain; the exact invocation (mounting the
 client JSON, the loopback port) is settled in C1. A "Connect a mailbox"
 page is the secrets service's job, not intake's.
 
-## C2: the outbox and replies
+## C2: delivery and replies
 
 ### Sender accounts
 
-The outbox's own config lists the accounts it may send from:
+Delivery's own config lists the accounts it may send from:
 
 ```json
 {
   "senders": [
     {"name": "scheff-sender", "transport": "gmail",
      "address": "assistant@example.org",
-     "refresh_token_env": "OUTBOX_SCHEFF_GMAIL_SEND_TOKEN"},
+     "refresh_token_env": "DELIVERY_SCHEFF_GMAIL_SEND_TOKEN"},
     {"name": "smtp-fallback", "transport": "smtp",
      "address": "assistant@example.net", "host": "smtp.example.net", "port": 587,
-     "username_env": "OUTBOX_SMTP_USER", "password_env": "OUTBOX_SMTP_PASSWORD"}
+     "username_env": "DELIVERY_SMTP_USER", "password_env": "DELIVERY_SMTP_PASSWORD"}
   ],
   "allowlists": {
     "scheff": ["me@example.org", "@example.com"]
@@ -197,7 +210,7 @@ POST /api/v1/conversations          (intake's token; register only)
 → {"conversation_id": "…"}
 ```
 
-Conversations live in the outbox's own state, not the vault, and expire
+Conversations live in delivery's own state, not the vault, and expire
 after 30 days without activity.
 
 ### Replying
@@ -216,7 +229,7 @@ one.
 
 ### Send rules
 
-Enforced in the outbox's code; no prompt can change them.
+Enforced in delivery's code; no prompt can change them.
 
 1. **Only the original sender.** A reply goes to the sender recorded at
    registration, in the same thread. The reply API has no recipient
@@ -234,7 +247,7 @@ Enforced in the outbox's code; no prompt can change them.
    with a link to it on the tailnet. No preference can widen what is
    sent or to whom.
 5. **Limits and a switch.** At most N replies per conversation and per
-   hour per sender account; `OUTBOX_SENDING=off` stops everything.
+   hour per sender account; `DELIVERY_SENDING=off` stops everything.
 6. **Least scope.** Send-only credentials, separate from intake's
    read-only ones; a source replies only if the operator gives it a
    `reply_via`.
@@ -250,7 +263,7 @@ and no attachment.
 
 [signal-cli](https://github.com/AsamK/signal-cli) runs as a linked
 device in its own container. Intake polls it for incoming messages and
-the outbox sends through it: end-to-end encrypted, nothing exposed to
+delivery sends through it: end-to-end encrypted, nothing exposed to
 the internet, no business account.
 
 - **A dedicated number** for Scheff (the operator chats with "Scheff"
@@ -264,9 +277,9 @@ the internet, no business account.
 
 ## C4: questions and answers
 
-An agent that needs input asks the outbox to send a `kind: "question"`
+An agent that needs input asks delivery to send a `kind: "question"`
 on its conversation, with an `awaiting` callback (its own endpoint and
-token). For each new inbound message, intake asks the outbox whether it
+token). For each new inbound message, intake asks delivery whether it
 continues a conversation that is awaiting an answer (by thread
 reference, or for chat, the same sender within a time window). If so,
 intake delivers it to the callback instead of the normal routes.
@@ -327,6 +340,8 @@ Written before each phase's code:
 - **Gmail API for sending**, SMTP with an app password as the fallback
   for other providers; sending accounts are configured separately from
   sources.
-- **A separate sending package** (proposed name `scheff-outbox`) instead
-  of renaming intake; intake stays read-only.
+- **A separate sending package, `scheff-delivery`,** instead of
+  renaming intake; intake stays read-only. Not `outbox`: it delivers
+  over every channel, not only email.
+- **An event bus from C2 on** (design in [events.md](events.md)).
 - **Signal is the first chat channel.**
