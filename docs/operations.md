@@ -193,6 +193,15 @@ new workflows: it would create a second copy of an existing one.
   that differs from the route (`Scheff/read` vs `Scheff/Reading`).
   Fix the filter (see README); labelling one email by hand is a fine
   test, and intake delivers it on the next poll.
+- **Does a route find it at all?** `make intake-check` on the server
+  runs every route's search once, without fetching or delivering
+  anything, and prints per mailbox and route how many messages match
+  and how many of those intake hasn't handled yet (counts only, never
+  addresses or content). `0 matching`: the search finds nothing (wrong
+  address, label or filter, or older than the window). `matching` but
+  `0 not yet handled`: it was already delivered, adopted or rejected;
+  `make intake-status` says which. Not handled yet: the next poll
+  takes it (`make intake-poll` to do it now).
 - **Right now:** `make intake-poll` polls and waits for the result.
 - **`invalid_grant`** in the errors: Google revoked or expired intake's
   token. On the controller, in the scheff-intake repo: `make auth CLIENT=…`;
@@ -238,7 +247,7 @@ VAULT=$(ansible-vault view ansible/group_vars/control_plane/vault.yml) && \
 export INTAKE_GMAIL_CLIENT_ID=$(printf '%s\n' "$VAULT" | sed -n 's/^vault_intake_gmail_client_id: *"*\([^"]*\)"*$/\1/p') && \
 export INTAKE_GMAIL_CLIENT_SECRET=$(printf '%s\n' "$VAULT" | sed -n 's/^vault_intake_gmail_client_secret: *"*\([^"]*\)"*$/\1/p') && \
 unset VAULT && \
-TOKEN=$(docker run --rm -p 127.0.0.1:8765:8765 -e INTAKE_GMAIL_CLIENT_ID -e INTAKE_GMAIL_CLIENT_SECRET ghcr.io/scheff-of-staff/scheff-intake:0.2.1 auth -listen 0.0.0.0:8765) && \
+TOKEN=$(docker run --rm -p 127.0.0.1:8765:8765 -e INTAKE_GMAIL_CLIENT_ID -e INTAKE_GMAIL_CLIENT_SECRET ghcr.io/scheff-of-staff/scheff-intake:0.2.2 auth -listen 0.0.0.0:8765) && \
 echo "token: ${#TOKEN} characters"
 ```
 
@@ -317,6 +326,8 @@ right: repeat steps 2 and 4.
 including the mailbox itself), wait a minute, and run
 `make intake-poll` again: `delivered 1`, and the capture is in the
 dashboard's Inbox. From then on the 5-minute schedule handles it.
+Still `delivered 0`? `make intake-check` on the server shows whether
+the route finds the mail at all (see [Mail intake](#mail-intake)).
 
 ## Build your voice in the writer
 

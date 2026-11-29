@@ -1,4 +1,4 @@
-.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-switch pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit release-export
+.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit release-export
 
 COMPOSE := docker compose -f compose/docker-compose.yml --env-file .env
 
@@ -9,7 +9,7 @@ COMPOSE := docker compose -f compose/docker-compose.yml --env-file .env
 # SCHEFF_ANY_HOST=1 overrides, for a stack you run elsewhere on purpose.
 SERVER_ONLY := up down logs ps restart restart-litellm build-spa backup restore-check healthcheck drift \
 	research-up research-logs writer-up writer-logs reader-up reader-logs \
-	intake-up intake-logs intake-status intake-poll intake-switch
+	intake-up intake-logs intake-status intake-poll intake-check intake-switch
 
 .PHONY: on-server
 on-server:
@@ -39,6 +39,7 @@ help:
 	@echo "  make intake-logs    [server]     Follow scheff-intake logs"
 	@echo "  make intake-status  [server]     Last intake poll: counts per label and errors"
 	@echo "  make intake-poll    [server]     Poll the mailbox now and wait for it"
+	@echo "  make intake-check   [server]     Per mailbox and route: matching mail, and how much isn't handled yet"
 	@echo "  make vault-init     [controller]  Create the encrypted vault: generate keys, ask for the rest"
 	@echo "  make vault-fill     [controller]  Generate missing keys in the vault (KEYS=vault_x,… for optional ones)"
 	@echo "  make vault-edit     [controller]  Edit the encrypted vault by hand"
@@ -169,6 +170,12 @@ intake-status:
 
 intake-poll:
 	bash scripts/intake.sh poll
+
+# Read-only: lists each route's mail and counts what intake hasn't
+# handled, without fetching or delivering anything. Counts, never
+# addresses or content.
+intake-check:
+	$(COMPOSE) --profile intake exec scheff-intake /scheff-intake check
 
 intake-switch:
 	bash scripts/intake-switch.sh
