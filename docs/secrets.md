@@ -75,7 +75,7 @@ read them, as today.
 ## At a glance
 
 ```
-config/secrets.yml (repo: names and rules, never values)
+config/secrets.toml (repo: names and rules, never values)
         │
         ▼
 make secrets-…  ──►  scheff-secrets  ◄──►  secrets/store.age (server, encrypted)
@@ -92,55 +92,67 @@ which only `scheff-secrets` writes. Compose reads both
 
 ## The catalog
 
-`config/secrets.yml`, in this repo. Names and rules only:
+`config/secrets.toml`, in this repo: names and rules only. It's TOML
+because the vault tools run with plain `python3`, which reads TOML
+(`tomllib`) without installing anything. Entries look like this:
 
-```yaml
-INTAKE_API_TOKEN:
-  about: Lets n8n's schedule start an intake poll.
-  kind: generated            # generated | entered | consent
-  bytes: 24
-  used_by: [scheff-intake, n8n]
-  required: profile intake   # always | profile <name> | optional
+```toml
+retired = []   # vault keys of removed secrets: "safe to delete", not unknown
 
-TAVILY_API_KEY:
-  about: Web search for the research network.
-  kind: entered
-  pattern: '^tvly-[A-Za-z0-9_-]{16,}$'
-  used_by: [forager]
-  required: profile research
+[secrets.INTAKE_API_TOKEN]
+vault = "vault_intake_api_token"   # its key in today's vault
+about = "Lets n8n's schedule start an intake poll."
+kind = "generated"                 # generated | entered | consent
+used_by = ["n8n", "scheff-intake"]
+required = "profile intake"        # always | "profile NAME" | optional
 
-N8N_ENCRYPTION_KEY:
-  about: Encrypts n8n's own credential store.
-  kind: generated
-  bytes: 32
-  used_by: [n8n]
-  required: always
-  rotate: never              # a new key orphans every n8n credential
+[secrets.TAVILY_API_KEY]
+vault = "vault_tavily_api_key"
+about = "Web search for the research network."
+kind = "entered"
+prompt = "Tavily API key (web search for research)"
+used_by = ["forager"]
+required = "optional"
 
-INTAKE_*_REFRESH_TOKEN:
-  about: One extra mailbox's read-only Gmail access.
-  kind: consent
-  consent: gmail-readonly
-  used_by: [scheff-intake]
-  required: optional
+[secrets.N8N_ENCRYPTION_KEY]
+vault = "vault_n8n_encryption_key"
+about = "Encrypts n8n's own credential store."
+kind = "generated"
+used_by = ["n8n"]
+required = "always"
+rotate = "never"                   # a new key orphans every n8n credential
 
-retired: [N8N_OLD_WEBHOOK_TOKEN]   # listed so the store can drop them
+[secrets."INTAKE_*_REFRESH_TOKEN"]
+vault = "vault_intake_source_tokens"
+about = "Each extra mailbox's read-only Gmail access."
+kind = "consent"
+used_by = ["scheff-intake"]
+required = "optional"
 ```
 
 - **One name everywhere:** the environment name the service sees, not
-  a separate `vault_…` name. During the first phase each entry carries
-  its old vault name too, so today's vault keeps working.
+  a separate `vault_…` name. Until the store replaces the vault, each
+  entry carries its vault key too, so today's vault keeps working.
 - **`used_by`** drives rotation (which services to recreate) and,
-  later, which host gets which value.
+  later, which host gets which value. Besides compose services it can
+  name `host` (a script on the server reads `.env`) and `deploy`
+  (Ansible uses it while provisioning).
+- **`required`:** the deploy stops on an unset `always` key and lists
+  unset profile keys.
 - **`rotate`** is `simple` (generate, render, recreate; the default),
-  `never`, or a named handler. Postgres passwords need the role
-  changed in the database first; Open WebUI's secret key signs
-  everyone out, so it asks first.
-- **`check`** names a read-only test, e.g. list one message ID for a
-  mailbox token.
+  `never`, `postgres-role` (change the database role first) or
+  `confirm` (it signs people out, so ask first: Open WebUI's secret
+  key, the writer's and reader's sign-in tokens).
+- **`prompt`** is what `vault-init` asks for; **`where`** says where to
+  get a value made in another tool; **`unused`** says why nothing uses
+  an entry yet (a later model provider).
+- Added with the commands that use them: **`pattern`** (what an
+  entered value looks like) and **`check`** (a read-only test, e.g.
+  list one message ID for a mailbox token).
 
-A CI test keeps the catalog honest: every secret variable in compose is
-in the catalog, and every catalog entry is used somewhere.
+Tests keep the catalog honest: every secret variable in compose is in
+it, `used_by` matches compose exactly, `env.j2` reads each one's own
+vault key, and `vault.yml.example` declares exactly its keys.
 
 ## The store
 
@@ -272,7 +284,7 @@ After the move, `make deploy` no longer asks for a vault password.
 | Phase | `make deploy` |
 |---|---|
 | today | asks for the vault password, renders every secret into `.env` |
-| S1 | the same, but the render stops on a missing required key or an unknown name, naming it |
+| S1 | the same, but it first stops on an unknown name, an unset required key or a repeated value, naming the key |
 | S2 on | no vault password. Renders settings into `.env`, then runs `scheff-secrets render` on the server for `secrets.env` |
 
 Pull-based auto-deploy, when it comes, calls the same render.
@@ -281,7 +293,7 @@ Pull-based auto-deploy, when it comes, calls the same render.
 
 | Phase | What | Fixes |
 |---|---|---|
-| **S1** | Catalog. `check_secrets.py` and `vault_keys.py` read it instead of their own lists; the deploy fails on missing required or unknown names; a CI test ties compose to the catalog. Works with today's vault. | typos, retired keys |
+| **S1** (#23) | Catalog. `check_secrets.py` and `vault_keys.py` read it instead of their own lists; the deploy stops on unknown names and unset required keys; `make vault-check`; tests tie compose, `env.j2` and the vault template to the catalog. Works with today's vault. | typos, retired keys |
 | **S2** | Store and package. The `scheff-secrets` repository and its release; `store.age` with the sealed server key and a recovery key; `secrets.env`; `make secrets`, `-set`, `-generate`, `-render`, `-import`, `-init`; the store in backups; the deploy stops asking for the vault password. Provider keys move into LiteLLM. | one copy, controller-only changes |
 | **S3** | Guided flows. `connect-mailbox` (consent on the server, test read, sources file on the server), rotation handlers. operations.md's add-a-mailbox steps shrink to one command. | clipboard, order, untested tokens, recreates |
 | **S4** | Several hosts. Per-host `secrets.env` with only the values that host's services use (`used_by`), for packages on separate hosts and auto-deploy. | node split |
@@ -366,4 +378,4 @@ Later, maybe: a read-only Secrets page in the SPA (status, never values).
 4. **LiteLLM's admin UI port**, and models in the config file or the
    UI ([above](#provider-keys-stay-with-the-gateway)).
 
-S1 is next: it needs no new storage and fixes the typo trap now.
+S1, the catalog, is in #23. S2 (the store and the `scheff-secrets` package) is next.
