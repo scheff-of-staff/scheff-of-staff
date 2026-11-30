@@ -50,6 +50,11 @@
             vault_scheff_hostname    (the server's Tailscale device name)
           See vault.yml.example for the full template.
 
+    # Every vault key against config/secrets.toml: a misspelled name or
+    # an unset required secret stops here, before any role runs.
+    - name: Check the vault against the secrets catalog
+      ansible.builtin.import_tasks: tasks/secrets_check.yml
+
   roles:
     - role: base_os
     - role: tailscale

@@ -36,6 +36,14 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
   password pass to `ansible-vault` through pipes, and the new vault
   replaces the old one only after it decrypts back to the same text.
   Optional API tokens stay empty (API off) until asked for by name.
+- The secrets catalog (`config/secrets.toml`) lists every secret by
+  name: what it's for, the services that get it, how it's made and
+  whether it's required. It holds no values. The deploy checks the vault
+  against it before changing the host, and stops on a name the catalog
+  doesn't know (a misspelled key would otherwise render empty), an unset
+  required key, or two secrets with the same value. The check reads the
+  values in process on the controller and reports names and lengths
+  only; `make vault-check` runs it on demand.
 - LiteLLM holds provider keys server-side; Open WebUI never sees them.
 - n8n credential store encrypted with `N8N_ENCRYPTION_KEY`.
 

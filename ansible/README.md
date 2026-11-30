@@ -6,7 +6,7 @@ Provisions the Scheff of Staff control-plane host (Ubuntu Server 24.04 LTS).
 
 - Target host reachable over Tailscale, by the MagicDNS name set in `vault_scheff_hostname`.
 - the operator sudo user (`vault_scheff_user`) exists on the host with an SSH key authorized (you bootstrap this once at first boot — Ansible can rotate keys after).
-- `ansible-core` >= 2.16 installed on your workstation.
+- `ansible-core` >= 2.16 installed on your workstation, running on Python 3.11 or newer (the playbook's first check reads the secrets catalog, `config/secrets.toml`, with Python's `tomllib`).
 
 ## One-time setup
 
