@@ -247,7 +247,7 @@ VAULT=$(ansible-vault view ansible/group_vars/control_plane/vault.yml) && \
 export INTAKE_GMAIL_CLIENT_ID=$(printf '%s\n' "$VAULT" | sed -n 's/^vault_intake_gmail_client_id: *"*\([^"]*\)"*$/\1/p') && \
 export INTAKE_GMAIL_CLIENT_SECRET=$(printf '%s\n' "$VAULT" | sed -n 's/^vault_intake_gmail_client_secret: *"*\([^"]*\)"*$/\1/p') && \
 unset VAULT && \
-TOKEN=$(docker run --rm -p 127.0.0.1:8765:8765 -e INTAKE_GMAIL_CLIENT_ID -e INTAKE_GMAIL_CLIENT_SECRET ghcr.io/scheff-of-staff/scheff-intake:0.2.2 auth -listen 0.0.0.0:8765) && \
+TOKEN=$(docker run --rm -p 127.0.0.1:8765:8765 -e INTAKE_GMAIL_CLIENT_ID -e INTAKE_GMAIL_CLIENT_SECRET ghcr.io/scheff-of-staff/scheff-intake:0.2.3 auth -listen 0.0.0.0:8765) && \
 echo "token: ${#TOKEN} characters"
 ```
 
