@@ -1,4 +1,4 @@
-.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit release-export
+.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export
 
 COMPOSE := docker compose -f compose/docker-compose.yml --env-file .env
 
@@ -43,6 +43,7 @@ help:
 	@echo "  make vault-init     [controller]  Create the encrypted vault: generate keys, ask for the rest"
 	@echo "  make vault-fill     [controller]  Generate missing keys in the vault (KEYS=vault_x,… for optional ones)"
 	@echo "  make vault-edit     [controller]  Edit the encrypted vault by hand"
+	@echo "  make vault-check    [controller]  Every vault key against the secrets catalog (names, never values)"
 	@echo "  make pii-scan       [controller]  Count personal-data matches per file (release gate)"
 	@echo "  make release-export [controller]  Fresh-history copy of a repo, private files left out (OUT=… AUTHOR_NAME=… AUTHOR_EMAIL=… [REPO=…])"
 	@echo ""
@@ -112,6 +113,12 @@ vault-fill:
 
 vault-edit:
 	ansible-vault edit ansible/group_vars/control_plane/vault.yml
+
+# Every vault key against the secrets catalog (config/secrets.toml), as
+# the deploy checks it: names and lengths, never values. The decrypted
+# text reaches the script through a pipe only.
+vault-check:
+	ansible-vault view ansible/group_vars/control_plane/vault.yml | python3 scripts/check_secrets.py --vault
 
 # One-command demo (demo/README.md): fictional data, the stub model,
 # every port on 127.0.0.1. scripts/demo.py does the work.

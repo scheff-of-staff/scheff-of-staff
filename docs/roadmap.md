@@ -7,7 +7,8 @@ Open an issue to discuss an item before starting on it.
 
 - **Secrets management.** Replace the hand-edited Ansible vault with a
   guided setup:
-  - It catches a misspelled or missing key before deploy.
+  - It catches a misspelled or missing key before deploy. Done: the
+    secrets catalog (`config/secrets.toml`) and the deploy's check.
   - It keeps values out of chat, logs and the repository.
   - It makes a fork's first setup a step-by-step task, not a blank file.
 
