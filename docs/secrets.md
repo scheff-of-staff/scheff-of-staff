@@ -1,6 +1,8 @@
 # Secrets management (design)
 
-Status: **proposed**. Discuss on the pull request that adds this file.
+Status: **proposed**; the main choices were made on 2026-11-29 (see
+[Decisions](#decisions-2026-11-29)). Discuss the rest on the pull
+request that adds this file.
 
 Today every secret lives in one Ansible vault file on the controller
 (`ansible/group_vars/control_plane/vault.yml`, gitignored). `make
@@ -14,10 +16,15 @@ lands. This design replaces it with:
   who uses it and how it's made;
 - **a store on the server:** one encrypted file the server can open on
   its own, with a recovery key the operator keeps offline;
-- **`scheff-secrets`:** a small command on the server that sets,
-  generates, rotates and renders secrets, and runs the guided steps
-  (connect a mailbox, add a provider key) without a value ever passing
+- **`scheff-secrets`:** a package of its own. Its command runs on the
+  server; it sets, generates, rotates and renders secrets, and runs the
+  guided steps (connect a mailbox) without a value ever passing
   through the operator's clipboard, terminal or chat.
+
+Model-provider keys (OpenAI, Anthropic, later Gemini and Hugging Face)
+are the exception: they stay with the model gateway, LiteLLM, which
+keeps them in its own database (see
+[Provider keys stay with the gateway](#provider-keys-stay-with-the-gateway)).
 
 ## What goes wrong today
 
@@ -52,8 +59,8 @@ lands. This design replaces it with:
   required value stops the render and names the key.
 - **Guided steps for the hard ones.** Connecting a mailbox writes the
   token straight into the store and test-reads the mailbox before it
-  says done. A provider key is checked with the provider before it is
-  saved.
+  says done. An entered key with a read-only check is checked before
+  it is saved.
 - **The server holds the source of truth** and can render on its own:
   after a reboot, unattended, for auto-deploy.
 - **A change recreates exactly the services that use it.**
@@ -95,13 +102,12 @@ INTAKE_API_TOKEN:
   used_by: [scheff-intake, n8n]
   required: profile intake   # always | profile <name> | optional
 
-OPENAI_API_KEY:
-  about: OpenAI provider key, used by LiteLLM.
+TAVILY_API_KEY:
+  about: Web search for the research network.
   kind: entered
-  pattern: '^sk-[A-Za-z0-9_-]{20,}$'
-  check: openai-models       # one read-only call before it's saved
-  used_by: [litellm]
-  required: optional
+  pattern: '^tvly-[A-Za-z0-9_-]{16,}$'
+  used_by: [forager]
+  required: profile research
 
 N8N_ENCRYPTION_KEY:
   about: Encrypts n8n's own credential store.
@@ -130,8 +136,8 @@ retired: [N8N_OLD_WEBHOOK_TOKEN]   # listed so the store can drop them
   `never`, or a named handler. Postgres passwords need the role
   changed in the database first; Open WebUI's secret key signs
   everyone out, so it asks first.
-- **`check`** names a read-only test: list models for a provider key,
-  list one message ID for a mailbox token.
+- **`check`** names a read-only test, e.g. list one message ID for a
+  mailbox token.
 
 A CI test keeps the catalog honest: every secret variable in compose is
 in the catalog, and every catalog entry is used somewhere.
@@ -156,10 +162,38 @@ in the catalog, and every catalog entry is used somewhere.
   restoring it on a new server needs the recovery key.
 - **Activity log** next to it: name, action, time, result. No values.
 
-## The command
+## Provider keys stay with the gateway
 
-`scheff-secrets` runs on the server, behind make targets (server-only,
-like the others):
+The model gateway holds the model-provider keys, not the store. Today
+that's LiteLLM: the keys are entered in its admin UI and kept,
+encrypted, in its own Postgres database. Changing gateways later moves
+the keys with the gateway and doesn't touch the store or the catalog.
+
+- **The store holds what LiteLLM needs to run:** its master key, its
+  salt key (`rotate: never`, since it decrypts the stored provider
+  keys) and the admin UI login.
+- **No provider key in `.env` or the store.** Once each key is in
+  LiteLLM, `OPENAI_API_KEY` and `ANTHROPIC_API_KEY` leave the vault,
+  `env.j2` and compose.
+- **The admin UI** is tailnet-only behind Tailscale Serve, bound to
+  loopback, with its own login. It's a new admin surface, so it gets
+  its own entry in security.md.
+- **Settled when this step is built:** which port it gets (8445, from
+  the June plan, is now the writer's), and whether models stay in
+  `config/litellm` and point at stored credentials or move into the UI.
+  Keeping them in the config file is preferred, so the model list stays
+  reviewable in git.
+
+## The package
+
+`scheff-secrets` is its own public repository, like the other packages.
+It's a Go command rather than a container: it talks to `systemd-creds`
+and `docker compose` on the host. A version tag releases static
+binaries (linux amd64 and arm64) with their checksums, from the same
+kind of release workflow the other packages use. The deploy installs
+the pinned version after checking its checksum, and this repository
+owns the catalog and the make targets that call it (server-only, like
+the others):
 
 | Target | Does |
 |---|---|
@@ -203,11 +237,10 @@ ssh -L 8765:127.0.0.1:8765 <server> 'cd /opt/scheff-of-staff && make connect-mai
 It reports success only after the test read. That covers friction
 points 1, 2, 3 and 5 from adding the second mailbox.
 
-### Add a provider key
+### Provider keys
 
-`make secrets-set NAME=ANTHROPIC_API_KEY`: a hidden prompt, the
-pattern, one read-only call to confirm the key works, save, recreate
-LiteLLM. A wrong key never lands.
+In LiteLLM's admin UI ([above](#provider-keys-stay-with-the-gateway)).
+Its Add Model page can test the connection before a model is saved.
 
 ### Rotate
 
@@ -227,8 +260,10 @@ on the server, `make secrets-init`:
 1. creates the server key and the recovery key, and shows the recovery
    key once;
 2. generates every `generated` value;
-3. asks for provider keys (Enter skips; that feature stays off);
-4. renders and starts the stack.
+3. asks for the keys other services need (Enter skips; that feature
+   stays off);
+4. renders and starts the stack, then points at LiteLLM's admin UI
+   for the provider keys.
 
 After the move, `make deploy` no longer asks for a vault password.
 
@@ -247,8 +282,8 @@ Pull-based auto-deploy, when it comes, calls the same render.
 | Phase | What | Fixes |
 |---|---|---|
 | **S1** | Catalog. `check_secrets.py` and `vault_keys.py` read it instead of their own lists; the deploy fails on missing required or unknown names; a CI test ties compose to the catalog. Works with today's vault. | typos, retired keys |
-| **S2** | Store and command. `scheff-secrets` (Go); `store.age` with the sealed server key and a recovery key; `secrets.env`; `make secrets`, `-set`, `-generate`, `-render`, `-import`, `-init`; the store in backups; the deploy stops asking for the vault password. | one copy, controller-only changes |
-| **S3** | Guided flows. `connect-mailbox` (consent on the server, test read, sources file on the server), provider-key checks, rotation handlers. operations.md's add-a-mailbox steps shrink to one command. | clipboard, order, untested tokens, recreates |
+| **S2** | Store and package. The `scheff-secrets` repository and its release; `store.age` with the sealed server key and a recovery key; `secrets.env`; `make secrets`, `-set`, `-generate`, `-render`, `-import`, `-init`; the store in backups; the deploy stops asking for the vault password. Provider keys move into LiteLLM. | one copy, controller-only changes |
+| **S3** | Guided flows. `connect-mailbox` (consent on the server, test read, sources file on the server), rotation handlers. operations.md's add-a-mailbox steps shrink to one command. | clipboard, order, untested tokens, recreates |
 | **S4** | Several hosts. Per-host `secrets.env` with only the values that host's services use (`used_by`), for packages on separate hosts and auto-deploy. | node split |
 
 Later, maybe: a read-only Secrets page in the SPA (status, never values).
@@ -261,7 +296,7 @@ Later, maybe: a read-only Secrets page in the SPA (status, never values).
 | SOPS with age | mature; encrypts each value, so diffs work in git | the diff only helps with the file in git, which we don't want; one more binary; the catalog-aware command is still needed on top |
 | OpenBao (open fork of Vault) | policies per service, audit, leases; built for many hosts | a server to run, patch and unseal after every reboot unless something else holds its unseal key; more than one host needs |
 | 1Password or Bitwarden secrets CLI | a good UI; the operator may already use one | a cloud account and a service token on the server; a network call at every render; a fork needs the same product |
-| LiteLLM as the provider-key store (the June plan) | admin UI, per-user virtual keys and budgets | LLM keys only, so the rest still needs a store; another admin surface. Still useful later for several users, alongside this |
+| LiteLLM for every secret | one admin UI | it's a model gateway, not a secret store: it can't hand values to other services or rotate them. Chosen for provider keys only |
 | Compose secrets (files in `/run/secrets`) | values out of the environment | still plain-text files on disk, and most images read environment variables |
 
 ## Security
@@ -281,6 +316,11 @@ Later, maybe: a read-only Secrets page in the SPA (status, never values).
   would be read-only.
 - **Consent listener:** server loopback only, one consent, random
   state and PKCE, then it exits.
+- **Provider keys:** in LiteLLM's database, encrypted with its salt
+  key. Its admin UI is a new surface: tailnet-only, loopback-bound,
+  its own login.
+- **The package's binary:** installed only at the pinned version and
+  after its checksum matches.
 - **Dependencies:** `filippo.io/age` (BSD-3-Clause, 1.x since 2021,
   maintained, no network access) and `systemd-creds` from the OS. Both
   pinned and checked per Claude.md §4.2.
@@ -305,24 +345,25 @@ Later, maybe: a read-only Secrets page in the SPA (status, never values).
 - **Import:** from a fixture vault, every key maps across and unknown
   keys are reported by name.
 
+## Decisions (2026-11-29)
+
+1. **Storage:** the age-encrypted store on the server.
+2. **Package:** `scheff-secrets` is its own package, released as
+   binaries, not a tool inside this repository.
+3. **Provider keys:** stay with the model gateway (LiteLLM, in its own
+   database) for now. A different gateway later takes them along.
+
 ## Open questions
 
-1. **Storage:** an age-encrypted store on the server (recommended), or
-   the catalog only (S1) while staying on the Ansible vault for now?
-2. **Where the command lives:** a Go tool in this repo, built on the
-   server the way the SPA is (recommended; it's deploy tooling, not a
-   service), or a new `scheff-secrets` package with released binaries?
-3. **Provider keys:** in the store (recommended: one place), or in
-   LiteLLM's admin UI per the June plan? LiteLLM's virtual keys stay
-   useful for several users either way.
-4. **Recovery key:** where does the operator keep it? And should the
+1. **Recovery key:** where does the operator keep it? And should the
    controller also keep a copy of the encrypted store, as a second
    backup?
-5. **Intake's sources file** (mailboxes and routes: addresses, not
+2. **Intake's sources file** (mailboxes and routes: addresses, not
    secrets) moves to the server in S3, since the connect flow writes
    it. Agreed?
-6. **Setting values in the SPA:** never (command only), or later,
+3. **Setting values in the SPA:** never (command only), or later,
    behind signing in again?
+4. **LiteLLM's admin UI port**, and models in the config file or the
+   UI ([above](#provider-keys-stay-with-the-gateway)).
 
-S1 needs no new storage and fixes the typo trap now. It could start
-while 1–3 are decided.
+S1 is next: it needs no new storage and fixes the typo trap now.
