@@ -10,6 +10,8 @@ Open an issue to discuss an item before starting on it.
   - It catches a misspelled or missing key before deploy.
   - It keeps values out of chat, logs and the repository.
   - It makes a fork's first setup a step-by-step task, not a blank file.
+
+  Design: [secrets.md](secrets.md) (proposed).
 - **Profile editor.** Edit `06_Reference/profile.md` (name, pronouns,
   background, voice, writing limits) through a validated form instead of
   by hand. Changes go through an API with an explicit save.

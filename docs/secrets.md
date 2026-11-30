@@ -1,0 +1,328 @@
+# Secrets management (design)
+
+Status: **proposed**. Discuss on the pull request that adds this file.
+
+Today every secret lives in one Ansible vault file on the controller
+(`ansible/group_vars/control_plane/vault.yml`, gitignored). `make
+vault-init` and `make vault-fill` generate the random tokens,
+`scripts/check_secrets.py` reports what's set, and `make deploy`
+renders everything into the server's `.env`. That works for one
+operator who knows the files. It's also where most of the setup pain
+lands. This design replaces it with:
+
+- **a catalog:** one declared list of every secret, with what it's for,
+  who uses it and how it's made;
+- **a store on the server:** one encrypted file the server can open on
+  its own, with a recovery key the operator keeps offline;
+- **`scheff-secrets`:** a small command on the server that sets,
+  generates, rotates and renders secrets, and runs the guided steps
+  (connect a mailbox, add a provider key) without a value ever passing
+  through the operator's clipboard, terminal or chat.
+
+## What goes wrong today
+
+- **Typos render empty.** 15 of the 36 vault references in `env.j2`
+  default to empty, so a misspelled key deploys fine and the feature
+  fails later. The intake switch-over hit this repeatedly.
+- **Retired keys pile up.** Seven were removed by hand on 2026-11-22.
+  `check_secrets.py --vault` now lists them, but someone has to look.
+- **Secrets pass through the clipboard.** Adding a mailbox means
+  copying an OAuth token from one command into an editor. Copying the
+  next command once overwrote it before it reached the vault.
+- **No order, no test.** Nothing stops a step before the step it
+  depends on, and the deploy checks a token's shape, not that it works.
+- **One encrypted copy.** Backups (`scripts/backup.sh`) cover Postgres,
+  service data and the notes vault, not secrets. If the controller is
+  lost, the server's plain-text `.env` is the only other copy.
+- **Only the controller can change a secret,** with the vault password
+  typed at every deploy. That blocks pull-based auto-deploy (the server
+  can't render `.env` without the password) and packages on separate
+  hosts (each host needs some of the shared tokens).
+- **Changing a value needs the right recreate.** `docker compose
+  restart` doesn't re-read `.env`; the operator has to know which
+  services use a value and recreate them.
+
+## Goals
+
+- **Values are never shown.** Nothing prints, logs or passes a value
+  as a command-line argument, and there is no "show" command. Values
+  arrive through a hidden prompt, a pipe or a consent flow.
+- **One list of every secret.** Its name, what it's for, who uses it,
+  how it's made and whether it's required. An unknown name or a missing
+  required value stops the render and names the key.
+- **Guided steps for the hard ones.** Connecting a mailbox writes the
+  token straight into the store and test-reads the mailbox before it
+  says done. A provider key is checked with the provider before it is
+  saved.
+- **The server holds the source of truth** and can render on its own:
+  after a reboot, unattended, for auto-deploy.
+- **A change recreates exactly the services that use it.**
+- **A fork's first setup is a guided step,** not a blank file.
+
+Not goals: several operators or teams, short-lived (leased) secrets,
+a secret server on the network. And one limit to state plainly: the
+running stack still needs the values in plain text when compose starts
+it, so anyone with root or the operator's account on the server can
+read them, as today.
+
+## At a glance
+
+```
+config/secrets.yml (repo: names and rules, never values)
+        │
+        ▼
+make secrets-…  ──►  scheff-secrets  ◄──►  secrets/store.age (server, encrypted)
+                          │ render
+                          ▼
+                     secrets.env (0600) ──► docker compose ──► each service
+                                                              gets only its variables
+```
+
+Ansible keeps provisioning the host and rendering `.env`, but `.env`
+holds only settings. Secrets go into a second file, `secrets.env`,
+which only `scheff-secrets` writes. Compose reads both
+(`--env-file .env --env-file secrets.env`).
+
+## The catalog
+
+`config/secrets.yml`, in this repo. Names and rules only:
+
+```yaml
+INTAKE_API_TOKEN:
+  about: Lets n8n's schedule start an intake poll.
+  kind: generated            # generated | entered | consent
+  bytes: 24
+  used_by: [scheff-intake, n8n]
+  required: profile intake   # always | profile <name> | optional
+
+OPENAI_API_KEY:
+  about: OpenAI provider key, used by LiteLLM.
+  kind: entered
+  pattern: '^sk-[A-Za-z0-9_-]{20,}$'
+  check: openai-models       # one read-only call before it's saved
+  used_by: [litellm]
+  required: optional
+
+N8N_ENCRYPTION_KEY:
+  about: Encrypts n8n's own credential store.
+  kind: generated
+  bytes: 32
+  used_by: [n8n]
+  required: always
+  rotate: never              # a new key orphans every n8n credential
+
+INTAKE_*_REFRESH_TOKEN:
+  about: One extra mailbox's read-only Gmail access.
+  kind: consent
+  consent: gmail-readonly
+  used_by: [scheff-intake]
+  required: optional
+
+retired: [N8N_OLD_WEBHOOK_TOKEN]   # listed so the store can drop them
+```
+
+- **One name everywhere:** the environment name the service sees, not
+  a separate `vault_…` name. During the first phase each entry carries
+  its old vault name too, so today's vault keeps working.
+- **`used_by`** drives rotation (which services to recreate) and,
+  later, which host gets which value.
+- **`rotate`** is `simple` (generate, render, recreate; the default),
+  `never`, or a named handler. Postgres passwords need the role
+  changed in the database first; Open WebUI's secret key signs
+  everyone out, so it asks first.
+- **`check`** names a read-only test: list models for a provider key,
+  list one message ID for a mailbox token.
+
+A CI test keeps the catalog honest: every secret variable in compose is
+in the catalog, and every catalog entry is used somewhere.
+
+## The store
+
+- **One file,** `/opt/scheff-of-staff/secrets/store.age`: the values
+  and, per value, when it was set and how (generated, entered,
+  consented). It sits outside the folders the deploy mirrors with
+  `--delete`.
+- **Encrypted with [age](https://age-encryption.org)** to two keys:
+  - the **server key**, sealed with `systemd-creds`. With a TPM2 chip,
+    that ties it to this machine, so a copied disk or backup alone
+    can't open the store. Without one it falls back to a root-only
+    host key.
+  - the **recovery key**, which the operator keeps offline (password
+    manager or paper). It's the only value ever shown: once, at
+    first setup, in the operator's own terminal.
+- **Written atomically:** to a temporary file, flushed, then renamed.
+  A crash mid-write leaves the old store.
+- **Backed up** with the rest of `backups/`. It's ciphertext, and
+  restoring it on a new server needs the recovery key.
+- **Activity log** next to it: name, action, time, result. No values.
+
+## The command
+
+`scheff-secrets` runs on the server, behind make targets (server-only,
+like the others):
+
+| Target | Does |
+|---|---|
+| `make secrets` | Status of every catalog entry: set, missing, too short, retired but still present; its length, when it was set, who uses it. Never a value. |
+| `make secrets-set NAME=…` | Hidden prompt (or a pipe). Checks the pattern, runs the `check`, saves, renders, offers to recreate the services that use it. A value that fails the check is not saved. |
+| `make secrets-generate NAME=…` | Generates an optional token, e.g. to turn the writer's API on. |
+| `make secrets-rotate NAME=…` | New value, render, recreate everything in `used_by` together, so both ends of a shared token change at once. |
+| `make connect-mailbox NAME=… ADDRESS=…` | The guided mailbox flow below. |
+| `make secrets-render` | Writes `secrets.env` and intake's per-mailbox token file. The deploy calls it. |
+| `make secrets-init` | First setup on a new server. |
+| `make secrets-import` | One-time move from the Ansible vault. |
+
+Agents may run `make secrets` (status only). Setting, rotating and
+connecting are restricted actions (Claude.md §8).
+
+## Guided flows
+
+### Connect a mailbox
+
+This replaces the hand-run steps in operations.md. One command, run on
+the controller:
+
+```bash
+ssh -L 8765:127.0.0.1:8765 <server> 'cd /opt/scheff-of-staff && make connect-mailbox NAME=side ADDRESS=…'
+```
+
+1. **Checks prerequisites in order** and stops naming the first one
+   missing: the OAuth client is set, and the name is free.
+2. **Starts the consent** on the server's loopback, which the SSH
+   tunnel brings to the controller's browser. Google only lets Desktop
+   OAuth clients redirect to loopback. One consent, random state, PKCE,
+   then it stops listening (as `scheff-intake auth` does now).
+3. **The token goes straight into the store.** It's never displayed
+   or copied.
+4. **Test-reads the mailbox:** one search per route, reported as
+   counts, as `scheff-intake check` does. If that fails, the token is
+   not kept.
+5. **Adds the source** to intake's sources file on the server, renders
+   and recreates intake.
+
+It reports success only after the test read. That covers friction
+points 1, 2, 3 and 5 from adding the second mailbox.
+
+### Add a provider key
+
+`make secrets-set NAME=ANTHROPIC_API_KEY`: a hidden prompt, the
+pattern, one read-only call to confirm the key works, save, recreate
+LiteLLM. A wrong key never lands.
+
+### Rotate
+
+Generated tokens rotate with one command, and every service in
+`used_by` is recreated together. Values a service's own data depends
+on say so instead (`rotate: never`, or a handler).
+
+### First setup on a new server
+
+Setting up the host stays on the controller, because the deploy needs
+a few values before the server is on the tailnet: the sudo user, host
+name, timezone, SSH public keys and a one-time Tailscale auth key. The
+first four aren't secrets; they move to a plain gitignored settings
+file. The auth key is asked for when it's needed and not kept. Then,
+on the server, `make secrets-init`:
+
+1. creates the server key and the recovery key, and shows the recovery
+   key once;
+2. generates every `generated` value;
+3. asks for provider keys (Enter skips; that feature stays off);
+4. renders and starts the stack.
+
+After the move, `make deploy` no longer asks for a vault password.
+
+## How the deploy changes
+
+| Phase | `make deploy` |
+|---|---|
+| today | asks for the vault password, renders every secret into `.env` |
+| S1 | the same, but the render stops on a missing required key or an unknown name, naming it |
+| S2 on | no vault password. Renders settings into `.env`, then runs `scheff-secrets render` on the server for `secrets.env` |
+
+Pull-based auto-deploy, when it comes, calls the same render.
+
+## Phases
+
+| Phase | What | Fixes |
+|---|---|---|
+| **S1** | Catalog. `check_secrets.py` and `vault_keys.py` read it instead of their own lists; the deploy fails on missing required or unknown names; a CI test ties compose to the catalog. Works with today's vault. | typos, retired keys |
+| **S2** | Store and command. `scheff-secrets` (Go); `store.age` with the sealed server key and a recovery key; `secrets.env`; `make secrets`, `-set`, `-generate`, `-render`, `-import`, `-init`; the store in backups; the deploy stops asking for the vault password. | one copy, controller-only changes |
+| **S3** | Guided flows. `connect-mailbox` (consent on the server, test read, sources file on the server), provider-key checks, rotation handlers. operations.md's add-a-mailbox steps shrink to one command. | clipboard, order, untested tokens, recreates |
+| **S4** | Several hosts. Per-host `secrets.env` with only the values that host's services use (`used_by`), for packages on separate hosts and auto-deploy. | node split |
+
+Later, maybe: a read-only Secrets page in the SPA (status, never values).
+
+## Alternatives considered
+
+| Option | For | Against |
+|---|---|---|
+| Keep the Ansible vault, add only the catalog (S1 alone) | the smallest change | secrets still change only on the controller, with a typed password; auto-deploy and node split stay blocked; the clipboard handoffs stay |
+| SOPS with age | mature; encrypts each value, so diffs work in git | the diff only helps with the file in git, which we don't want; one more binary; the catalog-aware command is still needed on top |
+| OpenBao (open fork of Vault) | policies per service, audit, leases; built for many hosts | a server to run, patch and unseal after every reboot unless something else holds its unseal key; more than one host needs |
+| 1Password or Bitwarden secrets CLI | a good UI; the operator may already use one | a cloud account and a service token on the server; a network call at every render; a fork needs the same product |
+| LiteLLM as the provider-key store (the June plan) | admin UI, per-user virtual keys and budgets | LLM keys only, so the rest still needs a store; another admin surface. Still useful later for several users, alongside this |
+| Compose secrets (files in `/run/secrets`) | values out of the environment | still plain-text files on disk, and most images read environment variables |
+
+## Security
+
+- **Never shown:** no value is printed, logged, or put in a
+  command-line argument (other users can see those in `ps`). Prompts
+  are hidden; values move through pipes. The recovery key is shown
+  once at first setup, in the operator's own terminal.
+- **At rest:** the store is encrypted (age: X25519 and
+  ChaCha20-Poly1305). The server key is sealed by `systemd-creds`
+  (TPM2 when present). Backups hold only ciphertext.
+- **In use:** `secrets.env` is plain text, mode 0600, owned by the
+  operator user: the same exposure as today's `.env`. Compose still
+  gives each container only its own variables.
+- **Who can change a value:** the operator, on the server, over SSH on
+  the tailnet. There's no network API in S2–S3, and a later SPA page
+  would be read-only.
+- **Consent listener:** server loopback only, one consent, random
+  state and PKCE, then it exits.
+- **Dependencies:** `filippo.io/age` (BSD-3-Clause, 1.x since 2021,
+  maintained, no network access) and `systemd-creds` from the OS. Both
+  pinned and checked per Claude.md §4.2.
+- **Not fixed:** root or the operator account on the running server
+  can read the live values, as today.
+
+## Testing
+
+- **Catalog:** every secret variable in compose is in the catalog and
+  every entry is used; names are environment-style; old vault names map
+  one to one.
+- **Store:** round trip; the wrong key fails; a tampered file fails; a
+  crash mid-write leaves the old store; the recovery key opens it.
+- **Command:** with planted values, no output ever contains one and no
+  child process gets one as an argument. A missing required value
+  exits non-zero, naming the key.
+- **Render:** only catalog names, only set values, mode 0600; per host
+  from S4.
+- **Connect a mailbox:** against a fake OAuth server and a fake Gmail.
+  The token never appears in output, and a failed test read leaves the
+  store unchanged.
+- **Import:** from a fixture vault, every key maps across and unknown
+  keys are reported by name.
+
+## Open questions
+
+1. **Storage:** an age-encrypted store on the server (recommended), or
+   the catalog only (S1) while staying on the Ansible vault for now?
+2. **Where the command lives:** a Go tool in this repo, built on the
+   server the way the SPA is (recommended; it's deploy tooling, not a
+   service), or a new `scheff-secrets` package with released binaries?
+3. **Provider keys:** in the store (recommended: one place), or in
+   LiteLLM's admin UI per the June plan? LiteLLM's virtual keys stay
+   useful for several users either way.
+4. **Recovery key:** where does the operator keep it? And should the
+   controller also keep a copy of the encrypted store, as a second
+   backup?
+5. **Intake's sources file** (mailboxes and routes: addresses, not
+   secrets) moves to the server in S3, since the connect flow writes
+   it. Agreed?
+6. **Setting values in the SPA:** never (command only), or later,
+   behind signing in again?
+
+S1 needs no new storage and fixes the typo trap now. It could start
+while 1–3 are decided.
