@@ -69,3 +69,15 @@ def test_report_text(drift) -> None:
     out = drift.report(rows)
     assert "scheff-writer" in out and "make writer-up" in out
     assert drift.report([]).startswith("✓")
+
+
+NOT_RUNNING_HINT = "show as not running"
+
+
+def test_not_running_hint_only_with_not_running_rows(drift) -> None:
+    """2026-11-29: the hint about unused profiles followed a report whose
+    only row was a stale image, where it explained nothing."""
+    stale = [drift.Row("scheff-intake", "stale", "x:0.2.1", "x:0.2.2", "make intake-up")]
+    assert NOT_RUNNING_HINT not in drift.report(stale)
+    stopped = stale + [drift.Row("scheff-reader", "not-running", "", "x:0.3.0", "make reader-up")]
+    assert NOT_RUNNING_HINT in drift.report(stopped)

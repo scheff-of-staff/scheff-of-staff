@@ -88,7 +88,8 @@ def report(rows: list[Row]) -> str:
             lines.append(f"    running {r.running}")
         lines.append(f"    pinned  {r.pinned}")
         lines.append(f"    fix:    {r.fix}")
-    lines.append("Services you don't use (an optional profile you never started) show as not running; that's fine.")
+    if any(r.kind == "not-running" for r in rows):
+        lines.append("Services you don't use (an optional profile you never started) show as not running; that's fine.")
     return "\n".join(lines)
 
 
