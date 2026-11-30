@@ -282,13 +282,15 @@
     state: started
   when: scheff_layout_start_stack
 
-# Configure Tailscale Serve to terminate TLS in front of openwebui and
-# n8n. The script is idempotent (Tailscale persists serve config in
-# tailscaled state), but skip if the operator has explicitly opted out.
-# `creates:` makes Ansible re-check on every run via the script's own
-# idempotency rather than tracking state here.
-- name: Configure Tailscale Serve for openwebui and n8n
+# Configure Tailscale Serve to terminate TLS in front of Open WebUI, n8n,
+# the SPA, the writer and the reader. The script is idempotent
+# (Tailscale persists serve config in tailscaled state) and runs on every
+# deploy unless the operator opted out. It compares the config before
+# and after and ends with "serve config changed" or "unchanged";
+# `tailscale serve` itself prints "Serve started" on every run, so that
+# text can't tell (until 2026-11-29 it made this task changed every time).
+- name: Configure Tailscale Serve (Open WebUI, n8n, SPA, writer, reader)
   ansible.builtin.command: "bash {{ scheff_root }}/scripts/tailscale-serve-setup.sh"
   register: scheff_layout_tailscale_serve_run
-  changed_when: "'Serve started' in scheff_layout_tailscale_serve_run.stdout"
+  changed_when: "'serve config changed' in scheff_layout_tailscale_serve_run.stdout"
   when: scheff_layout_configure_tailscale_serve

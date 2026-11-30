@@ -5,7 +5,9 @@
 #
 # Once configured, the serve rules persist across reboots — the state
 # is held by tailscaled. This script is idempotent: re-running it just
-# reaffirms the current config, with no side effects.
+# reaffirms the current config, with no side effects. Its last line says
+# whether the run changed the config ("serve config changed" or
+# "serve config unchanged").
 #
 # Run after the stack is up:
 #   make up
@@ -48,6 +50,12 @@ echo "command will fail with a clear message and a link to the admin"
 echo "console. Enable HTTPS there, then re-run this script."
 echo
 
+# The config before, to say at the end whether this run changed it
+# (`tailscale serve --bg` prints "Serve started" every time, so its
+# output can't tell). Empty if it can't be read.
+serve_config() { tailscale serve status --json 2>/dev/null || true; }
+before="$(serve_config)"
+
 # Open WebUI on the bare hostname (port 443 is the implicit https default).
 tailscale serve --bg --https=443 http://localhost:8080
 
@@ -66,6 +74,16 @@ tailscale serve --bg --https=8446 http://localhost:8446
 echo
 echo "─── current serve status ───"
 tailscale serve status
+
+# The deploy reads this line (changed_when). A config that can't be read
+# counts as changed, so a change is never hidden.
+after="$(serve_config)"
+echo
+if [ -n "$after" ] && [ "$before" = "$after" ]; then
+    echo "serve config unchanged"
+else
+    echo "serve config changed"
+fi
 
 echo
 echo "Done. From a tailnet device, the URLs are:"
