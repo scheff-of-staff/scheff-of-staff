@@ -208,6 +208,7 @@
             main { padding: var(--space-6) var(--space-4); }
         }
     </style>
+    <link rel="stylesheet" href="/static/site.css">
 </head>
 <body>
     <header class="site">
@@ -221,13 +222,14 @@
             <a href="/search">Search</a>
             <a href="/help">Help</a>
             {{if openWebUIURL}}<a href="{{openWebUIURL}}" class="nav-external" title="Open the sibling OpenWebUI chat surface">Chat ↗</a>{{end}}
+            {{if writerURL}}<a href="{{writerURL}}/" class="nav-external" title="Open the writer: long-form pieces, Transform, chat and sources">Writer ↗</a>{{end}}
         </nav>
     </header>
     <main>
         <h1 class="page-title">Projects</h1>
         <p class="page-hint">
             All projects in <code>04_Projects/</code>, grouped by status.
-            Click any project to see its rolled-up captures, edit the body, or change its status.
+            Click any project to see its rolled-up captures or change its status; its body is edited in the writer.
             New projects are usually created automatically when you resolve a capture's "looks like a new project" banner from the
             <a href="/inbox">inbox</a>.
         </p>

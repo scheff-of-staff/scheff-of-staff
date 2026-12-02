@@ -1,0 +1,106 @@
+/* site.css: rules every page shares. Each page links it after its own
+   <style>, so on equal specificity these win. Most of it is phone fit:
+   a header that wraps, long text that wraps, fields iOS won't zoom
+   into, and touch targets of at least 44px (WCAG 2.5.5). */
+
+/* ---- Every width ------------------------------------------------- */
+
+/* One long URL, slug or ID must not widen the page. */
+.title, .excerpt, .markdown-body, .search-hit, .focus-title, .focus-why,
+.reading-title, .reading-why, .research-directive, .research-seeds,
+.form-result, .status-result, .masthead-line, h1.item-title, .breadcrumb,
+#detail-modal-title {
+    overflow-wrap: anywhere;
+}
+ul.item-list > li { min-width: 0; }
+.markdown-body img { max-width: 100%; height: auto; }
+.markdown-body table { display: block; max-width: 100%; overflow-x: auto; }
+.markdown-body pre { max-width: 100%; overflow-x: auto; }
+.markdown-body a { word-break: break-word; }
+
+/* A project pill with a long slug shortens instead of overflowing. */
+ul.item-list .project-link {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* The detail modal fits the visible screen, browser bars included. */
+.detail-panel { max-height: 88dvh; }
+
+/* Hover lifts stay stuck after a tap on touch screens. */
+@media (hover: none) {
+    ul.item-list li:hover { transform: none; }
+    ul.project-list li a:hover {
+        background: none;
+        padding-left: 0;
+        padding-right: 0;
+        margin: 0;
+    }
+}
+
+/* ---- Phones ------------------------------------------------------ */
+
+@media (max-width: 600px) {
+    /* Header: logo and name on one line, the nav wraps below it. */
+    header.site {
+        flex-wrap: wrap;
+        padding: var(--space-3) var(--space-4);
+        row-gap: 0;
+    }
+    header.site nav {
+        margin-left: 0;
+        width: 100%;
+        flex-wrap: wrap;
+        column-gap: var(--space-4);
+        row-gap: 0;
+    }
+    header.site nav a { display: inline-block; padding: 11px 0; }
+    header.site nav a.current { padding-bottom: 9px; }
+
+    main { padding-left: var(--space-4); padding-right: var(--space-4); }
+    section.card { padding: var(--space-4); }
+    .card-header { flex-wrap: wrap; gap: var(--space-2); }
+    .card-header h2 { font-size: 1.5rem; }
+
+    /* iOS Safari zooms the page into any field under 16px. */
+    input, select, textarea { font-size: 16px; }
+    select { max-width: 100%; }
+
+    /* Touch targets. */
+    button, select, .report-bar a.btn { min-height: 44px; }
+    .masthead-actions a, .report-bar a.btn {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+    }
+    .dashboard-footer a { display: inline-block; padding: 10px 0; }
+    .capture-controls button.quick { width: 44px; height: 44px; }
+    .resolve-banner details summary,
+    .link-to-project > summary,
+    details.new-research > summary,
+    details.rename-slug > summary {
+        padding-top: 10px;
+        padding-bottom: 10px;
+    }
+    ul.item-list .project-link { padding-top: 8px; padding-bottom: 8px; }
+    .detail-panel { width: 94%; }
+    .detail-header .close-btn { min-width: 44px; min-height: 44px; }
+
+    /* Rows of controls wrap instead of squeezing. */
+    .search-row, .picker, .resolve-banner details[open] .picker,
+    .masthead-actions, .capture-controls, .nr-actions, .actions {
+        flex-wrap: wrap;
+    }
+    .search-row .search-hint { flex-basis: 100%; }
+
+    /* Inbox and project lists: one column that can't be widened. */
+    ul.item-list { grid-template-columns: minmax(0, 1fr); }
+
+    /* Projects: the badges go under the title. */
+    ul.project-list li a { grid-template-columns: minmax(0, 1fr); }
+
+    /* Reports: the toolbar scrolls away instead of pinning two rows. */
+    .report-bar { position: static; }
+    .markdown-body code { overflow-wrap: anywhere; }
+}

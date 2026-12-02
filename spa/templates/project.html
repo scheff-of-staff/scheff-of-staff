@@ -418,8 +418,8 @@
             background: var(--color-card-bg);
             color: var(--color-text-main);
         }
-        .capture-controls .badge-prio,
-        .capture-controls .badge-due {
+        .card-pills .badge-prio,
+        .card-pills .badge-due {
             font-size: 0.75rem;
             padding: 0.25em 0.75em;
             border-radius: var(--radius-full);
@@ -427,13 +427,13 @@
             color: var(--color-text-muted);
             font-weight: 600;
         }
-        .capture-controls .badge-prio.high { background: #DC2626; color: #fff; }
-        .capture-controls .badge-prio.med  { background: #F59E0B; color: #fff; }
-        .capture-controls .badge-prio.low  { background: #94a3b8; color: #fff; }
-        .capture-controls .badge-due.overdue { background: #DC2626; color: #fff; }
-        .capture-controls .badge-due.today   { background: #EA580C; color: #fff; }
-        .capture-controls .badge-due.soon    { background: #F59E0B; color: #fff; }
-        .capture-controls .badge-due.later   { background: #e4ecf3; color: #2f4a63; }
+        .card-pills .badge-prio.high { background: #DC2626; color: #fff; }
+        .card-pills .badge-prio.med  { background: #F59E0B; color: #fff; }
+        .card-pills .badge-prio.low  { background: #94a3b8; color: #fff; }
+        .card-pills .badge-due.overdue { background: #DC2626; color: #fff; }
+        .card-pills .badge-due.today   { background: #EA580C; color: #fff; }
+        .card-pills .badge-due.soon    { background: #F59E0B; color: #fff; }
+        .card-pills .badge-due.later   { background: #e4ecf3; color: #2f4a63; }
 
         /* Quick action buttons — match today.html. */
         .capture-controls .quick-action { display: inline-flex; }
@@ -604,6 +604,7 @@
         #detail-content .close-btn:focus { outline: none; }
         #detail-content .close-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
     </style>
+    <link rel="stylesheet" href="/static/site.css">
 </head>
 <body>
     <header class="site">
