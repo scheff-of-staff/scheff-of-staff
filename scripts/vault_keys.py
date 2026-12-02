@@ -16,12 +16,14 @@
 
     python3 scripts/vault_keys.py fill [--keys vault_a,vault_b]
         An existing vault.yml. Generates keys that are missing or still
-        placeholders, including keys a new release adds and keys the
-        Ansible templates use. Asks only for setup values that are still
+        placeholders, including keys a new release adds to the secrets
+        catalog. Asks only for setup values that are still
         placeholders. Never changes a value that is set. --keys
         generates named optional tokens (e.g. vault_writer_api_token,
         which is empty, and so off, until you ask for it).
 
+Which keys are generated, asked for, or added later comes from the
+secrets catalog (config/secrets.toml, read by scripts/secrets_catalog.py).
 Values are never printed, and never written to disk unencrypted: the
 plain text passes between ansible-vault and this script through pipes,
 and the vault password reaches ansible-vault through a pipe too. A new
@@ -55,32 +57,31 @@ class VaultError(Exception):
     pass
 
 
-SETUP = {
-    "vault_scheff_user": "Sudo user on the server",
-    "vault_scheff_timezone": "Timezone (IANA, e.g. Europe/London)",
-    "vault_tailnet_name": "Tailnet name (e.g. tail1234.ts.net)",
-    "vault_scheff_hostname": "Server's Tailscale host name",
-    "vault_ssh_public_keys": "Your SSH public key (one line)",
-}
-PROVIDER = {
-    "vault_openai_api_key": "OpenAI API key",
-    "vault_anthropic_api_key": "Anthropic API key",
-    "vault_gemini_api_key": "Gemini API key",
-    "vault_huggingface_api_key": "Hugging Face API key",
-    "vault_tavily_api_key": "Tavily API key (web search for research)",
-    "vault_intake_gmail_client_id": "Gmail OAuth client ID (mail intake)",
-    "vault_intake_gmail_client_secret": "Gmail OAuth client secret (mail intake)",
-}
-LATER = {
-    "vault_tailscale_authkey": "Tailscale admin console → Settings → Keys (only for an unattended join)",
-    "vault_n8n_api_key": "n8n → Settings → n8n API, after the first deploy",
-    "vault_openwebui_api_key": "Open WebUI → Settings → Account → API keys, after the first deploy",
-    "vault_intake_gmail_refresh_token": "`make auth` in the scheff-intake repository",
-}
+def _load_catalog_module():
+    name = "secrets_catalog"
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / "secrets_catalog.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[name] = mod
+        spec.loader.exec_module(mod)
+    return sys.modules[name]
+
+
+catalog_mod = _load_catalog_module()
+_CATALOG = catalog_mod.load()
+_SECRETS = list(_CATALOG.secrets.values())
+
+# vault key -> what vault-init asks (setup values, then provider keys)
+SETUP = dict(_CATALOG.settings)
+PROVIDER = {s.vault: s.prompt for s in _SECRETS if s.prompt}
+# vault key -> where to get it: made in another tool after setup.
+LATER = {s.vault: s.where for s in _SECRETS if s.where}
 # Tokens that switch an optional API on. Empty means off, so they are
 # generated only when asked for by name (least privilege).
-OPTIONAL = {"vault_writer_api_token"}
+OPTIONAL = {s.vault for s in _SECRETS if s.kind == "generated" and s.required == "optional"}
+GENERATED = {s.vault for s in _SECRETS if s.kind == "generated"}
 
+# A key that isn't in the catalog yet: generated if its name says so.
 GENERATED_NAME = re.compile(r"(token|password|master_key|encryption_key|secret_key)$")
 
 
@@ -93,7 +94,7 @@ def classify(key: str) -> str:
         return "later"
     if key in OPTIONAL:
         return "optional"
-    if GENERATED_NAME.search(key):
+    if key in GENERATED or GENERATED_NAME.search(key):
         return "generate"
     return "other"
 
@@ -103,11 +104,7 @@ def generate_value() -> str:
     return secrets.token_hex(24)
 
 
-def is_placeholder(value: str | list) -> bool:
-    if isinstance(value, list):
-        return not value or any(is_placeholder(v) for v in value)
-    return (value == "change-me" or "REPLACE-WITH" in value or "replace-me" in value.lower()
-            or bool(re.fullmatch(r"(tskey-auth-)?your-[a-z0-9-]+-here", value)))
+is_placeholder = catalog_mod.is_placeholder
 
 
 # ── reading and writing the YAML text (keeps comments and order) ──────
@@ -314,15 +311,11 @@ def write_encrypted(path: Path, text: str, password: str) -> None:
 # ── commands ──────────────────────────────────────────────────────────
 
 def template_text() -> str:
-    """The vault template, plus any generated key the Ansible templates
-    use that the template lacks (check_secrets.py finds those)."""
+    """The vault template, plus any generated catalog key the template
+    lacks (tests keep the two in step; this covers a local edit)."""
     text = EXAMPLE.read_text()
-    spec = importlib.util.spec_from_file_location("check_secrets", ROOT / "scripts" / "check_secrets.py")
-    cs = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(cs)
-    for key in sorted(cs.ansible_refs(ROOT / "ansible") - set(parse_values(text))):
-        if classify(key) == "generate":
-            text = set_value(text, key, "change-me")
+    for key in sorted(GENERATED - OPTIONAL - set(parse_values(text))):
+        text = set_value(text, key, "change-me")
     return text
 
 
