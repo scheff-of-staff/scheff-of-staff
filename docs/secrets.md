@@ -1,8 +1,7 @@
 # Secrets management (design)
 
-Status: **proposed**; the main choices were made on 2026-11-29 (see
-[Decisions](#decisions-2026-11-29)). Discuss the rest on the pull
-request that adds this file.
+Status: **accepted** (see [Decisions](#decisions)). S1 is in #23; S2
+is next. LiteLLM's admin UI port is chosen when S2 builds it.
 
 Today every secret lives in one Ansible vault file on the controller
 (`ansible/group_vars/control_plane/vault.yml`, gitignored). `make
@@ -165,13 +164,16 @@ vault key, and `vault.yml.example` declares exactly its keys.
     that ties it to this machine, so a copied disk or backup alone
     can't open the store. Without one it falls back to a root-only
     host key.
-  - the **recovery key**, which the operator keeps offline (password
-    manager or paper). It's the only value ever shown: once, at
-    first setup, in the operator's own terminal.
+  - the **recovery key**, which the operator keeps in a password
+    manager. It's the only value ever shown: once, at first setup, in
+    the operator's own terminal.
 - **Written atomically:** to a temporary file, flushed, then renamed.
   A crash mid-write leaves the old store.
 - **Backed up** with the rest of `backups/`. It's ciphertext, and
   restoring it on a new server needs the recovery key.
+- **A second copy on the controller:** each deploy fetches the
+  encrypted store into a gitignored folder there, so a lost server can
+  be restored from the controller and the recovery key.
 - **Activity log** next to it: name, action, time, result. No values.
 
 ## Provider keys stay with the gateway
@@ -190,11 +192,11 @@ the keys with the gateway and doesn't touch the store or the catalog.
 - **The admin UI** is tailnet-only behind Tailscale Serve, bound to
   loopback, with its own login. It's a new admin surface, so it gets
   its own entry in security.md.
-- **Settled when this step is built:** which port it gets (8445, from
-  the June plan, is now the writer's), and whether models stay in
-  `config/litellm` and point at stored credentials or move into the UI.
-  Keeping them in the config file is preferred, so the model list stays
-  reviewable in git.
+- **Models stay in `config/litellm`,** so the model list stays
+  reviewable in git. Each model points at a credential stored in
+  LiteLLM; only the keys live in the admin UI.
+- **Its port** is chosen when S2 builds it: the next free Tailscale
+  Serve port (8445, from the June plan, is now the writer's).
 
 ## The package
 
@@ -244,7 +246,9 @@ ssh -L 8765:127.0.0.1:8765 <server> 'cd /opt/scheff-of-staff && make connect-mai
    counts, as `scheff-intake check` does. If that fails, the token is
    not kept.
 5. **Adds the source** to intake's sources file on the server, renders
-   and recreates intake.
+   and recreates intake. From S3 the server owns that file (mailboxes
+   and routes: addresses, not secrets); the controller's
+   `.intake-sources.json` and the deploy step that copies it go away.
 
 It reports success only after the test read. That covers friction
 points 1, 2, 3 and 5 from adding the second mailbox.
@@ -298,7 +302,10 @@ Pull-based auto-deploy, when it comes, calls the same render.
 | **S3** | Guided flows. `connect-mailbox` (consent on the server, test read, sources file on the server), rotation handlers. operations.md's add-a-mailbox steps shrink to one command. | clipboard, order, untested tokens, recreates |
 | **S4** | Several hosts. Per-host `secrets.env` with only the values that host's services use (`used_by`), for packages on separate hosts and auto-deploy. | node split |
 
-Later, maybe: a read-only Secrets page in the SPA (status, never values).
+Later, maybe: a Secrets page in the SPA. It starts as status only (set
+or missing, length, when set), never a value and no way to change one.
+Setting values there can follow once the web UI has proper sign-in; see
+[Security](#security).
 
 ## Alternatives considered
 
@@ -324,8 +331,12 @@ Later, maybe: a read-only Secrets page in the SPA (status, never values).
   operator user: the same exposure as today's `.env`. Compose still
   gives each container only its own variables.
 - **Who can change a value:** the operator, on the server, over SSH on
-  the tailnet. There's no network API in S2–S3, and a later SPA page
-  would be read-only.
+  the tailnet. There's no network API in S2–S3, and the SPA shows
+  status only. Setting a value from the web UI isn't ruled out: once
+  the UI has proper sign-in (and asks again for this action), an
+  endpoint can call the same command, which already takes values on
+  stdin and never as arguments. So S2–S4 keep every check in the
+  command itself, not in the make targets around it.
 - **Consent listener:** server loopback only, one consent, random
   state and PKCE, then it exits.
 - **Provider keys:** in LiteLLM's database, encrypted with its salt
@@ -357,7 +368,9 @@ Later, maybe: a read-only Secrets page in the SPA (status, never values).
 - **Import:** from a fixture vault, every key maps across and unknown
   keys are reported by name.
 
-## Decisions (2026-11-29)
+## Decisions
+
+2026-11-29:
 
 1. **Storage:** the age-encrypted store on the server.
 2. **Package:** `scheff-secrets` is its own package, released as
@@ -365,17 +378,15 @@ Later, maybe: a read-only Secrets page in the SPA (status, never values).
 3. **Provider keys:** stay with the model gateway (LiteLLM, in its own
    database) for now. A different gateway later takes them along.
 
-## Open questions
+2026-12-01:
 
-1. **Recovery key:** where does the operator keep it? And should the
-   controller also keep a copy of the encrypted store, as a second
-   backup?
-2. **Intake's sources file** (mailboxes and routes: addresses, not
-   secrets) moves to the server in S3, since the connect flow writes
-   it. Agreed?
-3. **Setting values in the SPA:** never (command only), or later,
-   behind signing in again?
-4. **LiteLLM's admin UI port**, and models in the config file or the
-   UI ([above](#provider-keys-stay-with-the-gateway)).
-
-S1, the catalog, is in #23. S2 (the store and the `scheff-secrets` package) is next.
+4. **Recovery key:** kept in the operator's password manager. The
+   controller also keeps a copy of the encrypted store, fetched at each
+   deploy ([The store](#the-store)).
+5. **Intake's sources file** moves to the server in S3, since the
+   connect flow writes it ([Connect a mailbox](#connect-a-mailbox)).
+6. **The SPA shows status only** for now: no values, no changes. Setting
+   values there may come once the web UI has proper sign-in, so the
+   design must not rule it out ([Security](#security)).
+7. **LiteLLM:** models stay in `config/litellm`; only the keys go in its
+   admin UI. Its port is chosen when S2 builds it.
