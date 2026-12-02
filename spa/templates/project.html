@@ -626,25 +626,14 @@
         <section class="card">
             <div class="card-header">
                 <h2>{{.Title}}</h2>
-                <span class="project-status">
-                    <span class="badge-status {{.Status}}">{{.Status}}</span>
-                    <form hx-post="/api/update-project"
-                          hx-target="next .status-result"
-                          hx-swap="innerHTML"
-                          hx-trigger="change">
-                        <input type="hidden" name="slug" value="{{.Slug}}">
-                        <select name="status" title="Active = currently working on. Paused = stepping away with intent to return; still shows in the capture picker. Done = completed; hidden from the picker. Archived = shelved, no longer relevant; also hidden.">
-                            <option value="active"   {{if eq .Status "active"}}selected{{end}}>Active</option>
-                            <option value="done"     {{if eq .Status "done"}}selected{{end}}>Done</option>
-                            <option value="paused"   {{if eq .Status "paused"}}selected{{end}}>Paused</option>
-                            <option value="archived" {{if eq .Status "archived"}}selected{{end}}>Archived</option>
-                        </select>
-                    </form>
-                    <span class="status-result"></span>
-                </span>
+                {{template "project-status" (dict "Slug" .Slug "Status" .Status "Note" "")}}
             </div>
             {{if .Research}}
-            <section class="research-panel" aria-label="Research request">
+            {{/* While the runner works, the panel fetches itself every
+                 30s; a finished panel comes back without the trigger. */}}
+            <section class="research-panel" id="research-panel" aria-label="Research request"{{if eq .Research.Status "requested" "researching" "reporting" "validating" "revising"}}
+                     hx-get="/project?slug={{.Slug}}" hx-trigger="every 30s"
+                     hx-select="#research-panel" hx-swap="outerHTML"{{end}}>
                 <div class="research-row">
                     <span class="research-label">Research</span>
                     {{if .Research.Status}}<span class="badge-kind {{.Research.Status}}" title="Fine-grained research state (docs/research-network.md §4.1). awaiting-input means the agent is blocked on you.">{{.Research.Status}}</span>{{end}}
@@ -662,7 +651,7 @@
                 {{end}}
                 {{if .Research.ReportPath}}<p class="research-report"><a href="/report?slug={{.Slug}}">Read the report →</a>{{if .Research.FindingsCount}} <span class="research-counts">{{.Research.FindingsCount}} findings{{if .Research.SourcesCount}} · {{.Research.SourcesCount}} sources{{end}}</span>{{end}}</p>{{end}}
                 {{if eq .Research.Status "requested"}}<p class="research-hint">Queued — the runner picks this up within a couple of minutes.</p>{{end}}
-                {{if eq .Research.Status "researching" "reporting" "validating" "revising"}}<p class="research-hint">Research in progress — refresh in a few minutes.</p>{{end}}
+                {{if eq .Research.Status "researching" "reporting" "validating" "revising"}}<p class="research-hint">Research in progress — this panel updates by itself.</p>{{end}}
                 {{if eq .Research.Status "failed" "parked-budget"}}<p class="research-hint">Stopped — see the Log below for the reason. To retry, fix the cause and set <code>research_status: requested</code>.</p>{{end}}
             </section>
             {{end}}
@@ -687,6 +676,27 @@
             </details>
         </section>
 
+        {{/* The project's status badge and select. A change swaps this
+             whole block (handleUpdateProject). */}}
+        {{define "project-status"}}
+                <span class="project-status">
+                    <span class="badge-status {{.Status}}">{{.Status}}</span>
+                    <form hx-post="/api/update-project"
+                          hx-target="closest .project-status"
+                          hx-swap="outerHTML"
+                          hx-trigger="change">
+                        <input type="hidden" name="slug" value="{{.Slug}}">
+                        <select name="status" title="Active = currently working on. Paused = stepping away with intent to return; still shows in the capture picker. Done = completed; hidden from the picker. Archived = shelved, no longer relevant; also hidden.">
+                            <option value="active"   {{if eq .Status "active"}}selected{{end}}>Active</option>
+                            <option value="done"     {{if eq .Status "done"}}selected{{end}}>Done</option>
+                            <option value="paused"   {{if eq .Status "paused"}}selected{{end}}>Paused</option>
+                            <option value="archived" {{if eq .Status "archived"}}selected{{end}}>Archived</option>
+                        </select>
+                    </form>
+                    <span class="status-result" aria-live="polite">{{.Note}}</span>
+                </span>
+        {{end}}
+
         {{define "project-capture-row"}}
         {{$st := status .FrontMatter}}
         {{$pr := priority .FrontMatter}}
@@ -694,7 +704,7 @@
         {{$cat := fmField .FrontMatter "category"}}
         {{$title := .Title}}
         {{$excerpt := .Excerpt}}
-        <li class="cat-{{$cat}}{{if eq $st "done"}} done{{end}}">
+        <li class="cat-{{$cat}}{{if eq $st "done"}} done{{end}}" hx-vals='{"row":"project"}'>
             <a hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-on::after-swap="showDetailModal()" hx-swap="innerHTML">
                 <div class="card-top">
                     {{with $cat}}<span class="badge cat-{{.}}">{{.}}</span>{{end}}
@@ -709,30 +719,30 @@
             </div>
             <div class="capture-controls">
                 {{if eq $st "done"}}
-                    <form class="quick-action" hx-post="/api/update-capture" hx-target="next .status-result" hx-swap="innerHTML">
+                    <form class="quick-action" hx-post="/api/update-capture" hx-target="closest li" hx-swap="outerHTML">
                         <input type="hidden" name="capture_path" value="{{.RelPath}}">
                         <button type="submit" name="status" value="open" class="quick reopen" title="Reopen">↺</button>
                     </form>
                 {{else}}
-                    <form class="quick-action" hx-post="/api/update-capture" hx-target="next .status-result" hx-swap="innerHTML">
+                    <form class="quick-action" hx-post="/api/update-capture" hx-target="closest li" hx-swap="outerHTML">
                         <input type="hidden" name="capture_path" value="{{.RelPath}}">
                         <button type="submit" name="status" value="done" class="quick done" title="Mark done">✓</button>
                     </form>
                     {{if eq $st "open"}}
-                    <form class="quick-action" hx-post="/api/update-capture" hx-target="next .status-result" hx-swap="innerHTML">
+                    <form class="quick-action" hx-post="/api/update-capture" hx-target="closest li" hx-swap="outerHTML">
                         <input type="hidden" name="capture_path" value="{{.RelPath}}">
                         <button type="submit" name="status" value="deferred" class="quick defer" title="Defer">⏸</button>
                     </form>
                     {{else}}
-                    <form class="quick-action" hx-post="/api/update-capture" hx-target="next .status-result" hx-swap="innerHTML">
+                    <form class="quick-action" hx-post="/api/update-capture" hx-target="closest li" hx-swap="outerHTML">
                         <input type="hidden" name="capture_path" value="{{.RelPath}}">
                         <button type="submit" name="status" value="open" class="quick reopen" title="Reopen">↺</button>
                     </form>
                     {{end}}
                 {{end}}
                 <form hx-post="/api/update-capture"
-                      hx-target="next .status-result"
-                      hx-swap="innerHTML"
+                      hx-target="closest li"
+                      hx-swap="outerHTML"
                       hx-trigger="change">
                     <input type="hidden" name="capture_path" value="{{.RelPath}}">
                     <select name="status" title="Open = live, Done = finished (stamps done_at), Deferred = set aside, Future = long-horizon, TBD = undecided. See /help for detail.">
@@ -743,7 +753,7 @@
                         <option value="tbd" {{if eq $st "tbd"}}selected{{end}}>TBD</option>
                     </select>
                 </form>
-                <span class="status-result"></span>
+                <span class="status-result" aria-live="polite">{{.Note}}</span>
             </div>
         </li>
         {{end}}

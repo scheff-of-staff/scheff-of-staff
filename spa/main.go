@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"embed"
 	"errors"
@@ -293,6 +294,17 @@ type listView struct {
 	// data-mtime on the <li> so the client-side date filter can compare
 	// against a range without an extra API call.
 	MTimeISO string
+	// Note is what the last action on this row did ("Status: done."),
+	// shown in the row's result slot after an in-place swap. Empty on
+	// a normal page render.
+	Note template.HTML
+}
+
+// rowView is an Active inbox row: a capture plus the projects its
+// link pickers offer.
+type rowView struct {
+	listView
+	Projects []vault.ProjectMeta
 }
 
 // handleDashboard renders / — the editorial cockpit. Loads the
@@ -430,25 +442,31 @@ func (a *app) handleInbox(w http.ResponseWriter, r *http.Request) {
 		data.Summaries = toListViews(sums)
 	}
 
-	if projects, err := a.scanner.ListProjects(); err != nil {
-		log.Printf("list projects: %v", err)
-	} else {
-		// Picker only offers projects that are reasonable link targets.
-		// Done / archived projects are hidden — reopen via /project to surface them.
-		pickable := make([]vault.ProjectMeta, 0, len(projects))
-		for _, p := range projects {
-			if p.Status == "active" || p.Status == "paused" {
-				pickable = append(pickable, p)
-			}
-		}
-		data.Projects = pickable
-	}
+	data.Projects = a.pickableProjects()
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	if err := a.templates.ExecuteTemplate(w, "inbox.html", data); err != nil {
 		log.Printf("execute inbox.html: %v", err)
 	}
+}
+
+// pickableProjects lists the projects a capture can be linked to:
+// active and paused only. Done / archived are hidden; reopen one via
+// /project to make it a target again.
+func (a *app) pickableProjects() []vault.ProjectMeta {
+	projects, err := a.scanner.ListProjects()
+	if err != nil {
+		log.Printf("list projects: %v", err)
+		return nil
+	}
+	pickable := make([]vault.ProjectMeta, 0, len(projects))
+	for _, p := range projects {
+		if p.Status == "active" || p.Status == "paused" {
+			pickable = append(pickable, p)
+		}
+	}
+	return pickable
 }
 
 // validProjectSlug matches the same shape capture_resolve.json
@@ -583,6 +601,7 @@ func (a *app) handleResearchCreate(w http.ResponseWriter, r *http.Request) {
 		writeFragmentError(w, "Research was created but the workflow returned no slug; check Projects.")
 		return
 	}
+	w.Header().Set("HX-Trigger", "projects-changed")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = fmt.Fprintf(w, `<div class="form-result ok">Started <a href="/project?slug=%s">%s</a> — the runner picks it up within a couple of minutes.</div>`,
 		template.HTMLEscapeString(slug), template.HTMLEscapeString(title))
@@ -924,7 +943,7 @@ func (a *app) handleReindexVault(w http.ResponseWriter, r *http.Request) {
 	if msg == "" {
 		msg = "Re-index complete."
 	}
-	writeFragmentOK(w, msg, 0)
+	writeFragmentOK(w, msg)
 }
 
 // handleHelp renders /help — a one-screen reference of the key
@@ -1041,11 +1060,12 @@ func (a *app) handleCapture(w http.ResponseWriter, r *http.Request) {
 
 	category, _ := resp["category"].(string)
 	filename, _ := resp["filename"].(string)
+	// The inbox refreshes its Active list on this event; the message
+	// stays under the capture box.
+	w.Header().Set("HX-Trigger", "captures-changed")
 	writeFragmentOK(w,
 		fmt.Sprintf("Captured as <em>%s</em> → <code>%s</code>",
-			templateEscape(category), templateEscape(filename)),
-		2,
-	)
+			templateEscape(category), templateEscape(filename)))
 }
 
 // handleResolveCapture proxies a project-suggestion banner action to
@@ -1069,17 +1089,17 @@ func (a *app) handleResolveCapture(w http.ResponseWriter, r *http.Request) {
 	description := strings.TrimSpace(r.PostFormValue("description"))
 
 	if capturePath == "" {
-		writeFragmentError(w, "Missing capture path.")
+		writeRowError(w, "resolve-result", "Missing capture path.")
 		return
 	}
 	switch action {
 	case "confirm", "change", "new", "reject":
 	default:
-		writeFragmentError(w, "Unknown action.")
+		writeRowError(w, "resolve-result", "Unknown action.")
 		return
 	}
 	if action != "reject" && slug == "" {
-		writeFragmentError(w, "Pick a project slug first.")
+		writeRowError(w, "resolve-result", "Pick a project slug first.")
 		return
 	}
 	// Defensive caps — workflow truncates description anyway.
@@ -1093,7 +1113,7 @@ func (a *app) handleResolveCapture(w http.ResponseWriter, r *http.Request) {
 
 	if _, err := a.forwarder.ResolveCapture(ctx, capturePath, action, slug, description); err != nil {
 		log.Printf("forward resolve-capture: %v", err)
-		writeFragmentError(w, "n8n rejected the resolve. Check workflow is active.")
+		writeRowError(w, "resolve-result", "n8n rejected the resolve. Check workflow is active.")
 		return
 	}
 
@@ -1108,7 +1128,7 @@ func (a *app) handleResolveCapture(w http.ResponseWriter, r *http.Request) {
 	case "reject":
 		msg = "Capture marked unfiled."
 	}
-	writeFragmentOK(w, msg, 2)
+	a.writeCaptureRow(w, r.PostFormValue("row"), capturePath, msg, "resolve-result")
 }
 
 // handleUpdateCapture proxies a status / due / priority change to the
@@ -1133,18 +1153,18 @@ func (a *app) handleUpdateCapture(w http.ResponseWriter, r *http.Request) {
 	priority := strings.ToLower(strings.TrimSpace(r.PostFormValue("priority")))
 
 	if capturePath == "" {
-		writeFragmentError(w, "Missing capture path.")
+		writeRowError(w, "status-result", "Missing capture path.")
 		return
 	}
 	if status == "" && due == "" && priority == "" {
-		writeFragmentError(w, "Nothing to update.")
+		writeRowError(w, "status-result", "Nothing to update.")
 		return
 	}
 	if status != "" {
 		switch status {
 		case "open", "done", "deferred", "future", "tbd":
 		default:
-			writeFragmentError(w, "Unknown status.")
+			writeRowError(w, "status-result", "Unknown status.")
 			return
 		}
 	}
@@ -1154,7 +1174,7 @@ func (a *app) handleUpdateCapture(w http.ResponseWriter, r *http.Request) {
 
 	if _, err := a.forwarder.UpdateCapture(ctx, capturePath, status, due, priority); err != nil {
 		log.Printf("forward update-capture: %v", err)
-		writeFragmentError(w, "n8n rejected the update. Check workflow is active.")
+		writeRowError(w, "status-result", "n8n rejected the update. Check workflow is active.")
 		return
 	}
 
@@ -1167,7 +1187,7 @@ func (a *app) handleUpdateCapture(w http.ResponseWriter, r *http.Request) {
 	case priority != "":
 		msg = "Priority updated."
 	}
-	writeFragmentOK(w, msg, 2)
+	a.writeCaptureRow(w, r.PostFormValue("row"), capturePath, msg, "status-result")
 }
 
 // handleUpdateProject proxies a project status change to the n8n
@@ -1188,20 +1208,20 @@ func (a *app) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 	status := strings.ToLower(strings.TrimSpace(r.PostFormValue("status")))
 
 	if !validProjectSlug.MatchString(slug) {
-		writeFragmentError(w, "Invalid project slug.")
+		writeRowError(w, "status-result", "Invalid project slug.")
 		return
 	}
 	if r.PostForm.Has("body") {
-		writeFragmentError(w, "Project bodies are edited in the writer now.")
+		writeRowError(w, "status-result", "Project bodies are edited in the writer now.")
 		return
 	}
 	switch status {
 	case "active", "done", "paused", "archived":
 	case "":
-		writeFragmentError(w, "Nothing to update.")
+		writeRowError(w, "status-result", "Nothing to update.")
 		return
 	default:
-		writeFragmentError(w, "Unknown status.")
+		writeRowError(w, "status-result", "Unknown status.")
 		return
 	}
 
@@ -1209,10 +1229,18 @@ func (a *app) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	if _, err := a.forwarder.UpdateProject(ctx, slug, status, ""); err != nil {
 		log.Printf("forward update-project: %v", err)
-		writeFragmentError(w, "n8n rejected the update. Check workflow is active.")
+		writeRowError(w, "status-result", "n8n rejected the update. Check workflow is active.")
 		return
 	}
-	writeFragmentOK(w, fmt.Sprintf("Project status: <strong>%s</strong>.", templateEscape(status)), 2)
+	note := fmt.Sprintf("Project status: <strong>%s</strong>.", templateEscape(status))
+	if body, err := a.scanner.LoadProject(slug); err == nil {
+		status = vault.ProjectStatus(body.FrontMatter)
+	} else {
+		log.Printf("reload project %q: %v", slug, err)
+	}
+	a.writeFragmentTemplate(w, "project-status", map[string]any{
+		"Slug": slug, "Status": status, "Note": template.HTML(note),
+	}, "status-result")
 }
 
 // handleArticleRedirect sends the old /article?slug=… editor URL to the
@@ -1306,9 +1334,9 @@ func plural(n int) string {
 }
 
 // handleRefreshBrief triggers a fresh morning-brief run. The workflow
-// takes 10-20 seconds (LLM call), so the response is "kicking off…"
-// and the page is reloaded after a longer delay to surface the new
-// brief.
+// takes 10-20 seconds (LLM call) and has written the brief when it
+// answers; the brief-refreshed event tells the inbox and the
+// dashboard to fetch their brief sections again.
 func (a *app) handleRefreshBrief(w http.ResponseWriter, r *http.Request) {
 	// hours window stays at 24 for now. Future: accept a query param.
 	const hours = 24
@@ -1323,11 +1351,10 @@ func (a *app) handleRefreshBrief(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	filename, _ := resp["filename"].(string)
+	w.Header().Set("HX-Trigger", "brief-refreshed")
 	writeFragmentOK(w,
 		fmt.Sprintf("New brief: <code>%s</code>",
-			templateEscape(filename)),
-		2,
-	)
+			templateEscape(filename)))
 }
 
 // Attachment upload / serve endpoints. Two paths:
@@ -1373,16 +1400,61 @@ func (a *app) handleAttachment(w http.ResponseWriter, r *http.Request) {
 // client-side reload after `reloadSec` seconds. Pass reloadSec <= 0
 // to skip the reload (used by the article surface so a save mid-edit
 // doesn't blow away the operator's cursor and scroll position).
-func writeFragmentOK(w http.ResponseWriter, html string, reloadSec int) {
+func writeFragmentOK(w http.ResponseWriter, html string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if reloadSec <= 0 {
-		_, _ = fmt.Fprintf(w, `<div class="form-result ok">%s</div>`, html)
+	_, _ = fmt.Fprintf(w, `<div class="form-result ok">%s</div>`, html)
+}
+
+// writeRowError answers a failed row action. The form targets its
+// whole row, so the response is re-aimed at the result slot next to
+// the control (resultClass): the row stays as it was and the message
+// lands where the operator tapped.
+func writeRowError(w http.ResponseWriter, resultClass, msg string) {
+	w.Header().Set("HX-Retarget", "next ."+resultClass)
+	w.Header().Set("HX-Reswap", "innerHTML")
+	writeFragmentError(w, msg)
+}
+
+// writeCaptureRow answers a successful capture action with the
+// capture's row, re-read from the vault (the workflow has written the
+// change by the time it answers), so it swaps in place: same spot in
+// the list, new state, note in its result slot. row picks the row
+// template: active (inbox Active, with the link pickers), project
+// (a project page), or anything else for the inbox's Parked/Done.
+func (a *app) writeCaptureRow(w http.ResponseWriter, row, relPath, note, resultClass string) {
+	it, err := a.scanner.ItemByRelPath(relPath)
+	if err != nil {
+		// The change went through; only the redraw failed.
+		log.Printf("reload capture row: %v", err)
+		w.Header().Set("HX-Retarget", "next ."+resultClass)
+		w.Header().Set("HX-Reswap", "innerHTML")
+		writeFragmentOK(w, note)
 		return
 	}
-	_, _ = fmt.Fprintf(w,
-		`<div class="form-result ok">%s</div>
-<script>setTimeout(function(){ window.location.reload(); }, %d000);</script>`,
-		html, reloadSec)
+	lv := toListViews([]vault.Item{*it})[0]
+	lv.Note = template.HTML(note) //nolint:gosec // note is built from templateEscape'd values
+	switch row {
+	case "active":
+		a.writeFragmentTemplate(w, "active-row", rowView{listView: lv, Projects: a.pickableProjects()}, resultClass)
+	case "project":
+		a.writeFragmentTemplate(w, "project-capture-row", lv, resultClass)
+	default:
+		a.writeFragmentTemplate(w, "capture-row", lv, resultClass)
+	}
+}
+
+// writeFragmentTemplate renders one {{define}} as the response. If
+// rendering fails, the operator gets a message at the control instead
+// of half a row.
+func (a *app) writeFragmentTemplate(w http.ResponseWriter, name string, data any, resultClass string) {
+	var buf bytes.Buffer
+	if err := a.templates.ExecuteTemplate(&buf, name, data); err != nil {
+		log.Printf("execute %s: %v", name, err)
+		writeRowError(w, resultClass, "Saved, but the page couldn't redraw it. Reload to see it.")
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(buf.Bytes())
 }
 
 func writeFragmentError(w http.ResponseWriter, msg string) {
@@ -1483,6 +1555,11 @@ var templateFuncs = template.FuncMap{
 	// render 1-based rank numbers over a 0-based range index
 	// ({{add $i 1}}).
 	"add": func(a, b int) int { return a + b },
+	// activeRow pairs an Active inbox row with the projects its link
+	// pickers offer ({{template "active-row" (activeRow . $.Projects)}}).
+	"activeRow": func(lv listView, projects []vault.ProjectMeta) rowView {
+		return rowView{listView: lv, Projects: projects}
+	},
 	// dict builds a map from alternating key/value args so we can pass
 	// keyword-style params into sub-templates ({{template "x" (dict
 	// "Label" "Active" "Items" .Active)}}). Standard html/template

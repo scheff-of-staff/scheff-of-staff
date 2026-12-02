@@ -615,6 +615,33 @@ func (s *Scanner) ReadByRelPath(relPath string) (*Body, error) {
 	return readBody(abs, relPath)
 }
 
+// ItemByRelPath loads one file's list entry (front matter, title,
+// excerpt, mtime) the way list() builds each row, so a handler can
+// re-render a single row after a change. Same path rules as
+// ReadByRelPath.
+func (s *Scanner) ItemByRelPath(relPath string) (*Item, error) {
+	abs, err := s.safeJoin(relPath)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		return nil, err
+	}
+	fm, title, excerpt, err := parseHeader(abs, filepath.Base(abs))
+	if err != nil {
+		return nil, err
+	}
+	return &Item{
+		RelPath:     filepath.ToSlash(filepath.Clean(relPath)),
+		AbsPath:     abs,
+		Title:       title,
+		Excerpt:     excerpt,
+		ModTime:     info.ModTime(),
+		FrontMatter: fm,
+	}, nil
+}
+
 // list returns every .md file matching `suffix` (e.g. "-morning-brief.md",
 // ".md", "-gmail-summary.md") inside the named subdirectory, sorted by
 // mtime descending. limit==0 means "no limit".
