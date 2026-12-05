@@ -117,6 +117,7 @@
             .report-meta { width: 100%; }
         }
     </style>
+    <link rel="stylesheet" href="/static/site.css">
 </head>
 <body>
     <header class="site">
@@ -130,6 +131,7 @@
             <a href="/search">Search</a>
             <a href="/help">Help</a>
             {{if openWebUIURL}}<a href="{{openWebUIURL}}" class="nav-external" title="Open the sibling OpenWebUI chat surface">Chat ↗</a>{{end}}
+            {{if writerURL}}<a href="{{writerURL}}/" class="nav-external" title="Open the writer: long-form pieces, Transform, chat and sources">Writer ↗</a>{{end}}
         </nav>
     </header>
     <main>

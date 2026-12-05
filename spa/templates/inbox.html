@@ -338,8 +338,8 @@
             background: var(--color-card-bg);
             color: var(--color-text-main);
         }
-        .capture-controls .badge-prio,
-        .capture-controls .badge-due {
+        .card-pills .badge-prio,
+        .card-pills .badge-due {
             font-size: 0.75rem;
             padding: 0.25em 0.75em;
             border-radius: var(--radius-full);
@@ -349,15 +349,15 @@
         }
         /* Priority — saturated colors for high/med so they draw the eye
            the way FocusFlow's HIGH PRIORITY badge does. Low stays muted. */
-        .capture-controls .badge-prio.high { background: #DC2626; color: #fff; }
-        .capture-controls .badge-prio.med  { background: #F59E0B; color: #fff; }
-        .capture-controls .badge-prio.low  { background: #94a3b8; color: #fff; }
+        .card-pills .badge-prio.high { background: #DC2626; color: #fff; }
+        .card-pills .badge-prio.med  { background: #F59E0B; color: #fff; }
+        .card-pills .badge-prio.low  { background: #94a3b8; color: #fff; }
         /* Due — urgency colors: red for overdue, amber for today / soon,
            muted for later. */
-        .capture-controls .badge-due.overdue { background: #DC2626; color: #fff; }
-        .capture-controls .badge-due.today   { background: #EA580C; color: #fff; }
-        .capture-controls .badge-due.soon    { background: #F59E0B; color: #fff; }
-        .capture-controls .badge-due.later   { background: #e4ecf3; color: #2f4a63; }
+        .card-pills .badge-due.overdue { background: #DC2626; color: #fff; }
+        .card-pills .badge-due.today   { background: #EA580C; color: #fff; }
+        .card-pills .badge-due.soon    { background: #F59E0B; color: #fff; }
+        .card-pills .badge-due.later   { background: #e4ecf3; color: #2f4a63; }
 
         /* Quick action buttons (Done / Defer / Reopen) — one-click status
            transitions for the common cases. Sit ahead of the status
@@ -877,6 +877,7 @@
         }
         .saved-interest { font-family: var(--font-mono); }
     </style>
+    <link rel="stylesheet" href="/static/site.css">
 </head>
 <body>
     <header class="site">
