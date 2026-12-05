@@ -12,6 +12,10 @@ Open an issue to discuss an item before starting on it.
   - It makes a fork's first setup a step-by-step task, not a blank file.
 
   Design: [secrets.md](secrets.md) (proposed).
+- **Lists that update in place, pages that fit a phone.** Every list
+  action changes its own row or section without reloading the page,
+  and every page fits a phone screen. Dashboard lists done; then the
+  dashboard on phones, the reader and the writer.
 - **Profile editor.** Edit `06_Reference/profile.md` (name, pronouns,
   background, voice, writing limits) through a validated form instead of
   by hand. Changes go through an API with an explicit save.

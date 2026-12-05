@@ -900,6 +900,7 @@
               hx-post="/api/capture"
               hx-target="#capture-result"
               hx-swap="innerHTML"
+              hx-disabled-elt="find button"
               hx-on::after-request="if(event.detail.successful) this.reset()"
               title="Type a quick note. The LLM will classify it, suggest a project, and extract a due date or priority if the text makes either obvious.">
             <input type="text" name="text" aria-label="Capture" placeholder="Quick capture — what's on your mind?" autocomplete="off" maxlength="4000" required>
@@ -907,39 +908,31 @@
         </form>
         <div id="capture-result"></div>
 
-        {{if .Brief}}
-        <section class="card">
-            <div class="card-header">
-                <h2>{{.Brief.Title}}</h2>
+        <section class="card{{if not .Brief}} empty{{end}}" id="brief-card">
+            <div class="card-header" id="brief-header">
+                <h2>{{if .Brief}}{{.Brief.Title}}{{else}}No morning brief yet{{end}}</h2>
                 <button class="refresh-btn"
                         hx-post="/api/refresh-brief"
                         hx-target="#refresh-result"
                         hx-swap="innerHTML"
                         hx-indicator="this"
-                        hx-confirm="Regenerate today's brief? Takes ~10–20s."
+                        hx-disabled-elt="this"
+                        {{if .Brief}}hx-confirm="Regenerate today's brief? Takes ~10–20s."{{end}}
                         title="Regenerate the morning brief from the last 24h of captures and Gmail summaries. The 7am cron writes a fresh one daily; this is for on-demand regeneration.">
-                    ↻ Refresh
+                    {{if .Brief}}↻ Refresh{{else}}↻ Generate now{{end}}
                 </button>
             </div>
-            <div id="refresh-result"></div>
-            <div class="markdown-body">{{.Brief.HTML}}</div>
-        </section>
-        {{else}}
-        <section class="card empty">
-            <div class="card-header">
-                <h2>No morning brief yet</h2>
-                <button class="refresh-btn"
-                        hx-post="/api/refresh-brief"
-                        hx-target="#refresh-result"
-                        hx-swap="innerHTML"
-                        hx-indicator="this">
-                    ↻ Generate now
-                </button>
+            <div id="refresh-result" aria-live="polite"></div>
+            <div id="brief-body">
+                {{if .Brief}}<div class="markdown-body">{{.Brief.HTML}}</div>
+                {{else}}<p>Or trigger via the smoke-test curl in <code>workflows/README.md</code>.</p>{{end}}
             </div>
-            <div id="refresh-result"></div>
-            <p>Or trigger via the smoke-test curl in <code>workflows/README.md</code>.</p>
         </section>
-        {{end}}
+        {{/* After a regenerate, fetch this page again and swap in only
+             the brief's header and body; the result message stays. */}}
+        <div hidden hx-get="/inbox" hx-trigger="brief-refreshed from:body"
+             hx-select="#brief-body" hx-target="#brief-body" hx-swap="outerHTML"
+             hx-select-oob="#brief-header"></div>
 
         {{if .ReadingTeaser}}
         <a class="reading-teaser" href="/reading" title="Open the Reading page — today's digest, saved bucket, and interest management">
@@ -972,30 +965,30 @@
             {{/* Quick action buttons — one-click status flips for the
                  common cases. Status select stays for the 5-value full set. */}}
             {{if eq $st "done"}}
-                <form class="quick-action" hx-post="/api/update-capture" hx-target="next .status-result" hx-swap="innerHTML">
+                <form class="quick-action" hx-post="/api/update-capture" hx-target="closest li" hx-swap="outerHTML">
                     <input type="hidden" name="capture_path" value="{{.RelPath}}">
                     <button type="submit" name="status" value="open" class="quick reopen" title="Reopen (back to Active)">↺</button>
                 </form>
             {{else}}
-                <form class="quick-action" hx-post="/api/update-capture" hx-target="next .status-result" hx-swap="innerHTML">
+                <form class="quick-action" hx-post="/api/update-capture" hx-target="closest li" hx-swap="outerHTML">
                     <input type="hidden" name="capture_path" value="{{.RelPath}}">
                     <button type="submit" name="status" value="done" class="quick done" title="Mark done">✓</button>
                 </form>
                 {{if eq $st "open"}}
-                <form class="quick-action" hx-post="/api/update-capture" hx-target="next .status-result" hx-swap="innerHTML">
+                <form class="quick-action" hx-post="/api/update-capture" hx-target="closest li" hx-swap="outerHTML">
                     <input type="hidden" name="capture_path" value="{{.RelPath}}">
                     <button type="submit" name="status" value="deferred" class="quick defer" title="Defer (set aside)">⏸</button>
                 </form>
                 {{else}}
-                <form class="quick-action" hx-post="/api/update-capture" hx-target="next .status-result" hx-swap="innerHTML">
+                <form class="quick-action" hx-post="/api/update-capture" hx-target="closest li" hx-swap="outerHTML">
                     <input type="hidden" name="capture_path" value="{{.RelPath}}">
                     <button type="submit" name="status" value="open" class="quick reopen" title="Reopen (back to Active)">↺</button>
                 </form>
                 {{end}}
             {{end}}
             <form hx-post="/api/update-capture"
-                  hx-target="next .status-result"
-                  hx-swap="innerHTML"
+                  hx-target="closest li"
+                  hx-swap="outerHTML"
                   hx-trigger="change">
                 <input type="hidden" name="capture_path" value="{{.RelPath}}">
                 <select name="status" title="Open = live, Done = finished (stamps done_at), Deferred = set aside, Future = long-horizon, TBD = undecided. See /help for detail.">
@@ -1006,7 +999,7 @@
                     <option value="tbd" {{if eq $st "tbd"}}selected{{end}}>TBD</option>
                 </select>
             </form>
-            <span class="status-result"></span>
+            <span class="status-result" aria-live="polite">{{.Note}}</span>
         </div>
         {{end}}
 
@@ -1014,7 +1007,7 @@
         {{$cat := fmField .FrontMatter "category"}}
         {{$title := .Title}}
         {{$excerpt := .Excerpt}}
-        <li class="cat-{{$cat}}{{if eq (status .FrontMatter) "done"}} done{{end}}" data-mtime="{{.MTimeISO}}">
+        <li class="cat-{{$cat}}{{if eq (status .FrontMatter) "done"}} done{{end}}" data-mtime="{{.MTimeISO}}" hx-vals='{"row":"bucket"}'>
             <a hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-on::after-swap="showDetailModal()" hx-swap="innerHTML">
                 <div class="card-top">
                     {{with $cat}}<span class="badge cat-{{.}}">{{.}}</span>{{end}}
@@ -1024,6 +1017,125 @@
                 {{if and $excerpt (ne $excerpt $title)}}<span class="excerpt">{{$excerpt}}</span>{{end}}
             </a>
             {{template "capture-controls" .}}
+        </li>
+        {{end}}
+
+        {{/* An Active row: capture, controls, and the project banner or
+             picker. Takes (activeRow . $.Projects); actions swap the
+             whole row (writeCaptureRow). */}}
+        {{define "active-row"}}
+        {{$cat := fmField .FrontMatter "category"}}
+        {{$title := .Title}}
+        {{$excerpt := .Excerpt}}
+        <li class="cat-{{$cat}}{{if eq (status .FrontMatter) "done"}} done{{end}}" data-mtime="{{.MTimeISO}}" hx-vals='{"row":"active"}'>
+            <a hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-on::after-swap="showDetailModal()" hx-swap="innerHTML">
+                <div class="card-top">
+                    {{with $cat}}<span class="badge cat-{{.}}">{{.}}</span>{{end}}
+                    <span class="mtime">{{.RelativeTime}}</span>
+                </div>
+                <span class="title">{{$title}}</span>
+                {{if and $excerpt (ne $excerpt $title)}}<span class="excerpt">{{$excerpt}}</span>{{end}}
+            </a>
+            {{template "capture-controls" .}}
+            {{if needsResolve .FrontMatter}}
+            {{$sugType := fmField .FrontMatter "project_suggestion_type"}}
+            {{$sugSlug := fmField .FrontMatter "project_suggestion_slug"}}
+            {{$sugDesc := fmField .FrontMatter "project_suggestion_description"}}
+            <div class="resolve-banner">
+                <div class="suggestion">
+                    {{if eq $sugType "existing"}}
+                        Looks like project <strong>{{$sugSlug}}</strong>. Link this capture?
+                    {{else}}
+                        Looks like a new project: <strong>{{$sugSlug}}</strong>{{with $sugDesc}} — {{.}}{{end}}. Create it?
+                    {{end}}
+                </div>
+                <form hx-post="/api/resolve-capture"
+                      hx-target="closest li"
+                      hx-swap="outerHTML">
+                    <input type="hidden" name="capture_path" value="{{.RelPath}}">
+                    <input type="hidden" name="slug" value="{{$sugSlug}}">
+                    <input type="hidden" name="description" value="{{$sugDesc}}">
+                    {{if eq $sugType "existing"}}
+                        <button type="submit" name="action" value="confirm" class="primary" title="Link this capture to the existing project. Appends a one-line entry to the project's Log section.">✓ Link</button>
+                    {{else}}
+                        <button type="submit" name="action" value="new" class="primary" title="Create this as a new project file in 04_Projects/ and link the capture to it.">+ Create &amp; link</button>
+                    {{end}}
+                    <button type="submit" name="action" value="reject" title="Mark the capture as unfiled — clears the suggestion banner without linking to any project.">Dismiss</button>
+                </form>
+                <details title="Pick a different existing project for this capture. Done and archived projects are hidden — reopen them via the project page if you want to link to them.">
+                    <summary>Change…</summary>
+                    <form class="picker"
+                          hx-post="/api/resolve-capture"
+                          hx-target="closest li"
+                          hx-swap="outerHTML">
+                        <input type="hidden" name="capture_path" value="{{.RelPath}}">
+                        {{/* `Projects` is pre-filtered in the handler to active + paused
+                             only. Linking new work to a done/archived project is almost
+                             always a mistake — reopen it via the project page if you
+                             want it back as a target. */}}
+                        {{if .Projects}}
+                        <select name="slug" required>
+                            <option value="">— pick a project —</option>
+                            {{range .Projects}}
+                            <option value="{{.Slug}}">{{.Title}} ({{.Slug}}){{if eq .Status "paused"}} — paused{{end}}</option>
+                            {{end}}
+                        </select>
+                        <button type="submit" name="action" value="change" class="primary">Link</button>
+                        {{else}}
+                        <em>No active projects to link to. Done and archived projects are hidden — reopen one via its project page if you want it back as a target.</em>
+                        {{end}}
+                    </form>
+                </details>
+                <div class="resolve-result"></div>
+            </div>
+            {{else if not (project .FrontMatter)}}
+            {{/* No LLM suggestion AND not yet linked — give the
+                 operator a way to link manually. Same backend
+                 actions (change | new) as the resolve banner,
+                 just always available. */}}
+            <details class="link-to-project" title="The classifier didn't suggest a project for this capture. Pick one manually here.">
+                <summary>Link to a project…</summary>
+                <div class="picker-body">
+                    {{if .Projects}}
+                    <form hx-post="/api/resolve-capture"
+                          hx-target="closest li"
+                          hx-swap="outerHTML">
+                        <input type="hidden" name="capture_path" value="{{.RelPath}}">
+                        <select name="slug" required title="Link this capture to an existing active or paused project.">
+                            <option value="">— pick existing —</option>
+                            {{range .Projects}}
+                            <option value="{{.Slug}}">{{.Title}} ({{.Slug}}){{if eq .Status "paused"}} — paused{{end}}</option>
+                            {{end}}
+                        </select>
+                        <button type="submit" name="action" value="change">Link</button>
+                    </form>
+                    <hr>
+                    {{end}}
+                    <form hx-post="/api/resolve-capture"
+                          hx-target="closest li"
+                          hx-swap="outerHTML"
+                          title="Create a brand-new project file in 04_Projects/ and link this capture to it.">
+                        <input type="hidden" name="capture_path" value="{{.RelPath}}">
+                        <input type="text"
+                               name="slug"
+                               class="new-slug"
+                               required
+                               pattern="[a-z0-9][a-z0-9-]{0,39}"
+                               maxlength="40"
+                               placeholder="new-project-slug"
+                               title="kebab-case: lowercase letters, digits, dashes only. Max 40 chars. e.g. article-local-ai">
+                        <input type="text"
+                               name="description"
+                               class="new-desc"
+                               maxlength="200"
+                               placeholder="(optional) one-line description"
+                               title="Becomes the project's Overview section if provided.">
+                        <button type="submit" name="action" value="new">Create &amp; link</button>
+                    </form>
+                    <div class="resolve-result"></div>
+                </div>
+            </details>
+            {{end}}
         </li>
         {{end}}
 
@@ -1039,126 +1151,15 @@
             <span class="search-hint" id="search-hint"></span>
         </div>
 
-        <section class="list-section">
+        {{/* A quick capture adds a row somewhere in the sorted Active
+             list, so the whole section is fetched again. */}}
+        <div hidden hx-get="/inbox" hx-trigger="captures-changed from:body"
+             hx-select="#active-section" hx-target="#active-section" hx-swap="outerHTML"></div>
+        <section class="list-section" id="active-section">
             <h2>Active <span class="count">{{len .Active}} open</span></h2>
             {{if .Active}}
-            {{$projects := $.Projects}}
             <ul class="item-list">
-                {{range .Active}}
-                {{$cat := fmField .FrontMatter "category"}}
-                {{$title := .Title}}
-                {{$excerpt := .Excerpt}}
-                <li class="cat-{{$cat}}" data-mtime="{{.MTimeISO}}">
-                    <a hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-on::after-swap="showDetailModal()" hx-swap="innerHTML">
-                        <div class="card-top">
-                            {{with $cat}}<span class="badge cat-{{.}}">{{.}}</span>{{end}}
-                            <span class="mtime">{{.RelativeTime}}</span>
-                        </div>
-                        <span class="title">{{$title}}</span>
-                        {{if and $excerpt (ne $excerpt $title)}}<span class="excerpt">{{$excerpt}}</span>{{end}}
-                    </a>
-                    {{template "capture-controls" .}}
-                    {{if needsResolve .FrontMatter}}
-                    {{$sugType := fmField .FrontMatter "project_suggestion_type"}}
-                    {{$sugSlug := fmField .FrontMatter "project_suggestion_slug"}}
-                    {{$sugDesc := fmField .FrontMatter "project_suggestion_description"}}
-                    <div class="resolve-banner">
-                        <div class="suggestion">
-                            {{if eq $sugType "existing"}}
-                                Looks like project <strong>{{$sugSlug}}</strong>. Link this capture?
-                            {{else}}
-                                Looks like a new project: <strong>{{$sugSlug}}</strong>{{with $sugDesc}} — {{.}}{{end}}. Create it?
-                            {{end}}
-                        </div>
-                        <form hx-post="/api/resolve-capture"
-                              hx-target="next .resolve-result"
-                              hx-swap="innerHTML">
-                            <input type="hidden" name="capture_path" value="{{.RelPath}}">
-                            <input type="hidden" name="slug" value="{{$sugSlug}}">
-                            <input type="hidden" name="description" value="{{$sugDesc}}">
-                            {{if eq $sugType "existing"}}
-                                <button type="submit" name="action" value="confirm" class="primary" title="Link this capture to the existing project. Appends a one-line entry to the project's Log section.">✓ Link</button>
-                            {{else}}
-                                <button type="submit" name="action" value="new" class="primary" title="Create this as a new project file in 04_Projects/ and link the capture to it.">+ Create &amp; link</button>
-                            {{end}}
-                            <button type="submit" name="action" value="reject" title="Mark the capture as unfiled — clears the suggestion banner without linking to any project.">Dismiss</button>
-                        </form>
-                        <details title="Pick a different existing project for this capture. Done and archived projects are hidden — reopen them via the project page if you want to link to them.">
-                            <summary>Change…</summary>
-                            <form class="picker"
-                                  hx-post="/api/resolve-capture"
-                                  hx-target="next .resolve-result"
-                                  hx-swap="innerHTML">
-                                <input type="hidden" name="capture_path" value="{{.RelPath}}">
-                                {{/* `Projects` is pre-filtered in the handler to active + paused
-                                     only. Linking new work to a done/archived project is almost
-                                     always a mistake — reopen it via the project page if you
-                                     want it back as a target. */}}
-                                {{if $projects}}
-                                <select name="slug" required>
-                                    <option value="">— pick a project —</option>
-                                    {{range $projects}}
-                                    <option value="{{.Slug}}">{{.Title}} ({{.Slug}}){{if eq .Status "paused"}} — paused{{end}}</option>
-                                    {{end}}
-                                </select>
-                                <button type="submit" name="action" value="change" class="primary">Link</button>
-                                {{else}}
-                                <em>No active projects to link to. Done and archived projects are hidden — reopen one via its project page if you want it back as a target.</em>
-                                {{end}}
-                            </form>
-                        </details>
-                        <div class="resolve-result"></div>
-                    </div>
-                    {{else if not (project .FrontMatter)}}
-                    {{/* No LLM suggestion AND not yet linked — give the
-                         operator a way to link manually. Same backend
-                         actions (change | new) as the resolve banner,
-                         just always available. */}}
-                    <details class="link-to-project" title="The classifier didn't suggest a project for this capture. Pick one manually here.">
-                        <summary>Link to a project…</summary>
-                        <div class="picker-body">
-                            {{if $projects}}
-                            <form hx-post="/api/resolve-capture"
-                                  hx-target="next .resolve-result"
-                                  hx-swap="innerHTML">
-                                <input type="hidden" name="capture_path" value="{{.RelPath}}">
-                                <select name="slug" required title="Link this capture to an existing active or paused project.">
-                                    <option value="">— pick existing —</option>
-                                    {{range $projects}}
-                                    <option value="{{.Slug}}">{{.Title}} ({{.Slug}}){{if eq .Status "paused"}} — paused{{end}}</option>
-                                    {{end}}
-                                </select>
-                                <button type="submit" name="action" value="change">Link</button>
-                            </form>
-                            <hr>
-                            {{end}}
-                            <form hx-post="/api/resolve-capture"
-                                  hx-target="next .resolve-result"
-                                  hx-swap="innerHTML"
-                                  title="Create a brand-new project file in 04_Projects/ and link this capture to it.">
-                                <input type="hidden" name="capture_path" value="{{.RelPath}}">
-                                <input type="text"
-                                       name="slug"
-                                       class="new-slug"
-                                       required
-                                       pattern="[a-z0-9][a-z0-9-]{0,39}"
-                                       maxlength="40"
-                                       placeholder="new-project-slug"
-                                       title="kebab-case: lowercase letters, digits, dashes only. Max 40 chars. e.g. article-local-ai">
-                                <input type="text"
-                                       name="description"
-                                       class="new-desc"
-                                       maxlength="200"
-                                       placeholder="(optional) one-line description"
-                                       title="Becomes the project's Overview section if provided.">
-                                <button type="submit" name="action" value="new">Create &amp; link</button>
-                            </form>
-                            <div class="resolve-result"></div>
-                        </div>
-                    </details>
-                    {{end}}
-                </li>
-                {{end}}
+                {{range .Active}}{{template "active-row" (activeRow . $.Projects)}}{{end}}
             </ul>
             {{else}}
             <p class="empty">No open captures.</p>

@@ -106,6 +106,17 @@
             border-color: var(--color-accent);
         }
         .masthead-actions .primary:hover { background: var(--color-accent-hover); border-color: var(--color-accent-hover); }
+        .masthead-actions button:disabled { opacity: 0.6; cursor: progress; }
+        /* Refresh brief's answer, under the buttons. */
+        #dash-refresh-result .form-result {
+            margin-top: var(--space-3);
+            padding: var(--space-2) var(--space-3);
+            border-radius: var(--radius-sm);
+            font-size: 0.92rem;
+        }
+        #dash-refresh-result .form-result.ok { background: var(--color-bg-sec); color: var(--color-primary); }
+        #dash-refresh-result .form-result.err { background: #fdecea; color: #8a1c1c; }
+        #dash-refresh-result code { font-family: var(--font-mono); font-size: 0.88em; }
 
         /* Section heading — small caps, quiet. */
         h2.section {
@@ -276,23 +287,36 @@
     <main>
         <section class="masthead">
             <p class="masthead-date">{{.DateLong}}</p>
+            <div id="dash-line">
             {{if and .Focus .Focus.TodayLine}}
                 <p class="masthead-line">{{.Focus.TodayLine}}</p>
             {{else}}
                 <p class="masthead-line-empty">No focus line yet — regenerate the brief to prime the cockpit.</p>
             {{end}}
+            </div>
             <div class="masthead-actions">
-                {{if .LatestBriefPath}}
+                <span id="dash-brief-link">{{if .LatestBriefPath}}
                     <a href="/brief" title="Read the full six-section morning brief">Read the full brief →</a>
-                {{end}}
+                {{end}}</span>
                 <form hx-post="/api/refresh-brief"
-                      hx-swap="none"
+                      hx-target="#dash-refresh-result"
+                      hx-swap="innerHTML"
+                      hx-disabled-elt="find button"
+                      hx-indicator="find button"
                       hx-confirm="Regenerate today's brief? Takes ~10–20s."
                       style="display: inline; margin: 0;">
                     <button type="submit" class="primary" title="Regenerate the morning brief and focus payload from the last 24h of captures and Gmail summaries.">Refresh brief</button>
                 </form>
             </div>
+            <div id="dash-refresh-result" aria-live="polite"></div>
         </section>
+        {{/* After a regenerate, fetch this page again and swap in the
+             parts that come from the brief; the result message stays. */}}
+        <div hidden hx-get="/" hx-trigger="brief-refreshed from:body"
+             hx-select="#dash-body" hx-target="#dash-body" hx-swap="outerHTML"
+             hx-select-oob="#dash-line,#dash-brief-link"></div>
+
+        <div id="dash-body">
 
         <h2 class="section">Focus</h2>
         {{if and .Focus .Focus.FocusItems}}
@@ -360,6 +384,8 @@
             <span class="sep">·</span>
             <a href="/help">Help</a>
         </footer>
+        </div>
     </main>
+    <script src="/static/htmx.min.js"></script>
 </body>
 </html>

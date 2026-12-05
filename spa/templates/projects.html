@@ -292,6 +292,11 @@
         {{end}}
         {{end}}
 
+        {{/* A new research request lands in Active; fetch the list
+             again on projects-changed. */}}
+        <div hidden hx-get="/projects" hx-trigger="projects-changed from:body"
+             hx-select="#project-buckets" hx-target="#project-buckets" hx-swap="outerHTML"></div>
+        <div id="project-buckets">
         {{template "project-bucket" (dict "Label" "Active" "Items" .Active)}}
         {{template "project-bucket" (dict "Label" "Paused" "Items" .Paused)}}
         {{template "project-bucket" (dict "Label" "Done" "Items" .Done)}}
@@ -300,6 +305,7 @@
         {{if and (not .Active) (not .Paused) (not .Done) (not .Archived)}}
         <p class="empty">No projects yet. Capture something from the <a href="/inbox">inbox</a> and resolve its project suggestion to create the first one.</p>
         {{end}}
+        </div>
     </main>
     <script src="/static/htmx.min.js"></script>
 </body>
