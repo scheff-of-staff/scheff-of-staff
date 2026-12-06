@@ -1,4 +1,4 @@
-.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
+.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials litellm-env-login deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
 	secrets secrets-set secrets-generate secrets-render secrets-init secrets-fill secrets-recover secrets-import \
 	secrets-switch secrets-restore secrets-copy secrets-delete settings-init
 
@@ -11,7 +11,7 @@ COMPOSE := docker compose -f compose/docker-compose.yml --env-file .env --env-fi
 # these stop before touching Docker (a server command pasted into a
 # laptop's terminal once started a stray container there).
 # SCHEFF_ANY_HOST=1 overrides, for a stack you run elsewhere on purpose.
-SERVER_ONLY := up down logs ps restart restart-litellm build-spa backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials \
+SERVER_ONLY := up down logs ps restart restart-litellm build-spa backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials litellm-env-login \
 	research-up research-logs writer-up writer-logs reader-up reader-logs \
 	intake-up intake-logs intake-status intake-poll intake-check intake-switch \
 	secrets secrets-set secrets-generate secrets-render secrets-init secrets-fill secrets-recover secrets-delete
@@ -39,6 +39,7 @@ help:
 	@echo "  make litellm-keys   [server]     Register the services' own LiteLLM keys from secrets.env"
 	@echo "  make litellm-upgrade [server]    One-time: LiteLLM 1.59 → 1.108 on a fresh database (ARGS=--rollback)"
 	@echo "  make litellm-credentials [server] Set the provider keys in LiteLLM (hidden prompt; NAME=openai|anthropic)"
+	@echo "  make litellm-env-login   [server] LiteLLM's shared admin sign-in: ARGS=off (after making your own admin), on, status"
 	@echo "  make research-up    [server]     Pull + start forager and scheff-runner (research profile)"
 	@echo "  make research-logs  [server]     Follow forager + runner logs"
 	@echo "  make writer-up      [server]     Start scheff-writer (writer profile, :8445)"
@@ -350,6 +351,13 @@ litellm-keys:
 # litellm container only; the store doesn't hold them.
 litellm-credentials:
 	@python3 scripts/litellm_credentials.py "$$NAME"
+
+# LiteLLM's shared admin sign-in (LITELLM_UI_USERNAME/_PASSWORD): ARGS=off
+# once you have your own admin account (refused otherwise), on to bring it
+# back, status (default). Stored in LiteLLM's database for this install
+# (scripts/litellm_env_login.py).
+litellm-env-login:
+	@python3 scripts/litellm_env_login.py $(ARGS)
 
 # One-time, after the deploy that pins LiteLLM 1.108: 1.108 can't migrate
 # the 1.59 database, so it's dumped, kept under <name>_v1_59, and LiteLLM
