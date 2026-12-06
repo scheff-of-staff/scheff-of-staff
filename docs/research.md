@@ -224,6 +224,26 @@ front matter to `research_status: requested`.
 | change the validator model | your `settings.yml` | `scheff_runner_validate_model` (default: same as research). A different model family, e.g. `openai-best`, gives a more independent review |
 | change the cheap model | `config/litellm/config.yaml` | re-point `research-utility`, `make deploy`, `make restart-litellm` |
 | check per-model spend | LiteLLM admin | per-call cost is also in each project's `spend_usd` |
+| let the housekeeper act (after reviewing its dry runs) | your `settings.yml` | `scheff_runner_housekeeper_dry_run: false`, `make deploy`, `make research-up` |
+
+### Housekeeper
+
+The runner tidies up after itself once a day (H0). It removes saved
+work of projects paused for answers more than 14 days ago (a project
+still waiting is marked `failed`, saying how to start over), and, once
+a report is 3 days old, deletes findings the review called irrelevant
+and folds the "noted" ones into an appendix at the end of the report.
+It touches nothing else.
+
+It starts as a **dry run**: the last line of the dashboard says what it
+*would* do ("Housekeeper (dry run) · …: would remove 3 irrelevant
+findings"). When that looks right, set
+`scheff_runner_housekeeper_dry_run: false` in your `settings.yml`,
+`make deploy`, `make research-up`. Other settings:
+`scheff_runner_housekeeper_state_days` (14),
+`scheff_runner_housekeeper_findings_after_days` (3),
+`scheff_runner_housekeeper_every_hours` (24). Each project it changes
+gets a line in its Log.
 
 ### n8n workflows involved
 

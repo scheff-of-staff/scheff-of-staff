@@ -371,7 +371,7 @@ services:
     mem_limit: 384m
 
   scheff-runner:
-    image: ghcr.io/scheff-of-staff/scheff-runner:${RUNNER_IMAGE_TAG:-0.4.0}
+    image: ghcr.io/scheff-of-staff/scheff-runner:${RUNNER_IMAGE_TAG:-0.5.0}
     container_name: scheff-runner
     profiles: ["research"]
     restart: unless-stopped
@@ -421,6 +421,10 @@ services:
       # deploy. Short-lived and not backed up: if it's lost, a paused
       # project starts over (docs/runbook.md, scheff-runner).
       - ../data/runner:/data
+      # H0: the housekeeper's scope, rendered by the deploy from
+      # settings (dry run unless scheff_runner_housekeeper_dry_run:
+      # false). Read-only: the runner can't widen its own scope.
+      - ../data/runner-config/housekeeper.json:/config/housekeeper.json:ro
     networks:
       - scheff-net
     mem_limit: 256m

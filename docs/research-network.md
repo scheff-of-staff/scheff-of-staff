@@ -1,6 +1,6 @@
 # Research agent network — design
 
-Status: **R0 + G0 + R1 + R2 + R3 + R4 shipped** (shaped and approved 2026-11-15). Repos: `scheff-forager` 0.5.1, `scheff-runner` 0.4.0. Validation is optional: runner-wide `RUNNER_VALIDATION=off` or per project `validate: false`. So are questions (R4): `RUNNER_QUESTIONS=off` or per project `questions: no`.
+Status: **R0 + G0 + R1 + R2 + R3 + R4 + H0 shipped** (shaped and approved 2026-11-15). Repos: `scheff-forager` 0.5.1, `scheff-runner` 0.5.0 (with the H0 housekeeper). Validation is optional: runner-wide `RUNNER_VALIDATION=off` or per project `validate: false`. So are questions (R4): `RUNNER_QUESTIONS=off` or per project `questions: no`.
 Owner: the operator. This doc is the §9.1 plan-of-record for the research
 capability and the first two repo extractions. Mark it up before R0
 starts; it becomes stale the moment code contradicts it, so each
@@ -279,6 +279,26 @@ schedule, with a **dry-run mode** that reports what it *would* do.
 Destructive actions are gated by an explicit allowlist of directories
 it may touch. It is never silent: every run appends a Log entry and
 the dashboard shows "housekeeper: N pruned / M archived".
+
+**As built (H0, runner 0.5.0):** scoped to files the runner made
+(operator decision 2026-12-06); the captures and digests jobs above
+stay ideas. Two jobs, each on only if its directory is in the scope's
+`allow`:
+
+- `state`: remove paused-run state older than 14 days (§6). A project
+  still waiting for answers is set to `failed`, with a Log line on how
+  to start over.
+- `04_Projects/*/research`: once a `done` report is 3 days old, delete
+  `irrelevant` findings and fold `spurious-noted` ones into an
+  "Appendix: also noted" at the end of the report.
+
+The scope is JSON, rendered by the deploy from settings
+(`housekeeper.json.j2`) into `data/runner-config/` and mounted
+read-only; the runner rejects unknown keys and any other `allow`
+value. Dry run until `scheff_runner_housekeeper_dry_run: false`. Each
+run's report is in the runner's log and at `GET /housekeeper`; the
+dashboard shows the last run in one line under its footer, and every
+project it changes gets a Log line.
 
 ### 4.5b Notifications (R3, revised)
 

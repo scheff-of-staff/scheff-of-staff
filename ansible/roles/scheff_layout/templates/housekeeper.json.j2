@@ -1,0 +1,16 @@
+{# The research runner's housekeeper scope (H0; scheff-runner README,
+   "Housekeeper"). Rendered from settings so an install can turn the dry
+   run off without editing the repo: scheff_runner_housekeeper_dry_run:
+   false in settings.yml. The runner accepts only these keys and only
+   these two allow values. #}
+{
+  "dry_run": {{ (scheff_runner_housekeeper_dry_run | default(true)) | bool | to_json }},
+  "every_hours": {{ scheff_runner_housekeeper_every_hours | default(24) | int }},
+  "allow": ["state", "04_Projects/*/research"],
+  "state": { "max_age_days": {{ scheff_runner_housekeeper_state_days | default(14) | int }} },
+  "findings": {
+    "after_days": {{ scheff_runner_housekeeper_findings_after_days | default(3) | int }},
+    "delete_irrelevant": true,
+    "fold_noted": true
+  }
+}

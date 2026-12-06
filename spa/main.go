@@ -295,6 +295,10 @@ type pageData struct {
 	// answers (research_status: awaiting-input); the dashboard links
 	// them to /questions.
 	QuestionsWaiting int
+
+	// HousekeeperLine is the runner housekeeper's last run, in words
+	// (H0); empty when it's off or the runner isn't reachable.
+	HousekeeperLine string
 }
 
 type briefView struct {
@@ -365,6 +369,7 @@ func (a *app) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		data.LatestBriefPath = brief.RelPath
 	}
 	data.QuestionsWaiting = a.countAwaiting()
+	data.HousekeeperLine = a.housekeeperSummary(r)
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")

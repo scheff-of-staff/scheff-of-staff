@@ -101,3 +101,27 @@ func (c *Client) Waiting(ctx context.Context) ([]Waiting, error) {
 func (c *Client) Answer(ctx context.Context, slug string, answers []string) error {
 	return c.do(ctx, http.MethodPost, "/answer", map[string]any{"slug": slug, "answers": answers}, nil)
 }
+
+// HousekeeperRun is the runner housekeeper's last run (H0).
+type HousekeeperRun struct {
+	At     string         `json:"at"`
+	DryRun bool           `json:"dry_run"`
+	Counts map[string]int `json:"counts"`
+	Errors []string       `json:"errors"`
+}
+
+// HousekeeperSummary is GET /housekeeper.
+type HousekeeperSummary struct {
+	Enabled bool            `json:"enabled"`
+	DryRun  bool            `json:"dry_run"`
+	Last    *HousekeeperRun `json:"last"`
+}
+
+// Housekeeper reads the housekeeper's state and last run.
+func (c *Client) Housekeeper(ctx context.Context) (*HousekeeperSummary, error) {
+	var out HousekeeperSummary
+	if err := c.do(ctx, http.MethodGet, "/housekeeper", nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

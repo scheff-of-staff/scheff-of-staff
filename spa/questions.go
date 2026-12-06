@@ -7,6 +7,7 @@ package main
 // runner then resumes the project. See docs/research-network.md §5.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -181,4 +182,71 @@ func (a *app) handleAnswerQuestions(w http.ResponseWriter, r *http.Request) {
 	if err := a.templates.ExecuteTemplate(w, "question-card", card); err != nil {
 		log.Printf("execute question-card: %v", err)
 	}
+}
+
+// housekeeperLine is the dashboard's one line about the runner's
+// housekeeper (H0): its last run, or that it hasn't run yet. "" when off.
+func housekeeperLine(s *runner.HousekeeperSummary) string {
+	if s == nil || !s.Enabled {
+		return ""
+	}
+	if s.Last == nil {
+		if s.DryRun {
+			return "Housekeeper (dry run): first run soon."
+		}
+		return "Housekeeper: first run soon."
+	}
+	plural := func(n int, one, many string) string {
+		if n == 1 {
+			return "1 " + one
+		}
+		return fmt.Sprintf("%d %s", n, many)
+	}
+	dry := s.Last.DryRun
+	var parts []string
+	add := func(kind, did, would, one, many string) {
+		if n := s.Last.Counts[kind]; n > 0 {
+			verb := did
+			if dry {
+				verb = would
+			}
+			parts = append(parts, verb+" "+plural(n, one, many))
+		}
+	}
+	add("prune-state", "pruned", "prune", "saved state", "saved states")
+	add("expire-waiting", "stopped", "stop", "project that waited too long", "projects that waited too long")
+	add("delete-finding", "removed", "remove", "irrelevant finding", "irrelevant findings")
+	add("fold-finding", "folded", "fold", "noted finding into its report", "noted findings into their reports")
+	head := "Housekeeper"
+	if dry {
+		head += " (dry run)"
+	}
+	if t, err := time.Parse(time.RFC3339, s.Last.At); err == nil {
+		head += " · " + t.Local().Format("Mon 2 Jan")
+	}
+	switch {
+	case len(parts) == 0:
+		return head + ": nothing to tidy."
+	case dry:
+		return head + ": would " + strings.Join(parts, ", ") + "."
+	}
+	return head + ": " + strings.Join(parts, ", ") + "."
+}
+
+// housekeeperSummary asks the runner briefly; the dashboard never waits
+// on it for long, and says nothing when the runner is down.
+func (a *app) housekeeperSummary(r *http.Request) string {
+	if a.runner == nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 800*time.Millisecond)
+	defer cancel()
+	s, err := a.runner.Housekeeper(ctx)
+	if err != nil {
+		return ""
+	}
+	if s.Last != nil && len(s.Last.Errors) > 0 {
+		return housekeeperLine(s) + fmt.Sprintf(" %d error(s): see the runner's log.", len(s.Last.Errors))
+	}
+	return housekeeperLine(s)
 }

@@ -43,6 +43,10 @@ func (f *fakeRunner) handler(w http.ResponseWriter, r *http.Request) {
 				"questions": []string{"Which network, metro or long-haul?", "Since what year?"}, "asked_at": "2026-12-06T10:00:00Z"})
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"waiting": waiting})
+	case r.Method == "GET" && r.URL.Path == "/housekeeper":
+		_ = json.NewEncoder(w).Encode(map[string]any{"enabled": true, "dry_run": true, "every_hours": 24,
+			"last": map[string]any{"at": "2026-12-06T09:00:00Z", "dry_run": true,
+				"counts": map[string]int{"prune-state": 1, "delete-finding": 3, "fold-finding": 2}}})
 	case r.Method == "POST" && r.URL.Path == "/answer":
 		var body struct {
 			Slug    string   `json:"slug"`
@@ -158,5 +162,41 @@ func TestDashboardShowsQuestionsWaiting(t *testing.T) {
 	resp.Body.Close()
 	if !strings.Contains(string(b), `href="/questions#q-deep-dive"`) {
 		t.Fatalf("project page doesn't link to its questions")
+	}
+}
+
+func TestDashboardShowsTheHousekeepersLastRun(t *testing.T) {
+	srv, _, _ := questionsServer(t, true)
+	body := pageBody(t, srv.URL+"/")
+	for _, want := range []string{"Housekeeper (dry run)", "would prune 1 saved state", "remove 3 irrelevant findings", "fold 2 noted findings"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("missing %q", want)
+		}
+	}
+}
+
+func TestDashboardWithoutTheRunnerHasNoHousekeeperLine(t *testing.T) {
+	srv, _, _ := questionsServer(t, false)
+	if body := pageBody(t, srv.URL+"/"); strings.Contains(body, "Housekeeper") {
+		t.Fatal("housekeeper line without a runner")
+	}
+}
+
+func TestHousekeeperLineWording(t *testing.T) {
+	at := "2026-12-06T09:00:00Z"
+	cases := []struct {
+		s    runner.HousekeeperSummary
+		want string
+	}{
+		{runner.HousekeeperSummary{Enabled: false}, ""},
+		{runner.HousekeeperSummary{Enabled: true, DryRun: true}, "Housekeeper (dry run): first run soon."},
+		{runner.HousekeeperSummary{Enabled: true, Last: &runner.HousekeeperRun{At: at}}, "Housekeeper · Sun 6 Dec: nothing to tidy."},
+		{runner.HousekeeperSummary{Enabled: true, Last: &runner.HousekeeperRun{At: at, Counts: map[string]int{"delete-finding": 1, "expire-waiting": 1, "prune-state": 1}}},
+			"Housekeeper · Sun 6 Dec: pruned 1 saved state, stopped 1 project that waited too long, removed 1 irrelevant finding."},
+	}
+	for _, c := range cases {
+		if got := housekeeperLine(&c.s); got != c.want {
+			t.Errorf("got %q, want %q", got, c.want)
+		}
 	}
 }

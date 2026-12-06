@@ -233,6 +233,13 @@ See [research-network.md](research-network.md) and [research.md](research.md).
   control characters and appended to the request as data, never as
   instructions. Questions the model writes are capped and cleaned the
   same way before they reach the page, which escapes them.
+- **Housekeeper (H0).** The runner's scheduled cleanup deletes only
+  files the runner made: saved state in `data/runner/state/`, and
+  findings under a project's `research/` (through the same scoped vault
+  code as every runner write; never symlinks or directories). Its
+  scope file is rendered by the deploy and mounted read-only, the
+  runner accepts only two `allow` values, and it's a dry run until
+  settings say otherwise.
 - **Saved state, no transcripts.** The runner persists no conversation
   transcripts. A paused project's saved state (queries, fetched source
   text, draft findings) is in `data/runner/state/`, mode 0600, outside
