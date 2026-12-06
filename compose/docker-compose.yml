@@ -68,8 +68,6 @@ services:
       UI_USERNAME: ${LITELLM_UI_USERNAME:-admin}
       UI_PASSWORD: ${LITELLM_UI_PASSWORD}
       PROXY_BASE_URL: ${LITELLM_PROXY_BASE_URL}
-      OPENAI_API_KEY: ${OPENAI_API_KEY}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
       DATABASE_URL: "postgresql://${POSTGRES_LITELLM_USER}:${POSTGRES_LITELLM_PASSWORD}@postgres:5432/${POSTGRES_LITELLM_DB}"
     volumes:
       - ../config/litellm/config.yaml:/app/config.yaml:ro

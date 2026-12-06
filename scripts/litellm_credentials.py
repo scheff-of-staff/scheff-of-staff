@@ -1,29 +1,31 @@
 #!/usr/bin/env python3
-"""make litellm-credentials: copy the model-provider keys from the
-secrets store into LiteLLM's own credentials (S2d, docs/secrets.md,
-"Provider keys stay with the gateway").
+"""make litellm-credentials [NAME=openai|anthropic]: set the model-provider
+keys in LiteLLM's own credentials (S2d, docs/secrets.md, "Provider keys
+stay with the gateway"). The models in config/litellm/config.yaml name
+these credentials (`openai`, `anthropic`); the keys aren't in the secrets
+store.
 
-For each provider key set in secrets.env (OPENAI_API_KEY,
-ANTHROPIC_API_KEY) it creates a LiteLLM credential with a fixed name
-(openai, anthropic), or updates it if it exists, so running it again
-after a rotation brings LiteLLM up to date. LiteLLM keeps the values
-encrypted with LITELLM_SALT_KEY in its database.
+Without NAME it offers each credential in turn; type the key at the
+hidden prompt (or answer no to leave it as it is). With NAME it sets that
+one, from the hidden prompt or a pipe. It creates the credential, or
+updates it if it exists (a rotation). LiteLLM keeps the values encrypted
+with LITELLM_SALT_KEY in its database. The admin UI (:8448/ui, Models +
+Endpoints → LLM Credentials) does the same by hand.
 
 Run on the server, from the scheff-of-staff folder, with LiteLLM up. It
 runs inside the litellm container, where the master key already is; the
 keys travel only in the program sent on python3's stdin, never on a
 command line, and only names and outcomes are printed.
 
-Until the models in config/litellm/config.yaml name these credentials
-(S2d step 2b), LiteLLM still uses the keys from secrets.env; copying them
-first means the switch never leaves a model without a key.
 """
 from __future__ import annotations
 
+import getpass
 import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import stack_env  # noqa: E402  (scripts/stack_env.py: .env + secrets.env)
@@ -81,6 +83,33 @@ for c in CREDS:
 '''
 
 
+def ask_values(only: str | None, confirm: Callable[[str], bool], secret: Callable[[str], str]) -> dict[str, str]:
+    """{variable: key} for the credentials to set, from hidden prompts."""
+    names = {name: var for name, var, _ in MANAGED}
+    if only is not None and only not in names:
+        raise Refused(f"no credential {only!r}: make litellm-credentials NAME=openai or NAME=anthropic")
+    out = {}
+    for name, var, _ in MANAGED:
+        if only is not None and name != only:
+            continue
+        if only is None and not confirm(f"Set the {name} key in LiteLLM now?"):
+            continue
+        value = secret(f"{name} API key (hidden): ").strip()
+        if value:
+            out[var] = value
+    return out
+
+
+def _confirm(question: str) -> bool:
+    return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+
+
+def _secret(label: str) -> str:
+    if sys.stdin.isatty():
+        return getpass.getpass(label)
+    return sys.stdin.read()
+
+
 def docker_run(argv: list[str], stdin: str = "") -> str:
     res = subprocess.run(argv, input=stdin, text=True, capture_output=True)
     if res.returncode != 0:
@@ -91,7 +120,7 @@ def docker_run(argv: list[str], stdin: str = "") -> str:
 def sync(env: dict[str, str], run=docker_run) -> int:
     creds = wanted(env)
     if not creds:
-        print("· nothing to copy: no provider key is set in secrets.env")
+        print("· nothing to copy: no provider key given")
         return 0
     out = run(COMPOSE + ["exec", "-T", "litellm", "python3", "-"], stdin=program(creds))
     failed = False
@@ -109,10 +138,10 @@ def sync(env: dict[str, str], run=docker_run) -> int:
 
 def main(argv: list[str]) -> int:
     try:
-        return sync(stack_env.load())
-    except stack_env.Missing as e:
-        print(f"✗ {e}")
-        return 2
+        only = argv[0] if argv and argv[0] else None
+        if only is None and not sys.stdin.isatty():
+            raise Refused("without a terminal, name one: make litellm-credentials NAME=openai (the key on stdin)")
+        return sync(ask_values(only, _confirm, _secret))
     except Refused as e:
         print(f"✗ {e}")
         return 1

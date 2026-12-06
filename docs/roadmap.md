@@ -15,7 +15,8 @@ Open an issue to discuss an item before starting on it.
     vault or password.
   - It makes a fork's first setup a step-by-step task, not a blank file.
     Done: `make settings-init`, then `make secrets-init` on the server.
-  - Next: provider keys into LiteLLM (S2d), guided flows such as
+  - Done: the model-provider keys live in LiteLLM's credentials, with
+    its admin UI on the tailnet (S2d). Next: guided flows such as
     connecting a mailbox (S3).
 
   Design: [secrets.md](secrets.md) (accepted; S1–S2c built).

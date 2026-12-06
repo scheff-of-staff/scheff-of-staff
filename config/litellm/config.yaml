@@ -1,35 +1,41 @@
 ---
 # LiteLLM proxy configuration.
 # Synced to /opt/scheff-of-staff/config/litellm/config.yaml by Ansible.
-# Reload after edits: `docker compose restart litellm`.
+# Reload after edits: `make restart-litellm`.
+#
+# Models stay here, in git. Their provider keys don't: each model names a
+# credential stored in LiteLLM (encrypted with LITELLM_SALT_KEY), entered
+# with `make litellm-credentials` on the server or in the admin UI at
+# :8448/ui under Models + Endpoints → LLM Credentials. The names are fixed:
+# `openai` and `anthropic`.
 
 model_list:
   # OpenAI: the default provider.
   - model_name: openai-fast
     litellm_params:
       model: openai/gpt-4o-mini
-      api_key: os.environ/OPENAI_API_KEY
+      litellm_credential_name: openai
 
   - model_name: openai-best
     litellm_params:
       model: openai/gpt-4o
-      api_key: os.environ/OPENAI_API_KEY
+      litellm_credential_name: openai
 
-  # Anthropic (optional). The aliases load even
-  # if ANTHROPIC_API_KEY is empty; calls fail at request time, not
-  # startup, so the stack stays bootable while you provision the key.
+  # Anthropic (optional). The aliases load even without an
+  # `anthropic` credential; calls fail at request time, not startup,
+  # so the stack stays bootable while you add the key.
   #
   # Model IDs are date-pinned where possible so a future Anthropic
   # alias-shift doesn't silently change behavior. Re-pin when bumping.
   - model_name: claude-fast
     litellm_params:
       model: anthropic/claude-haiku-4-5-20251001
-      api_key: os.environ/ANTHROPIC_API_KEY
+      litellm_credential_name: anthropic
 
   - model_name: claude-best
     litellm_params:
       model: anthropic/claude-sonnet-4-6
-      api_key: os.environ/ANTHROPIC_API_KEY
+      litellm_credential_name: anthropic
 
   # Embedding model for the semantic-search / RAG feature. 1536-dim,
   # ~$0.02/1M tokens — embedding a full personal-scale vault costs
@@ -39,7 +45,7 @@ model_list:
   - model_name: openai-embed
     litellm_params:
       model: openai/text-embedding-3-small
-      api_key: os.environ/OPENAI_API_KEY
+      litellm_credential_name: openai
 
   # Research network utility alias (docs/research-network.md §3.3).
   # Cheap-model grunt work for the gatherer and runner: query
@@ -50,7 +56,7 @@ model_list:
   - model_name: research-utility
     litellm_params:
       model: openai/gpt-4o-mini
-      api_key: os.environ/OPENAI_API_KEY
+      litellm_credential_name: openai
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

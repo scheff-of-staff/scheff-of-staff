@@ -5,12 +5,13 @@ S2 is built in four steps (see [Phases](#phases)): S2a (the
 `scheff-secrets` repository and its release), S2b (the deploy installs
 it; the store is filled from the vault and backed up) and S2c (the
 stack reads `secrets.env`; the deploy needs no vault) are done. S2d
-(provider keys into LiteLLM; its admin UI on port 8448) is in progress:
-its first step upgraded LiteLLM to the 1.108 LTS line, which has the
-credentials this needs (1.59 doesn't), and added `LITELLM_SALT_KEY`;
-step 2a puts the admin UI on :8448 and copies the provider keys into
-LiteLLM's credentials (`make litellm-credentials`); step 2b points the
-models at them and retires the keys from the store. Operating it:
+(provider keys into LiteLLM) is built in three steps: LiteLLM moved to
+the 1.108 LTS line, which has the credentials this needs (1.59 doesn't),
+with `LITELLM_SALT_KEY`; its admin UI went on :8448 and the provider keys
+were copied into its credentials (`make litellm-credentials`); then the
+models were pointed at those credentials and `OPENAI_API_KEY`,
+`ANTHROPIC_API_KEY` and `TAILSCALE_AUTHKEY` were retired from the
+catalog (`make secrets-delete` clears them from the store). Operating it:
 [operations](operations.md#the-secrets-store).
 
 Before S2c, every secret lived in one Ansible vault file on the controller
@@ -189,9 +190,9 @@ it, `used_by` matches compose exactly, `env.j2` renders none of them
 
 ## Provider keys stay with the gateway
 
-The model gateway holds the model-provider keys, not the store (from
-S2d; until then they're in the store like the rest). That's LiteLLM:
-the keys are entered in its admin UI and kept,
+The model gateway holds the model-provider keys, not the store (since
+S2d). That's LiteLLM: the keys are entered with `make
+litellm-credentials` or in its admin UI and kept,
 encrypted, in its own Postgres database. Changing gateways later moves
 the keys with the gateway and doesn't touch the store or the catalog.
 
@@ -296,8 +297,8 @@ on the server, `make secrets-init`:
 2. generates every `generated` value;
 3. asks for the keys other services need (Enter skips; that feature
    stays off);
-4. renders and starts the stack, then points at LiteLLM's admin UI
-   for the provider keys.
+4. renders and starts the stack, then points at LiteLLM for the
+   provider keys (`make litellm-credentials`, or its admin UI).
 
 After the move, `make deploy` no longer asks for a vault password.
 

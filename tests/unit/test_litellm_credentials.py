@@ -61,3 +61,14 @@ def test_output_names_never_values(lc, capsys):
 def test_nothing_to_copy_is_said_plainly(lc, capsys):
     assert lc.sync({}, lambda argv, stdin="": "") == 0
     assert "nothing to copy" in capsys.readouterr().out
+
+
+def test_values_come_from_hidden_prompts_now(lc):
+    """Since 2b the keys aren't in the store: each is typed at a hidden
+    prompt (or piped for one NAME) and goes straight to LiteLLM."""
+    answers = iter(["y", "n"])
+    got = lc.ask_values(None, confirm=lambda q: next(answers) == "y", secret=lambda label: "sk-typed-s3cr3t")
+    assert got == {"OPENAI_API_KEY": "sk-typed-s3cr3t"}
+    assert lc.ask_values("anthropic", confirm=lambda q: True, secret=lambda label: "sk-ant-x") == {"ANTHROPIC_API_KEY": "sk-ant-x"}
+    with pytest.raises(lc.Refused):
+        lc.ask_values("gemini", confirm=lambda q: True, secret=lambda label: "x")
