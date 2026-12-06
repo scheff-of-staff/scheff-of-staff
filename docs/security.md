@@ -222,9 +222,23 @@ See [research-network.md](research-network.md) and [research.md](research.md).
   day), and the webhook re-validates input. An enabled tool in a chat
   could still be triggered by injected text in that chat's context;
   the caps bound the damage.
-- **Transcript retention.** R1 persists no conversation transcripts.
-  When resumable agents land (R4), transcripts live only on the
-  runner's volume with a 14-day prune (signed off 2026-11-15).
+- **Questions and answers (R4).** The runner can pause and ask; it
+  has no way to send anything. The dashboard holds
+  `RUNNER_ANSWER_TOKEN`, which the runner accepts only on its
+  questions routes (list questions, post answers), so a compromised
+  dashboard can't start or re-run research; that needs `RUNNER_TOKEN`
+  (n8n only). The runner ignores an answer token equal to the job
+  token. Answers are capped (3 per round, 1000 characters each,
+  checked by the dashboard and again by the runner), stripped of
+  control characters and appended to the request as data, never as
+  instructions. Questions the model writes are capped and cleaned the
+  same way before they reach the page, which escapes them.
+- **Saved state, no transcripts.** The runner persists no conversation
+  transcripts. A paused project's saved state (queries, fetched source
+  text, draft findings) is in `data/runner/state/`, mode 0600, outside
+  the vault and never logged; it's deleted when the project finishes,
+  and H0 prunes files older than 14 days (retention signed off
+  2026-11-15). It isn't backed up.
 
 ### Demo (`make demo`)
 

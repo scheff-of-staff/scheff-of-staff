@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Questions — Scheff of Staff</title>
+    <link rel="icon" href="/static/favicon.png">
+    <link rel="stylesheet" href="/static/tokens.css">
+    <style>
+        body {
+            font-family: var(--font-sans);
+            background: var(--color-page-bg);
+            color: var(--color-text-main);
+            margin: 0;
+            min-height: 100vh;
+            line-height: 1.55;
+        }
+        header.site {
+            background: var(--color-nav-bg);
+            color: var(--color-nav-text);
+            padding: var(--space-4) var(--space-6);
+            display: flex;
+            align-items: center;
+            gap: var(--space-4);
+        }
+        header.site img.logo { width: 36px; height: 36px; display: block; }
+        header.site h1 {
+            font-size: 1.125rem;
+            font-weight: var(--font-weight-heading);
+            margin: 0;
+            letter-spacing: 0.01em;
+        }
+        header.site nav { margin-left: auto; display: flex; gap: var(--space-4); font-size: 0.9rem; }
+        header.site nav a { color: var(--color-nav-text); text-decoration: none; opacity: 0.85; }
+        header.site nav a:hover { opacity: 1; text-decoration: underline; }
+
+        main {
+            max-width: var(--layout-max-content);
+            margin: 0 auto;
+            padding: var(--space-8) var(--space-6) var(--space-12);
+        }
+        h1.page-title {
+            font-family: var(--font-display);
+            font-size: 2rem;
+            font-weight: 500;
+            letter-spacing: -0.015em;
+            color: var(--color-primary);
+            margin: 0 0 var(--space-2);
+        }
+        p.page-hint {
+            color: var(--color-text-muted);
+            margin: 0 0 var(--space-8);
+            font-size: 0.95rem;
+        }
+        p.empty { color: var(--color-text-muted); font-style: italic; }
+        .page-error {
+            padding: var(--space-2) var(--space-3);
+            border: 1px solid var(--color-accent);
+            border-radius: var(--radius-sm);
+            color: var(--color-accent-hover);
+            background: var(--color-bg-base);
+            margin: 0 0 var(--space-6);
+        }
+
+        /* One card per waiting project. The accent dot before the stage
+           is the same "this waits on you" mark the dashboard notice uses. */
+        article.q-card {
+            background: var(--color-card-bg);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            padding: var(--space-4) var(--space-6);
+            margin: 0 0 var(--space-6);
+            scroll-margin-top: var(--space-6);
+        }
+        article.q-card:target { box-shadow: 0 0 0 2px var(--color-accent); }
+        .q-stage::before {
+            content: "";
+            display: inline-block;
+            width: 0.5rem; height: 0.5rem;
+            border-radius: var(--radius-full);
+            background: var(--color-accent);
+            margin-right: var(--space-2);
+            vertical-align: 0.05em;
+        }
+        article.q-card.answered .q-stage::before { background: var(--color-border); }
+        .q-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            gap: var(--space-1) var(--space-3);
+            margin: 0 0 var(--space-4);
+        }
+        .q-head h2 {
+            font-family: var(--font-display);
+            font-size: 1.3rem;
+            font-weight: 500;
+            margin: 0;
+        }
+        .q-head h2 a { color: var(--color-primary); text-decoration: none; }
+        .q-head h2 a:hover { text-decoration: underline; }
+        .q-stage {
+            font-family: var(--font-mono);
+            font-size: 0.72rem;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--color-text-muted);
+        }
+        ol.q-list { margin: 0; padding: 0; list-style: none; counter-reset: q; display: grid; gap: var(--space-4); }
+        ol.q-list li { counter-increment: q; }
+        ol.q-list label { display: grid; gap: var(--space-2); }
+        .q-text { font-weight: 500; color: var(--color-text-main); overflow-wrap: anywhere; }
+        .q-text::before {
+            content: counter(q) ".";
+            font-family: var(--font-mono);
+            color: var(--color-accent-hover);
+            margin-right: var(--space-2);
+        }
+        ol.q-list textarea {
+            font: inherit;
+            font-size: 0.95rem;
+            color: var(--color-text-main);
+            background: var(--color-bg-base);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            padding: var(--space-2) var(--space-3);
+            min-height: 4.5rem;
+            resize: vertical;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        ol.q-list textarea:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+        .q-actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin-top: var(--space-4); }
+        .q-actions button {
+            font: inherit;
+            font-size: 0.9rem;
+            padding: var(--space-2) var(--space-4);
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--color-accent);
+            background: var(--color-accent);
+            color: var(--color-text-light);
+            cursor: pointer;
+        }
+        .q-actions button:hover { background: var(--color-accent-hover); }
+        .q-actions button:disabled { opacity: 0.6; cursor: progress; }
+        .q-actions .htmx-indicator { display: none; font-size: 0.85rem; color: var(--color-text-muted); }
+        .q-actions.htmx-request .htmx-indicator { display: inline; }
+        .q-hint { font-size: 0.8rem; color: var(--color-text-muted); margin: 0; }
+        .q-error {
+            padding: var(--space-2) var(--space-3);
+            border: 1px solid var(--color-accent);
+            border-radius: var(--radius-sm);
+            color: var(--color-accent-hover);
+            background: var(--color-bg-base);
+            margin: 0 0 var(--space-4);
+            font-size: 0.9rem;
+        }
+        .q-done { margin: 0; color: var(--color-primary); }
+        .q-done a { color: var(--color-accent-hover); font-weight: 600; }
+
+        @media (max-width: 600px) {
+            main { padding: var(--space-6) var(--space-4); }
+            article.q-card { padding: var(--space-4); }
+        }
+    </style>
+    <link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+    <header class="site">
+        <img class="logo" src="/static/logo.png" alt="">
+        <h1>Scheff of Staff</h1>
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="/inbox">Inbox</a>
+            <a href="/reading">Reading</a>
+            <a href="/projects">Projects</a>
+            <a href="/search">Search</a>
+            <a href="/help">Help</a>
+            {{if openWebUIURL}}<a href="{{openWebUIURL}}" class="nav-external" title="Open the sibling OpenWebUI chat surface">Chat ↗</a>{{end}}
+            {{if writerURL}}<a href="{{writerURL}}/" class="nav-external" title="Open the writer: long-form pieces, Transform, chat and sources">Writer ↗</a>{{end}}
+        </nav>
+    </header>
+    <main>
+        <h1 class="page-title">Questions</h1>
+        <p class="page-hint">
+            The researcher stops to ask when a request is ambiguous, or when its reviewer still disputes points after the revision rounds.
+            Answer here and the project resumes within a couple of minutes. Leave a box empty to let the researcher decide.
+            A project waits until you answer; a note in the inbox reminds you once a day.
+        </p>
+        {{if not .RunnerSet}}
+        <p class="page-error">The research runner isn't set up on this dashboard: it needs <code>RUNNER_ANSWER_TOKEN</code> and the research network. See <code>docs/research-network.md</code>.</p>
+        {{else if .Error}}
+        <p class="page-error">{{.Error}}</p>
+        {{else if not .Cards}}
+        <p class="empty">Nothing is waiting on you. When a research project has questions, it shows up here and on the dashboard.</p>
+        {{end}}
+        {{range .Cards}}{{template "question-card" .}}{{end}}
+    </main>
+    <script src="/static/htmx.min.js"></script>
+</body>
+</html>
+
+{{define "question-card"}}
+<article class="q-card{{if .Answered}} answered{{end}}" id="q-{{.Slug}}">
+    <div class="q-head">
+        <h2><a href="/project?slug={{.Slug}}">{{.Title}}</a></h2>
+        {{if .Stage}}<span class="q-stage">{{.StageLabel}}{{with .Asked}} · {{.}}{{end}}</span>{{end}}
+    </div>
+    {{if .Answered}}
+    <p class="q-done">Answers sent — the researcher is resuming. <a href="/project?slug={{.Slug}}">Follow it on the project page →</a></p>
+    {{else}}
+    {{if .Error}}<p class="q-error" role="alert">{{.Error}}</p>{{end}}
+    {{if .Questions}}
+    <form hx-post="/api/answer-questions" hx-target="closest article" hx-swap="outerHTML"
+          hx-disabled-elt="find button" hx-indicator="find .q-actions">
+        <input type="hidden" name="slug" value="{{.Slug}}">
+        <ol class="q-list">
+            {{$c := .}}{{range $i, $q := .Questions}}
+            <li><label><span class="q-text">{{$q}}</span>
+                <textarea name="answer" maxlength="1000" rows="3">{{$c.Answer $i}}</textarea></label></li>
+            {{end}}
+        </ol>
+        <div class="q-actions">
+            <button type="submit">Send answers</button>
+            <span class="htmx-indicator">Sending…</span>
+            <p class="q-hint">Up to 1000 characters each. Your answers are added to the request and saved in the project's <code>research/questions.md</code>.</p>
+        </div>
+    </form>
+    {{else}}
+    <p class="q-hint"><a href="/project?slug={{.Slug}}">Open the project</a> to see where it stands.</p>
+    {{end}}
+    {{end}}
+</article>
+{{end}}

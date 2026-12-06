@@ -32,9 +32,11 @@ any chat.
             │  nudge
             ▼
      scheff-runner ── plan queries (cheap model)
+            │       ── unclear request? ask you first (awaiting-input → /questions)
             │       ── gather via forager (Tavily search, fetch, score)
             │       ── synthesize findings + report (claude-best)
             │       ── validate each finding vs its sources ⇄ revise
+            │       ── still disputed after the rounds? ask you (awaiting-input)
             │       ── reporter writes the final report from reviewed findings
             ▼
      04_Projects/<slug>/research/{report.md, findings/*.md}   (done)
@@ -95,6 +97,32 @@ and any revision rounds, roughly half to two-thirds of a run's cost.
 The chat tool always reviews. Unreviewed reports are labelled
 **not reviewed** on the project page and in the report banner, with
 the reason, so they can't be mistaken for reviewed ones.
+
+### When the researcher has questions
+
+The researcher can stop and ask you, at most twice per project:
+
+- **Before gathering**, when the request is too ambiguous to research
+  well (which network? since when? for what decision?). Up to 3
+  questions; nothing has been spent on sources yet.
+- **After the review rounds**, when the reviewer still disputes
+  findings. Its objections become questions: tell it what you know or
+  which way to lean.
+
+The project shows `awaiting-input`; the dashboard says **N research
+projects waiting for your answers**; an Inbox capture appears at once
+and again each day while it waits. Answer on the **Questions** page
+(`/questions`, also linked from the project page): one box per
+question, up to 1000 characters each, a blank box lets the researcher
+decide. **Send answers** and the project resumes within a couple of
+minutes, without paying for planning or gathering again. Questions and
+answers are kept in the project's `research/questions.md`.
+
+A project waits until you answer; nothing times out. To stop it
+asking, set `questions: no` in the project's front matter before it
+runs, or turn questions off for every project with
+`scheff_runner_questions: off` in your `settings.yml`, `make deploy`,
+`make research-up`.
 
 ### How the report is written
 
@@ -173,6 +201,9 @@ Look at the project's **Log** first. Every failure names the stage.
 | `failed at plan: … Invalid model name` | LiteLLM is missing an alias: `make restart-litellm` after a config change |
 | `failed at gather: no usable sources` | add seed URLs, or check the Tavily key and forager logs |
 | `parked-budget` | raise `budget_usd` in the project file, set `research_status: requested` |
+| `awaiting-input` | the researcher has questions: answer them on the dashboard's **Questions** page |
+| Questions page: "the research runner isn't answering" | runner not running: `make research-up` on the server |
+| Questions page: "refused the dashboard's token" | `RUNNER_ANSWER_TOKEN` differs between the dashboard and the runner, or equals `RUNNER_TOKEN` (the runner ignores it then): `make secrets` on the server, then `make deploy` and `make research-up` |
 | report never shows in OpenWebUI | **Research Publish** not Active, `OPENWEBUI_API_KEY` not set, or API keys disabled in OpenWebUI admin |
 | `done` but **not reviewed** | the Log says why: `validation failed: …` (model error; re-run), `validation skipped: budget reached` (raise `budget_usd`, re-run), or `validation turned off …` (you opted out) |
 | chat tool answers instead of starting research | the tool isn't enabled in that chat (no chip in the input box), or the model ignored it. Use `claude-best` |
@@ -206,7 +237,8 @@ front matter to `research_status: requested`.
 
 All in the secrets store on the server (`make secrets` lists them;
 [secrets.md](secrets.md)): `FORAGER_RUNNER_TOKEN`, `FORAGER_WRITER_TOKEN`,
-`FORAGER_READING_TOKEN`, `RUNNER_TOKEN`,
+`FORAGER_READING_TOKEN`, `RUNNER_TOKEN`, `RUNNER_ANSWER_TOKEN` (the
+dashboard's, for questions and answers only),
 `N8N_RESEARCH_CREATE_WEBHOOK_TOKEN`, `TAVILY_API_KEY`,
 `OPENWEBUI_API_KEY`. The OpenWebUI tool's **Token** valve holds a copy
 of the research-create token: `make secrets-copy
@@ -221,7 +253,8 @@ clipboard to paste there (and again after rotating it).
 - The validator uses the same model as the researcher unless you set
   `scheff_runner_validate_model`. Same-family review is weaker at
   catching that model's own blind spots.
-- The agent can't ask you clarifying questions yet (phase R4).
+- Questions and answers happen on the dashboard only; asking by email
+  comes with the channels gateway (C4).
 - PDFs are found but their text isn't read.
 - Forager's per-page scoring cost isn't counted against the budget.
 - Sites behind JavaScript bot challenges may be unreadable even via

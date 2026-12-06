@@ -1,6 +1,6 @@
 # Research agent network — design
 
-Status: **R0 + G0 + R1 + R2 + R3 shipped** (shaped and approved 2026-11-15). Repos: `forager` 0.3.0, `scheff-runner` 0.3.0. Validation is optional: runner-wide `RUNNER_VALIDATION=off` or per project `validate: false`.
+Status: **R0 + G0 + R1 + R2 + R3 + R4 shipped** (shaped and approved 2026-11-15). Repos: `scheff-forager` 0.5.1, `scheff-runner` 0.4.0. Validation is optional: runner-wide `RUNNER_VALIDATION=off` or per project `validate: false`. So are questions (R4): `RUNNER_QUESTIONS=off` or per project `questions: no`.
 Owner: the operator. This doc is the §9.1 plan-of-record for the research
 capability and the first two repo extractions. Mark it up before R0
 starts; it becomes stale the moment code contradicts it, so each
@@ -202,6 +202,17 @@ requested → researching → validating → revising → reporting → done
 `revising → validating` loops are capped at **2 rounds**; leftover
 disagreements become operator questions instead of token burn.
 
+**R4 (built):** the runner pauses at two points, at most twice per
+project: after planning, when the request is too ambiguous to research
+(up to 3 clarifying questions, before any sources are gathered), and
+after the revision rounds, when the validator still disputes findings.
+Pausing sets `research_status: awaiting-input` (mirrored to `status:
+active`), `questions_open: N` and `awaiting_since`. Answering sets it
+back to `requested`; the runner resumes from its saved state (§6) with
+the answers appended to the request as data, so a resume doesn't pay
+for planning or gathering twice. `questions: no` on a project, or
+`RUNNER_QUESTIONS=off`, turns the pauses off.
+
 **R1 addition:** `failed` (mirrored to `status: paused`) for runs that
 error out; the stage and reason go in the project Log. Retry = fix the
 cause and set `research_status: requested`. **R1 design note:** the
@@ -294,12 +305,30 @@ explicit approval.
 
 ## 5. Communication channel
 
-When a role needs the operator: write the question to `questions.md`, flip
-status to `awaiting-input`, call the notify webhook. That n8n
-workflow has recipient (`yourname@gmail.com`) and body template
-hardcoded; the agent supplies only `{slug, kind}`. Answering happens
-in the SPA (`POST /answer` → runner resumes). The agent has a
-raise-hand capability, never an email capability.
+**As built (R4):** when the runner needs the operator it writes the
+questions to `questions.md`, flips the project to `awaiting-input` and
+stops. It has a raise-hand capability, never a send capability.
+
+- **Dashboard.** `/questions` lists every project waiting, with one
+  answer box per question; the dashboard shows "N research projects
+  waiting for your answers" and the project page links to its
+  questions. Answers go to the runner's `POST /answer` (each up to
+  1000 characters; a blank one lets the researcher decide) and the
+  project resumes within a couple of minutes.
+- **Reminder.** `research_publish.json` (n8n, every 10 minutes) drops
+  an Inbox capture when a project pauses, then one a day while it
+  waits (`awaiting_reminded_at` on the project). A project waits until
+  answered; nothing times out.
+- **Tokens.** The SPA holds `RUNNER_ANSWER_TOKEN`, which the runner
+  accepts only on `GET /questions`, `GET /questions/{slug}` and
+  `POST /answer`; starting a job needs `RUNNER_TOKEN`, which only n8n
+  holds. The runner ignores an answer token equal to the job token.
+- **Answers are data.** They're appended to the request under a
+  heading that says so, never as instructions to the model, and kept
+  in `questions.md` next to the questions.
+- **Later (C4).** Asking and answering by email goes through the
+  channels gateway (replies only to the allowlisted original sender).
+  The runner's API is channel-neutral, so that needs no runner change.
 
 ## 6. Transcript retention (documented exception)
 
@@ -310,6 +339,13 @@ must persist conversation state, which *is* content. Policy:
 - Resume state + transcripts → runner data volume only, retained
   **14 days**, then pruned. Never in git, never in the vault, never
   in service logs.
+
+**As built (R4):** the runner keeps no transcripts. A paused project's
+saved state (queries, gathered sources, draft findings, validation)
+is one JSON file per project in `data/runner/state/` (mode 0600, the
+runner's uid only), deleted when the project finishes. A project
+abandoned while waiting leaves its file behind; H0 prunes those after
+14 days.
 
 **Signed off by the operator 2026-11-15.** The prune is a housekeeper job
 (§4.5, Phase H) rather than an ad-hoc cron, so its scope lives in
