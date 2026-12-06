@@ -14,8 +14,8 @@ Open an issue to discuss an item before starting on it.
   Design: [secrets.md](secrets.md) (proposed).
 - **Lists that update in place, pages that fit a phone.** Every list
   action changes its own row or section without reloading the page,
-  and every page fits a phone screen. Done for the dashboard; the
-  reader and the writer next.
+  and every page fits a phone screen. Done for the dashboard, the
+  reader (0.5.0) and the writer (0.6.0).
 - **Profile editor.** Edit `06_Reference/profile.md` (name, pronouns,
   background, voice, writing limits) through a validated form instead of
   by hand. Changes go through an API with an explicit save.
