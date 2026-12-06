@@ -83,7 +83,7 @@ document.
   down, RSS still classifies but web search and summaries are skipped;
   the queue page shows the warning count with reasons on hover.
 - **Schedule:** n8n's *Reading Schedule* (`reading_schedule.json`) must
-  be **Active**; it needs `READER_API_TOKEN` (`vault_reader_api_token`)
+  be **Active**; it needs `READER_API_TOKEN` (in the secrets store)
   in n8n's environment. A failed call shows as an error execution.
 - **Run now:** **Gather now** on the queue page, or
   `curl -X POST -H "Authorization: Bearer $READER_API_TOKEN" http://127.0.0.1:8446/api/v1/gather`

@@ -41,7 +41,7 @@ If the import fails on first attempt (n8n schema drift between versions, missing
 
 ## Retiring workflows
 
-When a workflow's JSON is removed from this folder, n8n still has it. Deactivate it so its webhook stops answering. This needs an n8n API key (Settings → n8n API) in the vault as `vault_n8n_api_key`, then `make deploy`:
+When a workflow's JSON is removed from this folder, n8n still has it. Deactivate it so its webhook stops answering. This needs an n8n API key (Settings → n8n API) in the secrets store: on the server, `make secrets-set NAME=SCHEFF_N8N_API_KEY` (it rewrites `secrets.env`, which the scripts below read):
 
 ```bash
 bash workflows/_loader/retire.sh

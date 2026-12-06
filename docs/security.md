@@ -25,39 +25,45 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
 - SSH: key-only, root disabled, password auth disabled.
 - Open WebUI: signup disabled, admin = the operator.
 - n8n: built-in auth; reachable only behind Caddy on Tailscale.
-- Cockpit: PAM via the operator system user (`vault_scheff_user`); bound to `tailscale0`.
+- Cockpit: PAM via the operator system user (`scheff_user` in the deploy's settings); bound to `tailscale0`.
 
 ### Secrets
-- `.env` mode `0600` on host; never in git.
-- Ansible vault encrypts provisioning secrets. `make vault-init` and
-  `make vault-fill` (`scripts/vault_keys.py`) generate each token and
-  password independently (192 random bits, hex). They never print a
-  value or write one to disk unencrypted: the plain text and the vault
-  password pass to `ansible-vault` through pipes, and the new vault
-  replaces the old one only after it decrypts back to the same text.
-  Optional API tokens stay empty (API off) until asked for by name.
-- The secrets catalog (`config/secrets.toml`) lists every secret by
-  name: what it's for, the services that get it, how it's made and
-  whether it's required. It holds no values. The deploy checks the vault
-  against it before changing the host, and stops on a name the catalog
-  doesn't know (a misspelled key would otherwise render empty), an unset
-  required key, or two secrets with the same value. The check reads the
-  values in process on the controller and reports names and lengths
-  only; `make vault-check` runs it on demand.
-- The secrets store (`scheff-secrets`, [secrets.md](secrets.md), phase
-  S2b) keeps the values on the server in one age-encrypted file,
+- No secret is kept on the controller or in git. The deploy's settings
+  (`settings.yml`: sudo user, host name, timezone, tailnet, SSH public
+  keys) are not secrets; the file is gitignored because it names the
+  operator's machines.
+- The secrets store (`scheff-secrets`, [secrets.md](secrets.md)) keeps
+  the values on the server in one age-encrypted file,
   `/opt/scheff-of-staff/secrets/store.age` (root, 0700). It opens with a
   server key sealed by `systemd-creds` (TPM2-bound when there's a chip,
   otherwise a root-only host key) or with the recovery key, which is
   shown once and kept offline by the operator. No command takes a value
-  as an argument or prints one; the activity log records names and
-  actions only. The deploy installs the command from a pinned release
-  and refuses it if its SHA-256 differs. `make secrets-import` moves the
-  vault's values over SSH on stdin from a `no_log` task. Backups and the
-  controller's copy hold the ciphertext and the recovery key's public
-  half, never the sealed server key, so a copy opens only with the
-  recovery key. Root on the server can open the store; that's the trust
-  boundary, as it is for `.env` today.
+  as an argument or prints one; values come from a hidden prompt or
+  stdin, and the activity log records names and actions only. Generated
+  tokens are 192 random bits, hex; optional API tokens stay unset (API
+  off) until asked for by name. A value marked `rotate = "never"`
+  (n8n's credential key) can't be replaced. The deploy installs the
+  command from a pinned release and refuses it if its SHA-256 differs.
+- The stack reads the secrets from `secrets.env` (mode 0600, owned by
+  the operator, never in git), which the deploy renders from the store;
+  `.env` holds settings only. Root on the server can open the store and
+  read `secrets.env`: that's the trust boundary, as it was for `.env`.
+- The secrets catalog (`config/secrets.toml`) lists every secret by
+  name: what it's for, the services that get it, how it's made and
+  rotated, and whether it's required. It holds no values. A required
+  secret missing from the store stops the deploy, naming it, before the
+  stack starts; `make secrets` reports names, lengths and dates only.
+- Copies of the store: the nightly backup and the copy each deploy
+  fetches to the controller hold the ciphertext and the recovery key's
+  public half, never the sealed server key, so a copy opens only with
+  the recovery key.
+- The Tailscale auth key, needed once to join a new host, is asked for
+  (hidden, `no_log`) only when the host isn't on the tailnet, and isn't
+  kept.
+- Before the store, the secrets lived in an Ansible vault on the
+  controller. `make secrets-switch` moves them over SSH on stdin, from
+  a `no_log` task, and leaves the vault encrypted at
+  `ansible/retired-vault.yml` (gitignored) as an offline copy.
 - LiteLLM holds provider keys server-side; Open WebUI never sees them.
 - Open WebUI talks to LiteLLM with its own ordinary key (`OPENWEBUI_LITELLM_KEY`, alias `scheff-open-webui`), not the master key, so the chat app can't create or delete keys or users. The deploy registers it (`scripts/litellm_keys.py`); a rotation replaces the old key under the same alias.
 - n8n credential store encrypted with `N8N_ENCRYPTION_KEY`.
@@ -77,11 +83,11 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
   token refresh, so a wider grant can't creep in later.
 - **Its own credential.** A Desktop OAuth client used by nothing else;
   consent runs once on the controller (loopback redirect, PKCE, random state)
-  and the refresh token lives only in the vault and the intake
+  and the refresh token lives only in the secrets store and the intake
   container's environment.
 - **Not reachable.** No host port and no Tailscale Serve: only n8n's
   schedule calls it, over the compose network, with
-  `vault_intake_api_token`.
+  `INTAKE_API_TOKEN`.
 - **Routes, doesn't interpret.** Captures get sender, subject and
   Gmail's snippet (never the body), research requests get the parsed
   body, newsletters go whole to the reader, which allowlists senders
@@ -89,7 +95,7 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
   pipelines, as before.
 - **Metadata-only logs**: counts, message keys, HTTP statuses. Response
   bodies from destinations are never read into errors.
-- **Reader intake token** (`vault_reader_intake_token`) opens only the
+- **Reader intake token** (`READER_INTAKE_TOKEN`) opens only the
   reader's newsletter endpoint, and the reader's other tokens don't
   open it.
 
@@ -99,7 +105,7 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
 
 ### Writer (scheff-writer)
 
-- **Signed in, not just on the tailnet.** A shared token (vault-held)
+- **Signed in, not just on the tailnet.** A shared token (in the secrets store)
   gates every page and API call. Browsers get an HttpOnly,
   SameSite=Strict, Secure cookie holding an HMAC of the token.
 - **No cross-site writes.** Go's `CrossOriginProtection` rejects
@@ -117,7 +123,7 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
   PDF uploads are checked by content (`%PDF-`), capped at 30 MB,
   read in memory and never stored; only the extract is saved.
 - **The JSON API is a separate credential.** `/api/v1/` is off unless
-  `vault_writer_api_token` is set, and it accepts only that token (as a
+  `WRITER_API_TOKEN` is set, and it accepts only that token (as a
   bearer header). The sign-in token and cookie don't work there, and
   the API token works nowhere else, so a script's access can be revoked
   without signing the browser out. Calls are capped (1 MiB body,
@@ -129,7 +135,7 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
 
 ### Reader (scheff-reader)
 
-- **Signed in, not just on the tailnet**, as the writer: a vault-held
+- **Signed in, not just on the tailnet**, as the writer: a store-held
   token gates every page and action; the browser cookie holds an HMAC
   of it. Cross-site writes are refused (`CrossOriginProtection`).
 - **Write scope is the boundary.** Item paths are a known folder plus a
@@ -145,7 +151,7 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
   with a non-public-address guard on every connection (as forager has);
   web pages go through forager. Model output (RSS classification) is
   parsed as JSON and used only for scores and labels.
-- **API token** (`vault_reader_api_token`): the only credential
+- **API token** (`READER_API_TOKEN`): the only credential
   `/api/v1/` accepts (except the newsletter endpoint), and accepted
   nowhere else. n8n holds it to start the gather and to save links
   (`POST /api/v1/saved`): the reader is the only writer of
@@ -176,14 +182,15 @@ See [research-network.md](research-network.md) and [research.md](research.md).
   own forager token only. The OpenWebUI API key lives in n8n (for
   publishing). Separate shared secrets for the runner and the
   research-create webhook.
-- **n8n API key (admin-level).** `vault_n8n_api_key` gives full n8n
-  API access. It is rendered into `.env` as `SCHEFF_N8N_API_KEY` and
-  used only by `workflows/_loader/retire.sh`, which hands it to a single
+- **n8n API key (admin-level).** `SCHEFF_N8N_API_KEY` gives full n8n
+  API access. It is rendered into `secrets.env` and used only by the
+  scripts in `workflows/_loader/` (retire, update, activate), each of
+  which hands it to a single
   `docker exec` by variable name; no container has it in its
   environment. Rotate it in n8n (Settings → n8n API) if exposed.
 - **One forager token per caller, each held to its providers.** The
   runner, the writer and the reader each have their own
-  token (`vault_forager_{runner,writer,reading}_token`); forager logs
+  token (`FORAGER_{RUNNER,WRITER,READING}_TOKEN`); forager logs
   which caller asked and signs callbacks with that caller's token. The
   writer may only fetch the URLs it is given (`seeds`); only the runner
   and the reading list may run paid Tavily searches. A request outside

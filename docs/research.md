@@ -204,12 +204,12 @@ front matter to `research_status: requested`.
 
 ### Secrets involved
 
-All in `ansible/group_vars/control_plane/vault.yml`:
-`vault_forager_runner_token`, `vault_forager_writer_token`,
-`vault_forager_reading_token`, `vault_runner_token`,
-`vault_n8n_research_create_webhook_token`, `vault_tavily_api_key`,
-`vault_openwebui_api_key`. The OpenWebUI tool's **Token** valve holds a
-copy of the research-create token.
+All in the secrets store on the server (`make secrets` lists them;
+[secrets.md](secrets.md)): `FORAGER_RUNNER_TOKEN`, `FORAGER_WRITER_TOKEN`,
+`FORAGER_READING_TOKEN`, `RUNNER_TOKEN`,
+`N8N_RESEARCH_CREATE_WEBHOOK_TOKEN`, `TAVILY_API_KEY`,
+`OPENWEBUI_API_KEY`. The OpenWebUI tool's **Token** valve holds a copy
+of the research-create token.
 
 ## Current limits
 
