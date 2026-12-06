@@ -395,10 +395,12 @@ new workflows: it would create a second copy of an existing one.
 `update.sh`, `retire.sh` and `activate.sh` use n8n's API with
 `SCHEFF_N8N_API_KEY`. n8n gives its API keys an expiry date; once it
 passes (or the key is deleted in n8n) they stop with *n8n refused
-SCHEFF_N8N_API_KEY (HTTP 401)*. Create a new key in n8n (Settings → n8n
-API; it's shown once), then on the server `make secrets-set
-NAME=SCHEFF_N8N_API_KEY` and paste it at the hidden prompt. Delete the
-old key in n8n if it's still listed.
+SCHEFF_N8N_API_KEY (HTTP 401)*. In n8n (Settings → n8n API), delete the
+old key first: the free edition allows one key per user, so *Create an
+API Key* stays greyed out while it's listed. Create a new one (it's
+shown once; an expiry about a year out is a fair choice), then on the
+server `make secrets-set NAME=SCHEFF_N8N_API_KEY` and paste it at the
+hidden prompt.
 
 ## Mail intake
 
