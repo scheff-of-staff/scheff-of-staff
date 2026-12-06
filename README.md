@@ -194,7 +194,9 @@ they already handled.
 
 ## Burn-down and rebuild
 
-To prove the IaC has zero drift, nuke the target's runtime state back to the bootstrap baseline and let Ansible rebuild from scratch:
+To prove the IaC has zero drift, nuke the target's runtime state back to the bootstrap baseline and let Ansible rebuild from scratch.
+
+**First, while the server still works:** run `make deploy` (it refreshes `secrets-backup/` with the store as it is now, including any `make secrets-set` since the last deploy) and make sure you have the recovery key. Teardown deletes the live store and `backups/secrets/` with it; without that copy and the key, every secret is gone.
 
 ```bash
 # on the box (or via ssh):
@@ -204,7 +206,7 @@ ssh <user>@<hostname> 'sudo bash /opt/scheff-of-staff/scripts/teardown.sh'
 make deploy
 ```
 
-Teardown removes containers, volumes, images, `/opt/scheff-of-staff/` (the secrets store included), and `tailscale serve` config. It **keeps** the sudo user, SSH config, Tailscale join, and the Docker engine. The first deploy stops at the missing store: put back the copy each deploy fetched to `secrets-backup/` and run `make secrets-recover` on the server with your recovery key ([runbook](docs/runbook.md#disaster-recovery-full-host-rebuild)), then deploy again. After that you redo the browser steps (admin signup, OAuth credential).
+Teardown removes containers, volumes, images, `/opt/scheff-of-staff/` (the secrets store included), and `tailscale serve` config. It **keeps** the sudo user, SSH config, Tailscale join, and the Docker engine. The first deploy stops at the missing store: run `make secrets-restore` on the controller (it copies `secrets-backup/` back), `make secrets-recover` on the server with your recovery key ([runbook](docs/runbook.md#disaster-recovery-full-host-rebuild)), then deploy again. After that you redo the browser steps (admin signup, OAuth credential).
 
 ## Layout
 

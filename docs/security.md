@@ -28,7 +28,7 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
 - Cockpit: PAM via the operator system user (`scheff_user` in the deploy's settings); bound to `tailscale0`.
 
 ### Secrets
-- No secret is kept on the controller or in git. The deploy's settings
+- No plaintext secret is stored on the controller or in git (the controller keeps only encrypted copies: `secrets-backup/`, and the retired vault after `make secrets-switch`). The deploy's settings
   (`settings.yml`: sudo user, host name, timezone, tailnet, SSH public
   keys) are not secrets; the file is gitignored because it names the
   operator's machines.

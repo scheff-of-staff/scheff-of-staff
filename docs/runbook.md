@@ -117,7 +117,7 @@ Security considerations:
 - **How to start/stop:** image released from the scheff-intake repo to ghcr.io (tag push; `make ship` there for an unreleased build); the `-up` targets pull the pinned tag if needed. First time: `make intake-switch` (retires the old n8n mail workflows, starts intake, adopts the capture and research mail they already handled, activates the Intake Schedule). After that `make intake-up` / `make intake-logs`; stop with `docker compose ... --profile intake stop scheff-intake` (and deactivate the Intake Schedule, or its runs fail).
 - **How to back up:** `data/intake/state.json` is covered by the `data/` backup. Losing it means the next poll re-delivers up to 7 days of captures and 14 of research requests (newsletters are deduped by the reader): restore it, or, on a deliberate reset, stop the schedule, empty it, `bash scripts/intake.sh adopt capture,research`, restart the schedule.
 - **How to restore:** restore `data/intake/`, re-ship the image, `make intake-up`.
-- **Security considerations:** Gmail is read-only by construction (only list/get calls) and by scope: a token granted anything beyond `gmail.readonly` is refused at consent and at every refresh. The credential is intake's alone; n8n's Gmail credential (for `gmail_summary`) is separate. Message content is untrusted and never logged; logs and `make intake-status` carry counts, message keys and HTTP statuses. Capture gets sender, subject and Gmail's snippet only, never the body. Handlers post to internal URLs only and refuse redirects; a 4xx is recorded as rejected and not retried. Non-root distroless image, 64m. If Google answers `invalid_grant` (revoked or expired), polls fail saying so: run `make auth` again and update the vault.
+- **Security considerations:** Gmail is read-only by construction (only list/get calls) and by scope: a token granted anything beyond `gmail.readonly` is refused at consent and at every refresh. The credential is intake's alone; n8n's Gmail credential (for `gmail_summary`) is separate. Message content is untrusted and never logged; logs and `make intake-status` carry counts, message keys and HTTP statuses. Capture gets sender, subject and Gmail's snippet only, never the body. Handlers post to internal URLs only and refuse redirects; a 4xx is recorded as rejected and not retried. Non-root distroless image, 64m. If Google answers `invalid_grant` (revoked or expired), polls fail saying so: run `make auth` again (scheff-intake repo, on the controller), then `make secrets-set NAME=INTAKE_GMAIL_REFRESH_TOKEN` on the server, which offers to recreate intake.
 
 ## scheff-secrets (secrets store)
 
@@ -171,6 +171,8 @@ Two scenarios — pick the one that matches the situation.
 
 Use this when you want to verify the repo is the single source of truth. Run periodically (monthly?) so drift can't accumulate.
 
+**First, while the server still works:** run `make deploy` (it refreshes `secrets-backup/` with the store as it is now, including any `make secrets-set` since the last deploy) and make sure you have the recovery key. Teardown deletes the live store and `backups/secrets/` with it; without that copy and the key, every secret is gone.
+
 ```bash
 # on the box
 sudo bash /opt/scheff-of-staff/scripts/teardown.sh
@@ -190,6 +192,6 @@ Teardown keeps the sudo user, SSH config, Tailscale join, and Docker engine; nuk
 5. From the controller: `make deploy` again. It renders `secrets.env` and starts the stack.
 6. Copy latest backup files into `/opt/scheff-of-staff/backups/{postgres,data,vault}/` via `scp` from a known-good store.
 7. Restore Postgres dumps and the vault tarball — see the Restore drill section above for the per-database steps.
-8. `docker compose ps` should show all services healthy. If not, `make up` to nudge.
+8. `make ps` on the server should show all services healthy. If not, `make up` to nudge.
 9. Redo browser steps (admin signup, OAuth credential, workflow imports).
 10. Verify with `make ps` and a round-trip chat through Open WebUI.

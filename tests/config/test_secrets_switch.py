@@ -144,3 +144,11 @@ def test_restore_copies_the_controller_copy_and_never_replaces_a_store():
     assert "make secrets-recover" in pb
     assert "make secrets-restore" in read("ansible/roles/scheff_layout/tasks/secrets_store.yml"), \
         "a deploy that finds no store points at the restore"
+
+
+def test_switch_keeps_an_existing_settings_file():
+    """A settings.yml you already wrote (with your overrides) wins over
+    the vault's copy of the five settings."""
+    pb = read("ansible/secrets-switch.yml")
+    task = pb[pb.index("Write the deploy's settings from the vault"):pb.index("Move the vault out")]
+    assert "force: false" in task

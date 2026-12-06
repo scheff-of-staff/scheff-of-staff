@@ -25,7 +25,7 @@ make writer-logs
 Per-service logs:
 
 ```bash
-docker compose -f compose/docker-compose.yml logs -f open-webui
+docker compose -f compose/docker-compose.yml --env-file .env --env-file secrets.env logs -f open-webui
 ```
 
 ## Run the demo
@@ -69,6 +69,19 @@ and `intake-sources.env` from the store (mode 0600; it stops, naming
 it, if the stack needs a secret the store lacks), and copies the
 encrypted store and the recovery key's public half to `secrets-backup/`
 in your checkout (gitignored, mode 0600). It never asks for a password.
+
+## Your settings and overrides
+
+`ansible/group_vars/control_plane/settings.yml` (gitignored) holds the
+five settings the deploy needs: `scheff_user`, `scheff_timezone`,
+`tailnet_name`, `scheff_hostname`, `ssh_public_keys`. It's also where
+your own non-secret overrides of group vars go, e.g.
+`scheff_writer_voice_model: "claude-best"` or
+`scheff_runner_validation: off`: Ansible loads it after `main.yml`, so
+its values win, and they stay out of the public repo. `make
+settings-init` asks only for missing settings and keeps every other
+line. Secrets never go here; they live in the store
+(`make secrets-set` on the server).
 
 ## Is everything running what's pinned?
 
@@ -133,10 +146,10 @@ starts (`make writer-up` and the like).
 | Secret | What changes | Notes |
 |---|---|---|
 | `POSTGRES_*_PASSWORD` | `secrets-generate` offers `make pg-passwords` before recreating: the roles keep the passwords they were created with until told otherwise. Open connections survive. | Postgres itself keeps running. |
-| `LITELLM_MASTER_KEY` | First, `make pg-passwords ARGS=--check-litellm`. If it says *Stop*, LiteLLM keeps values encrypted with the master key; set `LITELLM_SALT_KEY` to the current key before changing it. Afterwards, Open WebUI may still hold the old key in its saved settings (Admin → Settings → Connections); update it there if chat fails with an authentication error. | Recreates LiteLLM and everything that calls it. |
+| `LITELLM_MASTER_KEY` | First, `make pg-passwords ARGS=--check-litellm`. If it says *Stop*, LiteLLM keeps values encrypted with the master key: don't rotate it yet. A salt key has to take over first, and `LITELLM_SALT_KEY` joins the catalog with S2d ([secrets.md](secrets.md)). Afterwards, Open WebUI may still hold the old key in its saved settings (Admin → Settings → Connections); update it there if chat fails with an authentication error. | Recreates LiteLLM and everything that calls it. |
 | `OPENWEBUI_SECRET_KEY` | Signs everyone out of Open WebUI (it asks first). | |
 | `OPENWEBUI_LITELLM_KEY` | Registered with LiteLLM (the old one removed) before Open WebUI is recreated. | The deploy registers it too. |
-| `N8N_*_WEBHOOK_TOKEN` | Nothing more; n8n and its callers read `secrets.env`. | Recreates n8n and the callers that are running. |
+| `N8N_*_WEBHOOK_TOKEN` | Nothing more; n8n and its callers read `secrets.env`. The exception is `N8N_RESEARCH_CREATE_WEBHOOK_TOKEN`: the Open WebUI *Start research* tool keeps its own copy in its **Token** valve, so update it there too ([research.md](research.md)). | Recreates n8n and the callers that are running. |
 | `N8N_ENCRYPTION_KEY` | **Never rotate.** n8n encrypts its stored credentials with it; a new key orphans every one. `secrets-set` and `secrets-generate` refuse to replace it. | |
 
 Say yes to the follow-ups, or run them straight away: until then a
@@ -235,12 +248,22 @@ It asks for the vault password, checks the vault against the catalog
 like the old deploy did, and copies every secret into the store on the
 server, replacing what's there (the vault was the source until now). It
 writes the settings (sudo user, timezone, tailnet, host name, SSH keys)
-to `ansible/group_vars/control_plane/settings.yml`, and moves the vault
+to `ansible/group_vars/control_plane/settings.yml` (unless you've
+written that file already), and moves the vault
 to `ansible/retired-vault.yml`, still encrypted: keep it as an offline
 copy until you trust the store and its backups. From then on `make
 deploy` asks for no password. (`make secrets-import` is the copy step
 alone, for a vault still in use; `REPLACE=1` overwrites values already
 in the store.)
+
+The switch needs `scheff-secrets` and a store on the server, which any
+deploy since S2b installed and `make secrets-init` created. An install
+that never ran that deploy can't deploy now (the vault is still there)
+and can't switch (no store). Its way through: move `vault.yml` out of
+`ansible/group_vars/control_plane/` for a moment, `make settings-init`,
+`make deploy` (it installs `scheff-secrets` and stops), `make
+secrets-init` on the server (its generated values are replaced in the
+next step), put `vault.yml` back, `make secrets-switch`, `make deploy`.
 
 **Copies.** The nightly backup copies `store.age` and `recovery.pub`
 into `backups/secrets/`, and each deploy fetches them to
@@ -248,9 +271,18 @@ into `backups/secrets/`, and each deploy fetches them to
 key. The sealed server key (`server-key.cred`) never leaves the server,
 so a copy opens only with the recovery key.
 
-**A new or rebuilt server.** Put a copy of `store.age` and
-`recovery.pub` in `/opt/scheff-of-staff/secrets/` (root-owned, mode
-0700), then:
+**A new or rebuilt server.** After the first `make deploy` has stopped
+for want of a store, on the controller:
+
+```
+make secrets-restore
+```
+
+It copies `secrets-backup/` into the store folder on the server (root,
+0700) and never replaces a store that's there. For an older copy, put
+`backups/secrets/store-<date>.age` and `recovery-<date>.pub` in
+`secrets-backup/` as `store.age` and `recovery.pub` first. Then, on the
+server:
 
 ```
 make secrets-recover
@@ -438,7 +470,7 @@ samples for `tone/` from your own writing; you review before anything is
 saved. Steps and limits: the
 [writer README, "Your voice"](https://github.com/scheff-of-staff/scheff-writer#your-voice).
 
-- **Model.** Set `scheff_writer_voice_model` in group vars (e.g. your
+- **Model.** Set `scheff_writer_voice_model` in your `settings.yml` (e.g. your
   strongest alias) to use a different model from Transform; empty uses
   `SCHEFF_TRANSFORM_MODEL`. Deploy, then `make writer-up`.
 - **Privacy patterns (optional).** Put names, employer and project code
@@ -454,7 +486,7 @@ saved. Steps and limits: the
 
 On the server, `make secrets-generate NAME=WRITER_API_TOKEN` (it
 offers to recreate the writer). To let callers pick a model, set
-`scheff_writer_api_models` in group vars (e.g. `openai-fast,claude-best`),
+`scheff_writer_api_models` in your `settings.yml` (e.g. `openai-fast,claude-best`),
 deploy, and `make writer-up`. Then, from any tailnet machine:
 
 ```bash

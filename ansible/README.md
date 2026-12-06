@@ -54,10 +54,11 @@ The playbook checks the host is Ubuntu 24.04 or later and that the settings are 
 | 4 | `docker` | engine, compose plugin, daemon config (log rotation, live-restore) |
 | 5 | `scheff_layout` | `/opt/scheff-of-staff/{config,data,vault,backups,scripts}`, `.env` (settings), `scheff-secrets` and `secrets.env` (from the store), compose drop-in |
 | 6 | `backup_cron` | daily backup systemd timer |
+| 7 | `morning_brief_cron` | the morning brief's systemd timer |
 
 ## Secrets policy
 
-- No secret is in this directory or on the controller. They live in the
+- No plaintext secret is in this directory or stored on the controller. They live in the
   secrets store on the server (`/opt/scheff-of-staff/secrets/store.age`,
   age-encrypted; [docs/secrets.md](../docs/secrets.md)), and the deploy
   has `scheff-secrets render` write them into `secrets.env` there.

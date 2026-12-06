@@ -207,8 +207,8 @@ def is_placeholder(value) -> bool:
 
 
 def _unset(s: Secret, why: str, by: str) -> tuple[str, str]:
-    if by == "env":
-        fix = "fix it in the vault, then make deploy"
+    if by == "env":  # the rendered files on the server: the store is the source
+        fix = f"make secrets-{'generate' if s.kind == 'generated' else 'set'} NAME={s.name} on the server"
     elif s.kind == "generated":
         fix = "make vault-fill generates it"
     else:
@@ -232,7 +232,7 @@ def _state(s: Secret, present: bool, value, by: str) -> tuple[str, str]:
             return "fail", f"{bad} of {len(value)} entries aren't {s.name}=value lines"
         return "ok", f"{len(value)} set"
     if not present:
-        return _unset(s, "not in the vault" if by == "vault" else "not in .env", by)
+        return _unset(s, "not in the vault" if by == "vault" else "not in secrets.env", by)
     if value in (None, "", []):
         return _unset(s, "empty", by)
     if not isinstance(value, str):

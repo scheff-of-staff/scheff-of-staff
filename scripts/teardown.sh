@@ -19,8 +19,11 @@
 #   - Docker engine itself
 #   - Cockpit, UFW, unattended-upgrades — all base_os role outputs
 #
-# After this runs, `ansible-playbook ansible/site.yml` from the
-# controller should rebuild everything end-to-end.
+# Before it runs: `make deploy` from the controller (it refreshes the
+# controller's secrets-backup/ copy of the store) and have the recovery
+# key. After it: `make deploy` stops for want of a store; then
+# `make secrets-restore` (controller), `make secrets-recover` (here),
+# and `make deploy` again rebuild everything end-to-end.
 #
 # Usage:
 #   sudo bash scripts/teardown.sh           # interactive, asks y/N
@@ -114,11 +117,13 @@ EOF
     cat <<EOF
 
 This will destroy the running stack and all on-disk state
-($host_name): /opt/scheff-of-staff/, docker volumes, images,
-and tailscale serve config.
+($host_name): /opt/scheff-of-staff/ (the secrets store and its
+backups included), docker volumes, images, and tailscale serve config.
 
 The operator user, SSH, Tailscale join, and Docker engine remain.
-You will need to re-run ansible-playbook to rebuild.
+Restoring the secrets needs the controller's secrets-backup/ (refreshed
+by your last make deploy) and the recovery key; then make deploy,
+make secrets-restore, make secrets-recover, make deploy.
 
 EOF
     printf '%b' "${reset}"

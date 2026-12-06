@@ -8,11 +8,17 @@ Open an issue to discuss an item before starting on it.
 - **Secrets management.** Replace the hand-edited Ansible vault with a
   guided setup:
   - It catches a misspelled or missing key before deploy. Done: the
-    secrets catalog (`config/secrets.toml`) and the deploy's check.
-  - It keeps values out of chat, logs and the repository.
+    secrets catalog (`config/secrets.toml`); the deploy stops, by name,
+    on a secret the stack needs that the store lacks.
+  - It keeps values out of chat, logs and the repository. Done: the
+    secrets store on the server (`scheff-secrets`); the deploy needs no
+    vault or password.
   - It makes a fork's first setup a step-by-step task, not a blank file.
+    Done: `make settings-init`, then `make secrets-init` on the server.
+  - Next: provider keys into LiteLLM (S2d), guided flows such as
+    connecting a mailbox (S3).
 
-  Design: [secrets.md](secrets.md) (proposed).
+  Design: [secrets.md](secrets.md) (accepted; S1–S2c built).
 - **Lists that update in place, pages that fit a phone.** Every list
   action changes its own row or section without reloading the page,
   and every page fits a phone screen. Done for the dashboard, the

@@ -63,3 +63,17 @@ def test_init_asks_only_for_what_is_missing_and_writes_owner_only(sf, tmp_path):
     assert asked == ["scheff_timezone", "scheff_timezone"], "an invalid answer is asked again"
     assert sf.parse(path.read_text()) == GOOD
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_init_keeps_your_own_overrides_and_comments(sf, tmp_path):
+    """settings.yml is also where personal, non-secret overrides of group
+    vars go (gitignored); filling in a setting must not drop them."""
+    path = tmp_path / "settings.yml"
+    path.write_text(sf.render({k: v for k, v in GOOD.items() if k != "tailnet_name"} | {"scheff_user": "REPLACE-WITH-YOUR-SUDO-USER"})
+                    + '# my overrides\nscheff_writer_voice_model: "claude-best"\n')
+    answers = iter(["ops", "tail1234.ts.net"])
+    sf.init(path, lambda key: next(answers))
+    text = path.read_text()
+    assert "# my overrides" in text and 'scheff_writer_voice_model: "claude-best"' in text
+    assert sf.parse(text) == GOOD | {"scheff_writer_voice_model": "claude-best"}
+    assert text.count("scheff_user:") == 1

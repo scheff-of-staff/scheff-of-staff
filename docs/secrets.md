@@ -139,15 +139,15 @@ required = "optional"
   entry carries its vault key too, so today's vault keeps working.
 - **`used_by`** drives rotation (which services to recreate) and,
   later, which host gets which value. Besides compose services it can
-  name `host` (a script on the server reads `.env`) and `deploy`
-  (Ansible uses it while provisioning).
+  name `host` (a script on the server reads `secrets.env`) and `deploy`
+  (used while provisioning; not in `secrets.env`).
 - **`required`:** the deploy stops on an unset `always` key and lists
   unset profile keys.
 - **`rotate`** is `simple` (generate, render, recreate; the default),
   `never`, `postgres-role` (change the database role first) or
   `confirm` (it signs people out, so ask first: Open WebUI's secret
   key, the writer's and reader's sign-in tokens).
-- **`prompt`** is what `vault-init` asks for; **`where`** says where to
+- **`prompt`** is what `secrets-init` and `secrets-fill` offer to set; **`where`** says where to
   get a value made in another tool; **`unused`** says why nothing uses
   an entry yet (a later model provider).
 - Added with the commands that use them: **`pattern`** (what an
@@ -155,8 +155,9 @@ required = "optional"
   list one message ID for a mailbox token).
 
 Tests keep the catalog honest: every secret variable in compose is in
-it, `used_by` matches compose exactly, `env.j2` reads each one's own
-vault key, and `vault.yml.example` declares exactly its keys.
+it, `used_by` matches compose exactly, `env.j2` renders none of them
+(since S2c), and `vault.yml.example` declares exactly its keys (for
+`make secrets-switch`).
 
 ## The store
 
@@ -183,8 +184,9 @@ vault key, and `vault.yml.example` declares exactly its keys.
 
 ## Provider keys stay with the gateway
 
-The model gateway holds the model-provider keys, not the store. Today
-that's LiteLLM: the keys are entered in its admin UI and kept,
+The model gateway holds the model-provider keys, not the store (from
+S2d; until then they're in the store like the rest). That's LiteLLM:
+the keys are entered in its admin UI and kept,
 encrypted, in its own Postgres database. Changing gateways later moves
 the keys with the gateway and doesn't touch the store or the catalog.
 
@@ -219,8 +221,8 @@ the others):
 | `make secrets` | Status of every catalog entry: set, missing, too short, retired but still present; its length, when it was set, who uses it. Never a value. |
 | `make secrets-set NAME=…` | Hidden prompt (or a pipe). Checks the pattern, runs the `check`, saves, renders, offers to recreate the services that use it. A value that fails the check is not saved. (S2c: saves, renders, offers the recreate, a Postgres role password and LiteLLM registration; the per-secret `check` comes with S3.) |
 | `make secrets-generate NAME=…` | Generates an optional token, e.g. to turn the writer's API on. (S2c: `REPLACE=1` rotates one, with the same follow-ups as `secrets-set`, which covers `secrets-rotate` for now.) |
-| `make secrets-rotate NAME=…` | New value, render, recreate everything in `used_by` together, so both ends of a shared token change at once. |
-| `make connect-mailbox NAME=… ADDRESS=…` | The guided mailbox flow below. |
+| `make secrets-rotate NAME=…` | (Planned, S3.) New value, render, recreate everything in `used_by` together, so both ends of a shared token change at once. |
+| `make connect-mailbox NAME=… ADDRESS=…` | (Planned, S3.) The guided mailbox flow below. |
 | `make secrets-render` | Writes `secrets.env` and intake's per-mailbox token file. The deploy calls it. |
 | `make secrets-init` | First setup on a new server. |
 | `make secrets-fill` | (S2c) The second half of `secrets-init`: generate, ask, list what comes later. |
@@ -229,7 +231,7 @@ the others):
 | `make secrets-switch` | (S2c, controller) The one-time move from the Ansible vault: import, `settings.yml`, the vault retired. `make secrets-import` is the import alone. |
 
 Agents may run `make secrets` (status only). Setting, rotating and
-connecting are restricted actions (Claude.md §8).
+connecting need the operator's approval (CONTRIBUTING.md, "Security").
 
 ## Guided flows
 
@@ -302,7 +304,7 @@ asked for in step 3 until S2d moves them into LiteLLM.
 
 | Phase | `make deploy` |
 |---|---|
-| today | asks for the vault password, renders every secret into `.env` |
+| before S1 | asks for the vault password, renders every secret into `.env` |
 | S1 | the same, but it first stops on an unknown name, an unset required key or a repeated value, naming the key |
 | S2c on | no vault password. Renders settings into `.env`, then runs `scheff-secrets render` on the server for `secrets.env` and `intake-sources.env`; stops, naming it, on a required secret the store lacks |
 
@@ -361,7 +363,7 @@ Setting values there can follow once the web UI has proper sign-in; see
   after its checksum matches.
 - **Dependencies:** `filippo.io/age` (BSD-3-Clause, 1.x since 2021,
   maintained, no network access) and `systemd-creds` from the OS. Both
-  pinned and checked per Claude.md §4.2.
+  pinned and checked (CONTRIBUTING.md, dependencies).
 - **Not fixed:** root or the operator account on the running server
   can read the live values, as today.
 

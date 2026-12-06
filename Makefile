@@ -34,6 +34,9 @@ help:
 	@echo "  make settings-init  [controller]  The deploy's settings (user, host, tailnet, timezone, SSH key)"
 	@echo "  make build-spa      [server]     Rebuild + recreate the SPA container"
 	@echo "  make restart-litellm [server]     Restart LiteLLM (picks up config.yaml edits)"
+	@echo "  make drift          [server]     Which containers don't match what's pinned, and the fix"
+	@echo "  make pg-passwords   [server]     Set Postgres role passwords from secrets.env (after a rotation)"
+	@echo "  make litellm-keys   [server]     Register the services' own LiteLLM keys from secrets.env"
 	@echo "  make research-up    [server]     Pull + start forager and scheff-runner (research profile)"
 	@echo "  make research-logs  [server]     Follow forager + runner logs"
 	@echo "  make writer-up      [server]     Start scheff-writer (writer profile, :8445)"
@@ -108,7 +111,7 @@ build-spa:
 # at process start and holds the model list in memory. A file sync
 # (via `make deploy`) alone does not reload it — the container
 # process has to restart. `restart` is safe here because config
-# changes don't require re-reading .env; if we ever change LiteLLM
+# changes don't require re-reading .env or secrets.env; if we ever change LiteLLM
 # env vars, use `$(COMPOSE) up -d --force-recreate litellm` instead.
 restart-litellm:
 	$(COMPOSE) restart litellm
@@ -314,7 +317,7 @@ healthcheck:
 drift:
 	@python3 scripts/drift.py
 
-# Set each Postgres role's password to its value in .env, after a
+# Set each Postgres role's password to its value in secrets.env, after a
 # rotation (the roles keep the passwords they were created with).
 # ARGS=--dry-run names the roles and changes nothing; ARGS=--check-litellm
 # checks LiteLLM stores nothing encrypted with its master key, before
@@ -322,7 +325,7 @@ drift:
 pg-passwords:
 	@python3 scripts/pg_passwords.py $(ARGS)
 
-# Register the services' own LiteLLM keys from .env (the deploy does this
+# Register the services' own LiteLLM keys from secrets.env (the deploy does this
 # too). ARGS=--dry-run only reports whether each is registered.
 litellm-keys:
 	@python3 scripts/litellm_keys.py $(ARGS)

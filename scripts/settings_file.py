@@ -13,7 +13,10 @@ loads it with the rest of group_vars.
 
     python3 scripts/settings_file.py init
         Asks for each setting that's missing or still a placeholder,
-        checks it, and writes the file. Never changes a set value.
+        checks it, and writes it into the file. Never changes a set
+        value, and keeps every other line: settings.yml is also the place
+        for your own non-secret overrides of group vars (it loads after
+        main.yml, so it wins).
 
 Moving from the vault, `make secrets-switch` writes this file from the
 vault's values instead. The setting names are the catalog's settings
@@ -100,6 +103,24 @@ def render(settings: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def set_value(text: str, key: str, value) -> str:
+    """Puts one setting into the file's text: replaces its line (and its
+    list items), or appends it. Every other line stays as it is."""
+    rendered = ([f"{key}:"] + [f"  - {json.dumps(v)}" for v in value]) if isinstance(value, list) \
+        else [f"{key}: {json.dumps(value)}"]
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        m = _KEY_LINE.match(line)
+        if m and m.group(1) == key:
+            end = i + 1
+            if not m.group(2).strip():
+                while end < len(lines) and _ITEM_LINE.match(lines[end]):
+                    end += 1
+            lines[i:end] = rendered
+            return "\n".join(lines) + "\n"
+    return (text.rstrip("\n") + "\n" if text.strip() else "") + "\n".join(rendered) + "\n"
+
+
 def _unset(value) -> bool:
     if value in (None, "", []):
         return True
@@ -134,12 +155,12 @@ def write(path: Path, text: str) -> None:
 
 
 def init(path: Path, ask: Callable[[str], str]) -> list[str]:
-    settings = parse(path.read_text(encoding="utf-8")) if path.exists() else {}
-    todo = missing(settings)
+    text = path.read_text(encoding="utf-8") if path.exists() else render({})
+    todo = missing(parse(text))
     for key in todo:
         answer = _ask_valid(key, ask)
-        settings[key] = [answer] if key in LISTS else answer
-    write(path, render(settings))
+        text = set_value(text, key, [answer] if key in LISTS else answer)
+    write(path, text)
     return todo
 
 
