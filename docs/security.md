@@ -213,6 +213,10 @@ Tailscale Serve.
 - No SIEM or alerting.
 - Single user; no RBAC beyond what individual services provide natively.
 - Backups stored locally, unencrypted.
+- Open WebUI's container runs as root, like the upstream image it builds
+  on (trivy DS-0002). Accepted until the Open WebUI upgrade, which moves
+  it to a non-root user; the entry in `.trivyignore.yaml` expires
+  2027-03-31 so the scan fails again if that slips.
 
 - **Article source-ingest SSRF (closed, P2d).** URL sources are fetched
   only by forager, which refuses non-public addresses. The n8n
