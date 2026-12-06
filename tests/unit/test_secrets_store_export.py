@@ -102,6 +102,22 @@ def test_import_values_refuses_a_bad_item_line(sc, cat):
     assert "INTAKE_*_REFRESH_TOKEN" in str(e.value) and "1//" not in str(e.value)
 
 
+def test_import_values_refuses_an_item_named_like_its_own_secret(sc):
+    cat = sc.parse(CATALOG + '''
+[secrets.INTAKE_GMAIL_REFRESH_TOKEN]
+vault = "vault_intake_gmail_refresh_token"
+about = "The main mailbox."
+kind = "consent"
+used_by = ["scheff-intake"]
+required = "optional"
+''')
+    vault = {"vault_intake_gmail_refresh_token": "1//main",
+             "vault_intake_source_tokens": ["INTAKE_GMAIL_REFRESH_TOKEN=1//s3cr3t"]}
+    with pytest.raises(sc.CatalogError) as e:
+        sc.import_values(cat, vault)
+    assert "INTAKE_GMAIL_REFRESH_TOKEN" in str(e.value) and "s3cr3t" not in str(e.value)
+
+
 def test_cli_prints_the_catalog_json():
     out = subprocess.run([sys.executable, str(ROOT / "scripts" / "secrets_catalog.py"), "--json"],
                          capture_output=True, text=True, check=True).stdout

@@ -212,6 +212,19 @@ def test_list_entries_are_named_values(sc, cat):
     assert "2 of 3" in next(f.text for f in findings if f.key == "vault_box_tokens")
 
 
+def test_a_list_entry_cant_take_a_secrets_own_name(sc):
+    """The main mailbox's BOX_MAIN_REFRESH_TOKEN fits the extra
+    mailboxes' pattern; a list entry with that name would replace it."""
+    entries = {**ENTRIES, "BOX_MAIN_REFRESH_TOKEN": {"vault": "vault_box_main_token", "about": "The main mailbox.",
+                                                     "kind": "consent", "used_by": ["side"], "required": "optional"}}
+    cat = sc.parse(render(entries))
+    vault = full_vault() | {"vault_box_main_token": "1//main-" + secrets.token_hex(8),
+                            "vault_box_tokens": ["BOX_SIDE_REFRESH_TOKEN=1//abc", "BOX_MAIN_REFRESH_TOKEN=1//s3cr3t"]}
+    fails = [f for f in sc.check(cat, vault) if f.level == "fail"]
+    assert [f.key for f in fails] == ["vault_box_tokens"]
+    assert "BOX_MAIN_REFRESH_TOKEN" in fails[0].text and "s3cr3t" not in fails[0].text
+
+
 def test_findings_never_hold_a_value(sc, cat):
     planted = {k: f"s3cr3t-{k}-{secrets.token_hex(8)}" for k in full_vault()}
     planted["vault_side_token"] = planted["vault_core_token"]            # a duplicate
