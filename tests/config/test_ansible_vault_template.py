@@ -116,21 +116,31 @@ def test_group_vars_main_vault_refs_are_declared(
 
 
 def test_env_example_keys_are_emitted_by_template(
-    env_template_text: str, env_example_text: str
+    repo_root: pathlib.Path, env_template_text: str, env_example_text: str
 ) -> None:
-    """Every key in .env.example must appear in env.j2.
+    """Every key in .env.example must reach the live stack: settings
+    through env.j2 (.env), secrets through secrets.env, which
+    scheff-secrets renders from the store for every catalog secret.
 
-    Compose reads `.env` for variable substitution. If `.env.example`
-    documents a key but `env.j2` doesn't render it, the live deploy
-    starts the container with that env var unset — usually a runtime
-    failure, sometimes silent. This is exactly how the gmail and
-    morning-brief webhook tokens went missing.
+    Compose reads both files for variable substitution. A key
+    `.env.example` documents but neither file supplies starts the
+    container with that env var unset — usually a runtime failure,
+    sometimes silent. This is exactly how the gmail and morning-brief
+    webhook tokens went missing.
     """
+    import importlib.util
+    import sys
+    spec = importlib.util.spec_from_file_location("secrets_catalog_vt", repo_root / "scripts" / "secrets_catalog.py")
+    sc = importlib.util.module_from_spec(spec)
+    sys.modules["secrets_catalog_vt"] = sc
+    spec.loader.exec_module(sc)
+    catalog = sc.load()
+    from_store = {s.name for s in catalog.secrets.values() if not s.many and "deploy" not in s.used_by}
     documented = set(ENV_KEY_RE.findall(env_example_text))
     emitted = set(ENV_KEY_RE.findall(env_template_text))
-    missing = documented - emitted
+    missing = documented - emitted - from_store
     assert not missing, (
-        ".env.example documents env var(s) that env.j2 does not emit: "
-        f"{sorted(missing)}. Add a line to env.j2 for each "
-        "(usually `KEY={{ vault_key }}`)."
+        ".env.example documents env var(s) that neither env.j2 nor the "
+        f"secrets catalog supplies: {sorted(missing)}. A setting gets a "
+        "line in env.j2; a secret goes in config/secrets.toml."
     )

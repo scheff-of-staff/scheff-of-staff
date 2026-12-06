@@ -8,8 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 COMPOSE_FILE="compose/docker-compose.yml"
-ENV_FILE=".env"
-COMPOSE=(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE")
+COMPOSE=(docker compose -f "$COMPOSE_FILE" --env-file .env --env-file secrets.env)
 
 echo "─── compose ps ───"
 "${COMPOSE[@]}" ps --format "table {{.Service}}\t{{.State}}\t{{.Status}}"

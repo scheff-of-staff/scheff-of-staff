@@ -14,7 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 COMPOSE_FILE="compose/docker-compose.yml"
-ENV_FILE=".env"
+ENV_FILES=(--env-file .env --env-file secrets.env)  # settings, then secrets
 BACKUP_ROOT="backups"
 RETENTION_DAYS=14
 DATE=$(date +%Y-%m-%d)
@@ -39,7 +39,7 @@ for pair in "${PG_DUMPS[@]}"; do
     user_var="${pair#*:}"
     out="$BACKUP_ROOT/postgres/${db}-${DATE}.sql.gz"
     log "pg_dump $db -> $out"
-    docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" exec -T postgres \
+    docker compose -f "$COMPOSE_FILE" "${ENV_FILES[@]}" exec -T postgres \
         sh -c "pg_dump -U \"\$$user_var\" -d \"$db\" --no-owner --no-acl" \
         | gzip -c > "$out"
 done

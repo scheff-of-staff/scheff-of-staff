@@ -5,7 +5,7 @@
 # Removes:
 #   - docker compose services (containers + networks + named volumes)
 #   - all docker images known to the stack (pulled fresh on next up)
-#   - /opt/scheff-of-staff/ (config, .env, scripts, workflows, vault,
+#   - /opt/scheff-of-staff/ (config, .env, secrets.env, scripts, workflows, vault,
 #     data, backups, logs, and the secrets store in secrets/: the
 #     controller's secrets-backup/ copy and the recovery key restore it)
 #   - /usr/local/bin/scheff-secrets (the deploy reinstalls it)
@@ -134,6 +134,7 @@ fi
 SCHEFF_ROOT="${SCHEFF_ROOT:-/opt/scheff-of-staff}"
 COMPOSE_FILE="${SCHEFF_ROOT}/compose/docker-compose.yml"
 ENV_FILE="${SCHEFF_ROOT}/.env"
+SECRETS_ENV="${SCHEFF_ROOT}/secrets.env"
 
 echo "─── stopping scheff-stack systemd unit ───"
 systemctl stop scheff-stack.service 2>/dev/null || true
@@ -143,7 +144,9 @@ rm -f /usr/local/bin/scheff-secrets
 
 echo "─── docker compose down --volumes ───"
 if [ -f "$COMPOSE_FILE" ] && [ -f "$ENV_FILE" ]; then
-  docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" down \
+  env_files=(--env-file "$ENV_FILE")
+  [ -f "$SECRETS_ENV" ] && env_files+=(--env-file "$SECRETS_ENV")
+  docker compose -f "$COMPOSE_FILE" "${env_files[@]}" down \
     --volumes --remove-orphans 2>/dev/null || true
 fi
 
@@ -170,5 +173,5 @@ rm -rf "$SCHEFF_ROOT"
 
 echo
 echo "teardown complete."
-echo "next: from your controller, ansible-playbook -i ansible/inventory/hosts.yml \\"
-echo "       ansible/site.yml --ask-vault-pass"
+echo "next: from your controller, make deploy; it stops and asks for the secrets"
+echo "store to be restored (docs/runbook.md, Disaster recovery)."

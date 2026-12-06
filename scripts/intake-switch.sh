@@ -8,7 +8,7 @@
 #   make intake-switch
 #
 # Order matters:
-#   1. preflight: secrets in .env, both images present (pulled if needed)
+#   1. preflight: secrets in secrets.env, both images present (pulled if needed)
 #   2. recreate n8n (gets INTAKE_API_TOKEN) and the reader (0.3.0 with
 #      READER_INTAKE_TOKEN)
 #   3. retire Scheff Capture Email, Scheff Research Intake, Reading Email
@@ -29,17 +29,17 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."   # repo / scheff-of-staff root
 
-COMPOSE=(docker compose -f compose/docker-compose.yml --env-file .env)
+COMPOSE=(docker compose -f compose/docker-compose.yml --env-file .env --env-file secrets.env)
 
-env_get() { grep "^$1=" .env | cut -d= -f2- || true; }
+# Settings are in .env, secrets in secrets.env (the store's render).
+env_get() { cat .env secrets.env 2>/dev/null | grep "^$1=" | tail -n 1 | cut -d= -f2- || true; }
 
 echo "── 1. preflight"
 fail=0
 for k in INTAKE_API_TOKEN READER_INTAKE_TOKEN INTAKE_GMAIL_CLIENT_ID INTAKE_GMAIL_CLIENT_SECRET INTAKE_GMAIL_REFRESH_TOKEN SCHEFF_N8N_API_KEY N8N_CAPTURE_WEBHOOK_TOKEN N8N_RESEARCH_CREATE_WEBHOOK_TOKEN; do
     v=$(env_get "$k")
     if [[ -z "$v" || "$v" == "change-me" ]]; then
-        if [[ "$k" == SCHEFF_N8N_API_KEY ]]; then vk=vault_n8n_api_key; else vk="vault_$(echo "$k" | tr '[:upper:]' '[:lower:]')"; fi
-        echo "✗ $k is ${v:+still change-me}${v:-empty} in .env: set $vk in vault.yml, then make deploy on the controller"
+        echo "✗ $k is ${v:+still change-me}${v:-empty} in secrets.env: make secrets-set NAME=$k (secrets-generate for a token)"
         fail=1
     fi
 done

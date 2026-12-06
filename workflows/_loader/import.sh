@@ -19,8 +19,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."   # repo / scheff-of-staff root
 
 COMPOSE_FILE="compose/docker-compose.yml"
-ENV_FILE=".env"
-COMPOSE=(docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE")
+COMPOSE=(docker compose -f "$COMPOSE_FILE" --env-file .env --env-file secrets.env)
 
 shopt -s nullglob
 if [[ $# -gt 0 ]]; then

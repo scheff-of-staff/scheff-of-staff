@@ -1,18 +1,20 @@
 # Secrets management (design)
 
 Status: **accepted** (see [Decisions](#decisions)). S1 is live (#23).
-S2 is being built in four steps (see [Phases](#phases)): S2a (the
-`scheff-secrets` repository and its release) and S2b (the deploy
-installs it; the store is filled from the vault and backed up) are
-done; S2c is next. LiteLLM's admin UI port is chosen in S2d.
+S2 is built in four steps (see [Phases](#phases)): S2a (the
+`scheff-secrets` repository and its release), S2b (the deploy installs
+it; the store is filled from the vault and backed up) and S2c (the
+stack reads `secrets.env`; the deploy needs no vault) are done. S2d
+(provider keys into LiteLLM; its admin UI port) is next. Operating it:
+[operations](operations.md#the-secrets-store).
 
-Today every secret lives in one Ansible vault file on the controller
+Before S2c, every secret lived in one Ansible vault file on the controller
 (`ansible/group_vars/control_plane/vault.yml`, gitignored). `make
-vault-init` and `make vault-fill` generate the random tokens,
-`scripts/check_secrets.py` reports what's set, and `make deploy`
-renders everything into the server's `.env`. That works for one
-operator who knows the files. It's also where most of the setup pain
-lands. This design replaces it with:
+vault-init` and `make vault-fill` generated the random tokens,
+`scripts/check_secrets.py` reported what's set, and `make deploy`
+rendered everything into the server's `.env`. That worked for one
+operator who knows the files. It was also where most of the setup pain
+landed. This design replaces it with:
 
 - **a catalog:** one declared list of every secret, with what it's for,
   who uses it and how it's made;
@@ -215,13 +217,16 @@ the others):
 | Target | Does |
 |---|---|
 | `make secrets` | Status of every catalog entry: set, missing, too short, retired but still present; its length, when it was set, who uses it. Never a value. |
-| `make secrets-set NAME=…` | Hidden prompt (or a pipe). Checks the pattern, runs the `check`, saves, renders, offers to recreate the services that use it. A value that fails the check is not saved. |
-| `make secrets-generate NAME=…` | Generates an optional token, e.g. to turn the writer's API on. |
+| `make secrets-set NAME=…` | Hidden prompt (or a pipe). Checks the pattern, runs the `check`, saves, renders, offers to recreate the services that use it. A value that fails the check is not saved. (S2c: saves, renders, offers the recreate, a Postgres role password and LiteLLM registration; the per-secret `check` comes with S3.) |
+| `make secrets-generate NAME=…` | Generates an optional token, e.g. to turn the writer's API on. (S2c: `REPLACE=1` rotates one, with the same follow-ups as `secrets-set`, which covers `secrets-rotate` for now.) |
 | `make secrets-rotate NAME=…` | New value, render, recreate everything in `used_by` together, so both ends of a shared token change at once. |
 | `make connect-mailbox NAME=… ADDRESS=…` | The guided mailbox flow below. |
 | `make secrets-render` | Writes `secrets.env` and intake's per-mailbox token file. The deploy calls it. |
 | `make secrets-init` | First setup on a new server. |
-| `make secrets-import` | One-time move from the Ansible vault. |
+| `make secrets-fill` | (S2c) The second half of `secrets-init`: generate, ask, list what comes later. |
+| `make secrets-recover` | (S2b) A new server key, opened with the recovery key. |
+| `make secrets-restore` | (S2c, controller) Put the controller's copy of the store on a server that has none. |
+| `make secrets-switch` | (S2c, controller) The one-time move from the Ansible vault: import, `settings.yml`, the vault retired. `make secrets-import` is the import alone. |
 
 Agents may run `make secrets` (status only). Setting, rotating and
 connecting are restricted actions (Claude.md §8).
@@ -286,13 +291,20 @@ on the server, `make secrets-init`:
 
 After the move, `make deploy` no longer asks for a vault password.
 
+As built in S2c: `make settings-init` on the controller writes the
+settings file (`ansible/group_vars/control_plane/settings.yml`); the
+first `make deploy` installs `scheff-secrets` and stops for want of a
+store; `make secrets-init` does steps 1–3 and renders `secrets.env`;
+the second `make deploy` starts the stack. Provider keys are still
+asked for in step 3 until S2d moves them into LiteLLM.
+
 ## How the deploy changes
 
 | Phase | `make deploy` |
 |---|---|
 | today | asks for the vault password, renders every secret into `.env` |
 | S1 | the same, but it first stops on an unknown name, an unset required key or a repeated value, naming the key |
-| S2 on | no vault password. Renders settings into `.env`, then runs `scheff-secrets render` on the server for `secrets.env` |
+| S2c on | no vault password. Renders settings into `.env`, then runs `scheff-secrets render` on the server for `secrets.env` and `intake-sources.env`; stops, naming it, on a required secret the store lacks |
 
 Pull-based auto-deploy, when it comes, calls the same render.
 
@@ -301,7 +313,7 @@ Pull-based auto-deploy, when it comes, calls the same render.
 | Phase | What | Fixes |
 |---|---|---|
 | **S1** (#23) | Catalog. `check_secrets.py` and `vault_keys.py` read it instead of their own lists; the deploy stops on unknown names and unset required keys; `make vault-check`; tests tie compose, `env.j2` and the vault template to the catalog. Works with today's vault. | typos, retired keys |
-| **S2** | Store and package. The `scheff-secrets` repository and its release; `store.age` with the sealed server key and a recovery key; `secrets.env`; `make secrets`, `-set`, `-generate`, `-render`, `-import`, `-init`; the store in backups; the deploy stops asking for the vault password. Provider keys move into LiteLLM. Built in four steps: **S2a** the repository and release (done); **S2b** (done) the deploy installs the pinned release (checksum checked), the `make secrets*` targets and `make secrets-recover`, `make secrets-import` from the vault, the store in backups and on the controller (the stack still reads `.env`); **S2c** the stack reads `secrets.env`, the deploy renders it on the server and stops asking for the vault password, `secrets-set` renders and offers recreates, intake's token file comes from the store; **S2d** provider keys into LiteLLM and its admin UI. | one copy, controller-only changes |
+| **S2** | Store and package. The `scheff-secrets` repository and its release; `store.age` with the sealed server key and a recovery key; `secrets.env`; `make secrets`, `-set`, `-generate`, `-render`, `-import`, `-init`; the store in backups; the deploy stops asking for the vault password. Provider keys move into LiteLLM. Built in four steps: **S2a** the repository and release (done); **S2b** (done) the deploy installs the pinned release (checksum checked), the `make secrets*` targets and `make secrets-recover`, `make secrets-import` from the vault, the store in backups and on the controller (the stack still reads `.env`); **S2c** (done) the stack reads `secrets.env`, the deploy renders it on the server and stops asking for the vault password, `secrets-set` renders and offers recreates, intake's token file comes from the store, settings in a plain `settings.yml`, `secrets-switch` and `secrets-restore`; **S2d** provider keys into LiteLLM and its admin UI. | one copy, controller-only changes |
 | **S3** | Guided flows. `connect-mailbox` (consent on the server, test read, sources file on the server), rotation handlers. operations.md's add-a-mailbox steps shrink to one command. | clipboard, order, untested tokens, recreates |
 | **S4** | Several hosts. Per-host `secrets.env` with only the values that host's services use (`used_by`), for packages on separate hosts and auto-deploy. | node split |
 

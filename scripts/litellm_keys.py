@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """make litellm-keys: register the services' own LiteLLM keys. Run on
 the server, from the scheff-of-staff folder, after a deploy that
-rendered a new key into .env.
+rendered a new key into secrets.env.
 
 Open WebUI used to talk to LiteLLM with the master key, which can
 create and delete keys and users. It now has its own ordinary key
 (OPENWEBUI_LITELLM_KEY; compose adds LiteLLM's required "sk-" prefix).
-The value is generated into the vault like any secret; this makes
-LiteLLM accept it:
+The value is generated into the secrets store like any secret; this
+makes LiteLLM accept it:
 
   - look the key up by its hash (/key/info): registered already, done;
   - otherwise delete the service's previous key by alias (a rotation)
@@ -27,24 +27,21 @@ import json
 import re
 import subprocess
 import sys
+from pathlib import Path
 
-COMPOSE = ["docker", "compose", "-f", "compose/docker-compose.yml", "--env-file", ".env"]
-# (LiteLLM key alias, .env variable holding the value without "sk-")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import stack_env  # noqa: E402  (scripts/stack_env.py: .env + secrets.env)
+
+COMPOSE = stack_env.COMPOSE
+parse_env = stack_env.parse_env
+
+# (LiteLLM key alias, variable holding the value without "sk-")
 MANAGED = [("scheff-open-webui", "OPENWEBUI_LITELLM_KEY")]
 VALUE_RE = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
 
 
 class Refused(Exception):
     pass
-
-
-def parse_env(text: str) -> dict[str, str]:
-    out = {}
-    for line in text.splitlines():
-        m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", line)
-        if m:
-            out[m.group(1)] = m.group(2).strip()
-    return out
 
 
 def managed_keys(env: dict[str, str]) -> list[tuple[str, str]]:
@@ -54,7 +51,7 @@ def managed_keys(env: dict[str, str]) -> list[tuple[str, str]]:
         if value.startswith("sk-"):
             raise Refused(f"{var} should be the bare value; compose adds the sk- prefix")
         if not VALUE_RE.match(value):
-            raise Refused(f"{var} is missing or unusable in .env (make vault-fill, then make deploy)")
+            raise Refused(f"{var} is missing or unusable in secrets.env (make secrets-generate NAME={var})")
         keys.append((alias, "sk-" + value))
     return keys
 
@@ -127,9 +124,9 @@ def register(env: dict[str, str], run=docker_run, dry_run: bool = False) -> int:
 
 def main(argv: list[str]) -> int:
     try:
-        env = parse_env(open(".env", encoding="utf-8").read())
-    except OSError:
-        print("No .env here: run this on the server, from the scheff-of-staff folder.")
+        env = stack_env.load()
+    except stack_env.Missing as e:
+        print(f"✗ {e}")
         return 2
     try:
         return register(env, dry_run="--dry-run" in argv)

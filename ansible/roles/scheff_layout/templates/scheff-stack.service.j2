@@ -11,8 +11,8 @@ Wants=network-online.target
 Type=oneshot
 RemainAfterExit=true
 WorkingDirectory={{ scheff_root }}
-ExecStart=/usr/bin/docker compose -f compose/docker-compose.yml --env-file .env up -d
-ExecStop=/usr/bin/docker compose -f compose/docker-compose.yml --env-file .env down
+ExecStart=/usr/bin/docker compose -f compose/docker-compose.yml --env-file .env --env-file secrets.env up -d
+ExecStop=/usr/bin/docker compose -f compose/docker-compose.yml --env-file .env --env-file secrets.env down
 TimeoutStartSec=300
 
 [Install]
