@@ -7,18 +7,18 @@
 # Exit status: 0 all active; 3 a name matched no workflow (import it
 # first); 1 anything else, including a name matching more than one
 # workflow (import.sh is not idempotent; retire the extra copy). Needs
-# SCHEFF_N8N_API_KEY in .env, as retire.sh does.
+# SCHEFF_N8N_API_KEY in secrets.env, as retire.sh does.
 
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."   # repo / scheff-of-staff root
 
-COMPOSE=(docker compose -f compose/docker-compose.yml --env-file .env)
+COMPOSE=(docker compose -f compose/docker-compose.yml --env-file .env --env-file secrets.env)
 
 [[ $# -gt 0 ]] || { echo "usage: activate.sh <workflow name>…"; exit 2; }
-key=$(grep '^SCHEFF_N8N_API_KEY=' .env | cut -d= -f2- || true)
+key=$(grep '^SCHEFF_N8N_API_KEY=' secrets.env | cut -d= -f2- || true)
 if [[ -z "$key" ]]; then
-    echo "✗ SCHEFF_N8N_API_KEY is not set in .env (add vault_n8n_api_key, then make deploy)"
+    echo "✗ SCHEFF_N8N_API_KEY is not set in secrets.env (make secrets-set NAME=SCHEFF_N8N_API_KEY on the server)"
     exit 1
 fi
 container=$("${COMPOSE[@]}" ps -q n8n)

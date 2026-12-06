@@ -1,19 +1,16 @@
 ---
 # Non-secret defaults for the control_plane group.
-# Secrets and operator-specific identifiers live in vault.yml
-# (ansible-vault encrypted; see vault.yml.example for the expected
-# shape). Both files load automatically because Ansible reads every
-# YAML file under group_vars/<group>/ for hosts in that group.
+# The operator's own settings (sudo user, timezone, tailnet, Tailscale
+# host name, SSH keys) are in settings.yml next to this file: gitignored,
+# written by `make settings-init` (see settings.yml.example). Ansible
+# reads every YAML file under group_vars/<group>/ for hosts in that group.
+# Secrets aren't here at all: they live in the secrets store on the
+# server, which renders secrets.env (docs/secrets.md).
 
 # ─── Host basics ──────────────────────────────────────────────────────
-# scheff_user and scheff_timezone are operator-specific (each deployment
-# has its own sudo user and local TZ), so they pull from the encrypted
-# vault. scheff_hostname is the server's Tailscale device name, also
-# from the vault, with no default: Ansible sets the machine's hostname
-# and its Tailscale name from it, so a wrong default would rename a host.
-scheff_user: "{{ vault_scheff_user }}"
-scheff_hostname: "{{ vault_scheff_hostname }}"
-scheff_timezone: "{{ vault_scheff_timezone }}"
+# scheff_user, scheff_timezone and scheff_hostname come from settings.yml.
+# scheff_hostname has no default: Ansible sets the machine's hostname and
+# its Tailscale name from it, so a wrong default would rename a host.
 scheff_root: /opt/scheff-of-staff
 # The secrets store (docs/secrets.md, S2): outside every folder the deploy
 # mirrors, so no deploy deletes it. Root-only (0700).
@@ -41,9 +38,8 @@ docker_userland_proxy: false
 # every URL is `https://{{ scheff_hostname }}.{{ tailnet_name }}[:port]/`.
 #
 # The tailnet name is operator-specific (every Tailscale account has
-# its own); pulled from the vault. Find yours at
+# its own): tailnet_name in settings.yml. Find yours at
 # https://login.tailscale.com/admin/dns.
-tailnet_name: "{{ vault_tailnet_name }}"
 
 scheff_runner_validate_model: openai-best
 

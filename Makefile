@@ -1,7 +1,10 @@
 .PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
-	secrets secrets-set secrets-generate secrets-render secrets-init secrets-recover secrets-import
+	secrets secrets-set secrets-generate secrets-render secrets-init secrets-fill secrets-recover secrets-import \
+	secrets-switch secrets-restore settings-init
 
-COMPOSE := docker compose -f compose/docker-compose.yml --env-file .env
+# Settings in .env, secrets in secrets.env (rendered from the secrets
+# store; docs/secrets.md).
+COMPOSE := docker compose -f compose/docker-compose.yml --env-file .env --env-file secrets.env
 
 # Targets that act on the running stack run only on the server. The
 # deploy writes .scheff-server into the server's copy; anywhere else
@@ -11,7 +14,7 @@ COMPOSE := docker compose -f compose/docker-compose.yml --env-file .env
 SERVER_ONLY := up down logs ps restart restart-litellm build-spa backup restore-check healthcheck drift pg-passwords litellm-keys \
 	research-up research-logs writer-up writer-logs reader-up reader-logs \
 	intake-up intake-logs intake-status intake-poll intake-check intake-switch \
-	secrets secrets-set secrets-generate secrets-render secrets-init secrets-recover
+	secrets secrets-set secrets-generate secrets-render secrets-init secrets-fill secrets-recover
 
 .PHONY: on-server
 on-server:
@@ -27,7 +30,8 @@ help:
 	@echo "Scheff of Staff control plane"
 	@echo ""
 	@echo "  ── Ship changes ─────────────────────────────────────────"
-	@echo "  make deploy         [controller]  Ansible-sync code to the server"
+	@echo "  make deploy         [controller]  Ansible-sync code to the server; renders secrets.env there"
+	@echo "  make settings-init  [controller]  The deploy's settings (user, host, tailnet, timezone, SSH key)"
 	@echo "  make build-spa      [server]     Rebuild + recreate the SPA container"
 	@echo "  make restart-litellm [server]     Restart LiteLLM (picks up config.yaml edits)"
 	@echo "  make research-up    [server]     Pull + start forager and scheff-runner (research profile)"
@@ -42,19 +46,21 @@ help:
 	@echo "  make intake-status  [server]     Last intake poll: counts per label and errors"
 	@echo "  make intake-poll    [server]     Poll the mailbox now and wait for it"
 	@echo "  make intake-check   [server]     Per mailbox and route: matching mail, and how much isn't handled yet"
-	@echo "  make vault-init     [controller]  Create the encrypted vault: generate keys, ask for the rest"
-	@echo "  make vault-fill     [controller]  Generate missing keys in the vault (KEYS=vault_x,… for optional ones)"
-	@echo "  make vault-edit     [controller]  Edit the encrypted vault by hand"
-	@echo "  make vault-check    [controller]  Every vault key against the secrets catalog (names, never values)"
+	@echo "  make vault-fill     [controller]  Before the switch: generate missing keys in the vault"
+	@echo "  make vault-edit     [controller]  Before the switch: edit the encrypted vault by hand"
+	@echo "  make vault-check    [controller]  Before the switch: every vault key against the catalog"
 	@echo ""
 	@echo "  ── Secrets store (docs/secrets.md; never prints a value) ─"
 	@echo "  make secrets        [server]     Every secret: set or missing, length, when and how"
-	@echo "  make secrets-set NAME=…      [server]  Save a value (hidden prompt or a pipe)"
-	@echo "  make secrets-generate NAME=… [server]  Generate a token (REPLACE=1 to replace one)"
-	@echo "  make secrets-render [server]     Write secrets.env from the store"
-	@echo "  make secrets-init   [server]     First setup: server key, recovery key (shown once), empty store"
+	@echo "  make secrets-set NAME=…      [server]  Save a value (hidden prompt or a pipe), then apply it"
+	@echo "  make secrets-generate NAME=… [server]  Generate a token (REPLACE=1 replaces one), then apply it"
+	@echo "  make secrets-render [server]     Write secrets.env and intake-sources.env from the store"
+	@echo "  make secrets-init   [server]     First setup: the store (recovery key shown once), then secrets-fill"
+	@echo "  make secrets-fill   [server]     Generate the tokens the stack needs; offer to set provider keys"
 	@echo "  make secrets-recover [server]    New server key, opened with the recovery key"
-	@echo "  make secrets-import [controller]  One-time move of the vault's secrets into the store (REPLACE=1)"
+	@echo "  make secrets-restore [controller] Put secrets-backup/'s store on a server that has none (rebuild)"
+	@echo "  make secrets-switch [controller]  One-time: vault → store, settings.yml; deploy needs no vault after"
+	@echo "  make secrets-import [controller]  Before the switch: copy the vault's secrets into the store (REPLACE=1)"
 	@echo "  make pii-scan       [controller]  Count personal-data matches per file (release gate)"
 	@echo "  make release-export [controller]  Fresh-history copy of a repo, private files left out (OUT=… AUTHOR_NAME=… AUTHOR_EMAIL=… [REPO=…])"
 	@echo ""
@@ -76,12 +82,18 @@ help:
 	@echo "  make backup         Run scripted backup"
 	@echo "  make restore-check  Validate latest backup restores"
 
-# Ship changes from the controller to the server. Runs the site playbook with
-# --ask-vault-pass because operator config lives in ansible-vaulted
-# group_vars and there's no vault_password_file wired in ansible.cfg.
-# Idempotent — most roles are no-ops on rerun.
+# Ship changes from the controller to the server. No vault password:
+# settings come from settings.yml, secrets from the store on the server,
+# which the deploy renders into secrets.env (docs/secrets.md). A vault
+# still in group_vars would make Ansible ask for its password, so the
+# one-time switch comes first. Idempotent — most roles are no-ops on rerun.
 deploy:
-	ansible-playbook -i ansible/inventory/hosts.yml ansible/site.yml --ask-vault-pass
+	@test ! -f ansible/group_vars/control_plane/vault.yml || { \
+		echo "✗ The Ansible vault is still in use. Once: make secrets-switch (it moves the"; \
+		echo "  secrets into the store on the server and writes settings.yml), then deploy."; exit 1; }
+	@test -f ansible/group_vars/control_plane/settings.yml || { \
+		echo "✗ No ansible/group_vars/control_plane/settings.yml. New install: make settings-init."; exit 1; }
+	ansible-playbook -i ansible/inventory/hosts.yml ansible/site.yml
 
 # Rebuild + recreate ONLY the SPA container. Runs on the server
 # after `make deploy` has synced fresh source. Postgres/n8n/litellm
@@ -112,61 +124,92 @@ restart-litellm:
 research-up:
 	$(COMPOSE) --profile research up -d --pull missing forager scheff-runner
 
-# The encrypted Ansible vault (scripts/vault_keys.py). vault-init makes
-# it from vault.yml.example; vault-fill generates keys that are missing
-# or still placeholders and never changes a set value. KEYS names
-# optional tokens to generate, e.g. KEYS=vault_writer_api_token.
+# The encrypted Ansible vault (scripts/vault_keys.py), for an install
+# that hasn't run make secrets-switch yet. Since S2c (docs/secrets.md)
+# new installs don't make one: settings go in settings.yml (make
+# settings-init) and secrets in the store on the server (make
+# secrets-init there). vault-fill generates keys that are missing or
+# still placeholders and never changes a set value. KEYS names optional
+# tokens to generate, e.g. KEYS=vault_writer_api_token.
+NEEDS_VAULT = @test -f ansible/group_vars/control_plane/vault.yml || { \
+	echo "✗ No vault: make secrets-switch retired it (ansible/retired-vault.yml, still encrypted)."; \
+	echo "  Change secrets on the server now: make secrets-set NAME=… (or secrets-generate)."; exit 1; }
+
 vault-init:
-	python3 scripts/vault_keys.py init
+	@echo "✗ New installs don't use a vault any more (docs/secrets.md). Instead:"
+	@echo "  make settings-init here, make deploy (it stops and asks for the store),"
+	@echo "  make secrets-init on the server, then make deploy again (README, Bring-up)."
+	@exit 1
 
 vault-fill:
+	$(NEEDS_VAULT)
 	python3 scripts/vault_keys.py fill $(if $(KEYS),--keys $(KEYS))
 
 vault-edit:
+	$(NEEDS_VAULT)
 	ansible-vault edit ansible/group_vars/control_plane/vault.yml
 
-# Every vault key against the secrets catalog (config/secrets.toml), as
-# the deploy checks it: names and lengths, never values. The decrypted
-# text reaches the script through a pipe only.
+# Every vault key against the secrets catalog (config/secrets.toml):
+# names and lengths, never values. The decrypted text reaches the
+# script through a pipe only.
 vault-check:
+	$(NEEDS_VAULT)
 	ansible-vault view ansible/group_vars/control_plane/vault.yml | python3 scripts/check_secrets.py --vault
 
 # ─── Secrets store (docs/secrets.md, S2) ─────────────────────────────
 # scheff-secrets runs as root: its key is sealed with systemd-creds. It
 # gets the catalog as JSON (names and rules, no values) from
 # secrets_catalog.py; values come from a hidden prompt or a pipe, never
-# the command line, and no command prints one. NAME is checked here so
-# only a plain name reaches the shell.
+# the command line, and no command prints one. scripts/secrets_setup.py
+# runs it for init, fill, set, generate and render, checks NAME, and
+# after a change writes secrets.env and offers what the change needs
+# (recreate the services that use it, a Postgres password, LiteLLM).
 SECRETS := sudo /usr/local/bin/scheff-secrets -dir $(CURDIR)/secrets
 SECRETS_CATALOG := python3 scripts/secrets_catalog.py --json
-# set, generate and import read stdin themselves, so their catalog goes
-# in a temporary file.
-WITH_CATALOG = catalog=$$(mktemp) && trap 'rm -f "$$catalog"' EXIT && $(SECRETS_CATALOG) > "$$catalog" &&
-CHECK_NAME = case "$$NAME" in ''|*[!A-Z0-9_]*) echo "✗ usage: make $@ NAME=SOME_SECRET (a name from 'make secrets')"; exit 2;; esac
 
 secrets:
 	@$(SECRETS_CATALOG) | $(SECRETS) status -catalog -
 
 secrets-set:
-	@$(CHECK_NAME); $(WITH_CATALOG) $(SECRETS) set -catalog "$$catalog" "$$NAME"
+	@python3 scripts/secrets_setup.py set "$$NAME"
 
 secrets-generate:
-	@$(CHECK_NAME); $(WITH_CATALOG) $(SECRETS) generate -catalog "$$catalog" $(if $(REPLACE),-replace) "$$NAME"
+	@python3 scripts/secrets_setup.py generate "$$NAME" $(if $(REPLACE),--replace)
 
-# secrets.env (mode 0600, owned by whoever runs make). Nothing reads it
-# until the stack switches to it (S2c); the deploy still writes .env.
 secrets-render:
-	@$(SECRETS_CATALOG) | $(SECRETS) render -catalog - -env-out $(CURDIR)/secrets.env -owner $$(id -u):$$(id -g)
+	@python3 scripts/secrets_setup.py render
 
 secrets-init:
-	@$(SECRETS) init
+	@python3 scripts/secrets_setup.py init
+
+secrets-fill:
+	@python3 scripts/secrets_setup.py fill
 
 secrets-recover:
 	@$(SECRETS) recover
 
-# On the controller: the vault's values into the server's store, over
-# SSH on scheff-secrets' stdin (ansible/secrets-import.yml).
+# On the controller: put secrets-backup/'s copy of the store on a server
+# that has none (a rebuild), then make secrets-recover there.
+secrets-restore:
+	@test -f ansible/group_vars/control_plane/settings.yml || { \
+		echo "✗ No ansible/group_vars/control_plane/settings.yml: make settings-init first."; exit 1; }
+	ansible-playbook -i ansible/inventory/hosts.yml ansible/secrets-restore.yml
+
+# On the controller. The deploy's settings, asked for and checked.
+settings-init:
+	python3 scripts/settings_file.py init
+
+# On the controller, once: the vault's secrets into the store (replacing
+# what's there), settings.yml from the vault, and the vault moved to
+# ansible/retired-vault.yml (ansible/secrets-switch.yml).
+secrets-switch:
+	$(NEEDS_VAULT)
+	ansible-playbook -i ansible/inventory/hosts.yml ansible/secrets-switch.yml --ask-vault-pass
+
+# On the controller, before the switch: the vault's values into the
+# server's store, over SSH on scheff-secrets' stdin.
 secrets-import:
+	$(NEEDS_VAULT)
 	ansible-playbook -i ansible/inventory/hosts.yml ansible/secrets-import.yml --ask-vault-pass $(if $(REPLACE),-e scheff_secrets_import_replace=true)
 
 # One-command demo (demo/README.md): fictional data, the stub model,

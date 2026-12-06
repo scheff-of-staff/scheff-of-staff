@@ -7,14 +7,14 @@
 # scheduled by `scheff-morning-brief.timer` (see the
 # morning_brief_cron Ansible role).
 #
-# The token is sourced from /opt/scheff-of-staff/.env, the same file
-# the compose stack reads. We extract only the one variable we need
-# rather than sourcing the whole file — keeps the rest of .env (other
-# secrets) from leaking into this script's environment.
+# The token is read from /opt/scheff-of-staff/secrets.env, which the
+# compose stack reads too (written from the secrets store). We extract
+# only the one variable we need rather than sourcing the whole file —
+# keeps the other secrets out of this script's environment.
 
 set -euo pipefail
 
-ENV_FILE="${SCHEFF_ENV_FILE:-/opt/scheff-of-staff/.env}"
+ENV_FILE="${SCHEFF_ENV_FILE:-/opt/scheff-of-staff/secrets.env}"
 WEBHOOK_URL="${SCHEFF_BRIEF_URL:-http://127.0.0.1:5678/webhook/morning-brief}"
 HOURS="${SCHEFF_BRIEF_HOURS:-24}"
 

@@ -111,8 +111,18 @@ def test_a_broken_catalog_is_reported_not_a_traceback(cs, monkeypatch, capsys, t
     assert code == 1 and out.startswith("✗ the catalog: ") and "X_TOKEN" in out
 
 
-def test_real_repo_refs_cover_current_keys(cs):
-    """Every key env.j2 renders counts as used in the real ansible/."""
-    refs = cs.ansible_refs(ROOT / "ansible")
-    for _, vault_key, _ in cs.KEYS:
-        assert vault_key in refs, vault_key
+def test_every_secret_the_stack_reads_is_used(cs):
+    """No dead entries in the catalog. Since S2c the deploy names no
+    secret: secrets.env carries every one the stack reads, so each must
+    be used by a compose service or by a script on the server (scripts/,
+    workflows/_loader/), unless the catalog says why it's kept unused.
+    (Before S2c: every key had to be named under ansible/, which
+    rendered them into .env.) Deploy-only entries are asked for at
+    deploy time and aren't in secrets.env."""
+    compose = (ROOT / "compose" / "docker-compose.yml").read_text()
+    server = "".join(p.read_text() for p in sorted((ROOT / "scripts").glob("*.[ps][yh]"))
+                     + sorted((ROOT / "workflows" / "_loader").glob("*.sh")))
+    for s in cs.catalog_mod.load().secrets.values():
+        if not s.in_env or s.unused:
+            continue
+        assert "${" + s.name in compose or s.name in server, f"{s.name}: nothing on the server uses it"

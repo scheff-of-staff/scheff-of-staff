@@ -188,9 +188,13 @@ def test_intake_sources_file_is_optional(intake: dict[str, Any]) -> None:
     assert _env(intake)["INTAKE_SOURCES_FILE"] == "${INTAKE_SOURCES_FILE:-}"
 
 
-def test_intake_source_tokens_template(repo_root: pathlib.Path) -> None:
-    tpl = (repo_root / "ansible/roles/scheff_layout/templates/intake-sources.env.j2").read_text()
-    assert "vault_intake_source_tokens" in tpl and "default([], true)" in tpl
-    tasks = (repo_root / "ansible/roles/scheff_layout/tasks/main.yml").read_text()
-    assert "intake-sources.env" in tasks and "INTAKE_[A-Z0-9_]" in tasks, "tokens must be checked before rendering"
+def test_intake_source_tokens_come_from_the_store(repo_root: pathlib.Path) -> None:
+    """Since S2c the extra mailboxes' tokens are values in the secrets
+    store (INTAKE_<NAME>_REFRESH_TOKEN), and the deploy's render writes
+    them into intake-sources.env, intake's own env file. The vault
+    template that wrote it before is gone."""
+    assert not (repo_root / "ansible/roles/scheff_layout/templates/intake-sources.env.j2").exists()
+    tasks = (repo_root / "ansible/roles/scheff_layout/tasks/secrets_store.yml").read_text()
+    assert "-many-out" in tasks and "intake-sources.env" in tasks
+    assert "vault_intake_source_tokens" not in (repo_root / "ansible/roles/scheff_layout/tasks/main.yml").read_text()
     assert ".intake-sources.json" in (repo_root / ".gitignore").read_text()

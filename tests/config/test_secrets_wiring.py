@@ -77,25 +77,29 @@ def test_every_secret_compose_passes_is_in_the_catalog(catalog, compose_refs):
         assert not missing, f"{service} uses {sorted(missing)}; add them to config/secrets.toml"
 
 
-def test_env_template_renders_each_secret_from_its_vault_key(catalog, env_lines):
-    for name, (vault, _) in env_lines.items():
-        assert name in catalog.secrets, f"env.j2 renders {name} from {vault}; add it to config/secrets.toml"
-        assert catalog.secrets[name].vault == vault, f"{name}: env.j2 reads {vault}, the catalog says {catalog.secrets[name].vault}"
-    for s in catalog.secrets.values():
-        if _in_env(s):
-            assert s.name in env_lines, f"{s.name} is in the catalog but env.j2 doesn't render it"
-        else:
-            assert s.name not in env_lines, f"{s.name} isn't meant for .env"
+def test_env_template_renders_no_secret(repo_root, catalog, env_lines):
+    """Since S2c, .env holds settings only. Secrets reach the stack in
+    secrets.env, which scheff-secrets renders on the server from the
+    store (every catalog secret the services use: not per-item, not
+    deploy-only, the same rule as _in_env)."""
+    text = (repo_root / "ansible/roles/scheff_layout/templates/env.j2").read_text()
+    assert not env_lines, f"env.j2 still renders {sorted(env_lines)} from the vault"
+    assert "vault_" not in text, "env.j2 still reads the vault"
+    assigned = set(re.findall(r"^([A-Z][A-Z0-9_]*)=", text, re.M))
+    secrets_in_env = {s.name for s in catalog.secrets.values() if _in_env(s)}
+    assert not assigned & secrets_in_env, f"env.j2 sets {sorted(assigned & secrets_in_env)}, which secrets.env holds"
 
 
-def test_only_required_keys_render_without_a_default(catalog, env_lines):
-    """A required key renders without default(''), so the template fails
-    if it's missing; every other key renders empty (feature off)."""
-    for name, (_, rest) in env_lines.items():
-        s = catalog.secrets[name]
-        has_default = "default(" in rest
-        assert has_default != (s.required == "always"), (
-            f"{name}: required = {s.required!r}, but env.j2 {'has' if has_default else 'has no'} default('')")
+def test_the_deploy_stops_on_a_missing_required_secret(repo_root):
+    """A required secret the store lacks stops the deploy, naming it
+    (render exits 1); every other unset secret renders empty, so the
+    feature stays off (scheff-secrets 0.1.2+ writes NAME=)."""
+    tasks = (repo_root / "ansible/roles/scheff_layout/tasks/secrets_store.yml").read_text()
+    assert "render -catalog" in tasks and "-env-out" in tasks and "secrets.env" in tasks
+    assert re.search(r"that:\s*scheff_secrets_render\.rc == 0", tasks), "the render's exit code must stop the deploy"
+    version = (repo_root / "ansible/roles/scheff_layout/defaults/main.yml").read_text()
+    pinned = tuple(int(x) for x in re.search(r'scheff_secrets_version: "(\d+)\.(\d+)\.(\d+)"', version).groups())
+    assert pinned >= (0, 1, 2), "unset secrets render empty from scheff-secrets 0.1.2"
 
 
 def test_profiles_are_real(catalog, compose_doc):

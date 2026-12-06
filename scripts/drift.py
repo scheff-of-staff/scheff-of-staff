@@ -19,8 +19,12 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
-COMPOSE = ["docker", "compose", "-f", "compose/docker-compose.yml", "--env-file", ".env"]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import stack_env  # noqa: E402  (scripts/stack_env.py: .env + secrets.env)
+
+COMPOSE = stack_env.COMPOSE
 
 # The make target that (re)starts each service; anything else: make up.
 FIX = {

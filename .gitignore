@@ -13,6 +13,10 @@
 # auto-loads them for the matching group.
 ansible/group_vars/*/vault.yml
 !ansible/group_vars/*/vault.yml.example
+# The deploy's settings since S2c (make settings-init), and the vault
+# make secrets-switch retired: still encrypted, kept as an offline copy.
+ansible/group_vars/control_plane/settings.yml
+/ansible/retired-vault.yml
 ansible/.vault-password
 *.retry
 

@@ -61,9 +61,9 @@
 # Intake's extra mailboxes (channels C1). The sources file names the
 # mailboxes (addresses are personal data), so it is gitignored on the
 # controller and copied into intake's own data folder. Their refresh
-# tokens come from vault_intake_source_tokens ("INTAKE_<NAME>=<token>"
-# entries), checked here and rendered into intake-sources.env, which
-# compose gives to scheff-intake only.
+# tokens are values in the secrets store (INTAKE_<NAME>_REFRESH_TOKEN);
+# the render in secrets_store.yml writes them into intake-sources.env,
+# which compose gives to scheff-intake only.
 - name: Look for intake's sources file on the controller
   ansible.builtin.stat:
     path: "{{ scheff_layout_repo_root }}/.intake-sources.json"
@@ -81,37 +81,15 @@
   diff: false
   when: scheff_layout_intake_sources.stat.exists
 
-- name: Check intake's per-mailbox tokens
-  # One assertion over the whole list, never a loop: a failed loop item
-  # is reported with its value, and these are secrets. The message gives
-  # a count only.
-  ansible.builtin.assert:
-    that:
-      - (vault_intake_source_tokens | default([], true)) is sequence
-      - (vault_intake_source_tokens | default([], true)) is not string
-      - (vault_intake_source_tokens | default([], true) | reject('match', '^INTAKE_[A-Z0-9_]{1,64}=[^\\s]+$') | list | length) == 0
-    fail_msg: >-
-      vault_intake_source_tokens: every entry must be one INTAKE_<NAME>=<token> line
-      ({{ vault_intake_source_tokens | default([], true) | reject('match', '^INTAKE_[A-Z0-9_]{1,64}=[^\\s]+$') | list | length }} aren't)
-    quiet: true
-
-- name: Render intake's per-mailbox tokens
-  ansible.builtin.template:
-    src: intake-sources.env.j2
-    dest: "{{ scheff_root }}/intake-sources.env"
-    owner: "{{ scheff_user }}"
-    group: "{{ scheff_user }}"
-    mode: '0600'
-  diff: false
-
-- name: Render .env from vault vars
+# Settings only; the secrets go into secrets.env (secrets_store.yml).
+- name: Render .env (settings)
   ansible.builtin.template:
     src: env.j2
     dest: "{{ scheff_root }}/.env"
     owner: "{{ scheff_user }}"
     group: "{{ scheff_user }}"
     mode: '0600'
-  no_log: true
+  diff: false
 
 - name: Sync repo subdirectories to host
   # ansible.posix.synchronize (rsync wrapper) instead of

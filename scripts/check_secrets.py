@@ -8,10 +8,12 @@ catalog doesn't know (usually a misspelled name; the deploy stops on
 those) and retired keys still there (safe to delete). Two secrets with
 the same value are a problem too.
 
-  controller (the vault):
+  controller (the vault, before make secrets-switch):
     make vault-check
-  server (the rendered .env):
-    python3 scripts/check_secrets.py --env .env
+  server (the rendered files: settings in .env, secrets in secrets.env):
+    python3 scripts/check_secrets.py --env [FILE ...]
+
+On the server, `make secrets` reports on the store itself.
 
 ✗ is a problem (the deploy stops on it), ! needs a look (a profile
 needs it), · is for information. Exits 1 if there's a problem.
@@ -90,7 +92,9 @@ def main():
         by, values = "vault", _load("vault_keys").parse_values(sys.stdin.read())
     else:
         by = "env"
-        values = parse_env(open(args[1] if len(args) > 1 else ".env", encoding="utf-8").read())
+        values = {}
+        for path in args[1:] or [".env", "secrets.env"]:
+            values |= parse_env(open(path, encoding="utf-8").read())
     if not values:
         print("✗ no keys found (wrong file, or the vault didn't decrypt?)")
         return 1

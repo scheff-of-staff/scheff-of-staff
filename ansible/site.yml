@@ -2,8 +2,11 @@
 # Scheff of Staff control plane provisioning entry point.
 # Run from your workstation:
 #
-#   ansible-playbook -i ansible/inventory/hosts.yml ansible/site.yml \
-#     --ask-vault-pass
+#   make deploy
+#
+# It needs ansible/group_vars/control_plane/settings.yml (make
+# settings-init) and, on the server, the secrets store (make
+# secrets-init there); no vault password (docs/secrets.md).
 
 - name: Scheff of Staff control plane provisioning
   hosts: control_plane
@@ -22,38 +25,33 @@
           {{ ansible_facts["distribution_version"] }}.
 
     # Fail loud at play start if the operator hasn't filled in the
-    # identifiers in vault.yml. Without this, things succeed for a while
-    # and then break in confusing ways much deeper in the play.
-    - name: Confirm operator-specific vault vars are set
+    # settings. Without this, things succeed for a while and then break
+    # in confusing ways much deeper in the play. (Secrets are checked on
+    # the server: the render of secrets.env stops on a missing one.)
+    - name: Confirm the operator's settings are set
       ansible.builtin.assert:
         that:
-          - vault_scheff_user is defined
-          - vault_scheff_user | length > 0
-          - vault_scheff_user != "REPLACE-WITH-YOUR-SUDO-USER"
-          - vault_scheff_timezone is defined
-          - vault_scheff_timezone | length > 0
-          - vault_scheff_timezone != "REPLACE-WITH-YOUR-TIMEZONE"
-          - vault_tailnet_name is defined
-          - vault_tailnet_name | length > 0
-          - vault_tailnet_name != "REPLACE-WITH-YOUR-TAILNET.ts.net"
-          - vault_scheff_hostname is defined
-          - vault_scheff_hostname | length > 0
-          - vault_scheff_hostname != "REPLACE-WITH-YOUR-HOST-NAME"
+          - scheff_user is defined
+          - scheff_user | length > 0
+          - scheff_user != "REPLACE-WITH-YOUR-SUDO-USER"
+          - scheff_timezone is defined
+          - scheff_timezone | length > 0
+          - scheff_timezone != "REPLACE-WITH-YOUR-TIMEZONE"
+          - tailnet_name is defined
+          - tailnet_name | length > 0
+          - tailnet_name != "REPLACE-WITH-YOUR-TAILNET.ts.net"
+          - scheff_hostname is defined
+          - scheff_hostname | length > 0
+          - scheff_hostname != "REPLACE-WITH-YOUR-HOST-NAME"
+          - ssh_public_keys is defined
+          - ssh_public_keys | length > 0
         fail_msg: |
-          Operator-specific vault variables are missing or still set to
-          their placeholder values. Edit
-            ansible/group_vars/control_plane/vault.yml
-          and provide real values for:
-            vault_scheff_user        (your sudo user, e.g. 'ops')
-            vault_scheff_timezone    (IANA TZ, e.g. 'America/Toronto')
-            vault_tailnet_name       (see https://login.tailscale.com/admin/dns)
-            vault_scheff_hostname    (the server's Tailscale device name)
-          See vault.yml.example for the full template.
-
-    # Every vault key against config/secrets.toml: a misspelled name or
-    # an unset required secret stops here, before any role runs.
-    - name: Check the vault against the secrets catalog
-      ansible.builtin.import_tasks: tasks/secrets_check.yml
+          The deploy's settings are missing or still placeholders. Run
+            make settings-init
+          on the controller (it asks for each one), or edit
+            ansible/group_vars/control_plane/settings.yml
+          (see settings.yml.example): scheff_user, scheff_timezone,
+          tailnet_name, scheff_hostname, ssh_public_keys.
 
   roles:
     - role: base_os

@@ -2,8 +2,10 @@
 # Scheff of Staff control plane stack.
 #
 # Run from the project root: `make up` (calls docker compose -f
-# compose/docker-compose.yml --env-file .env up -d). The .env file is
-# rendered by Ansible role scheff_layout from vault-encrypted secrets.
+# compose/docker-compose.yml --env-file .env --env-file secrets.env up -d).
+# .env holds settings, rendered by Ansible role scheff_layout; secrets.env
+# holds the secrets, rendered on the server from the secrets store by
+# scheff-secrets (docs/secrets.md).
 #
 # IMPORTANT: the litellm-database and open-webui image tags below
 # should be verified against the upstream registries before the first

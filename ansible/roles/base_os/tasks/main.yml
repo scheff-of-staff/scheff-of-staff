@@ -36,7 +36,7 @@
     key: "{{ item }}"
     state: present
     exclusive: false
-  loop: "{{ vault_ssh_public_keys }}"
+  loop: "{{ ssh_public_keys }}"
   loop_control:
     label: "{{ (item.split(' ') | length > 2) | ternary(item.split(' ')[2], item.split(' ')[0]) }}"
 

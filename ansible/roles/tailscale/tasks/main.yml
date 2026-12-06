@@ -77,14 +77,29 @@
     - tailscale_status_raw.rc == 0
     - tailscale_status_raw.stdout | length > 0
 
+# The auth key is needed once, on a host that isn't on the tailnet yet,
+# so it's asked for then (hidden) and not kept anywhere. Most hosts join
+# by hand during bootstrap (README, "Host bootstrap"), so this never asks.
+- name: Ask for a Tailscale auth key (this host isn't on the tailnet yet)
+  ansible.builtin.pause:
+    prompt: >-
+      This host isn't on the tailnet. Paste a one-time Tailscale auth key
+      (admin console → Settings → Keys); it isn't kept
+    echo: false
+  register: tailscale_authkey_prompt
+  no_log: true
+  when: >-
+    (tailscale_backend_state | default('NoState')) != 'Running'
+    or (tailscale_force_reauth | bool)
+
 # `--authkey` appears briefly in /proc/<pid>/cmdline during exec.
-# Acceptable on a freshly provisioned single-user host; rotate the
-# key from the Tailscale admin console after first run.
+# Acceptable on a freshly provisioned single-user host; the key is
+# single-use, and you can revoke it in the admin console after first run.
 - name: Authenticate Tailscale (one-time per host)
   ansible.builtin.command:
     cmd: >-
       tailscale up
-      --authkey={{ vault_tailscale_authkey }}
+      --authkey={{ tailscale_authkey_prompt.user_input }}
       --hostname={{ tailscale_hostname }}
       --ssh={{ tailscale_ssh | string | lower }}
       --accept-routes={{ tailscale_accept_routes | string | lower }}

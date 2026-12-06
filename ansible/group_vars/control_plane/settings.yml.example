@@ -1,0 +1,16 @@
+# The deploy's settings. Copy to settings.yml (gitignored) and fill in,
+# or run `make settings-init`, which asks for each one and checks it.
+# Moving from the Ansible vault, `make secrets-switch` writes settings.yml
+# from the vault instead. No secrets here: they live in the store on the
+# server (docs/secrets.md).
+# Sudo user on the server
+scheff_user: "REPLACE-WITH-YOUR-SUDO-USER"
+# Timezone (IANA, e.g. Europe/London)
+scheff_timezone: "REPLACE-WITH-YOUR-TIMEZONE"
+# Tailnet name (e.g. tail1234.ts.net)
+tailnet_name: "REPLACE-WITH-YOUR-TAILNET.ts.net"
+# Server's Tailscale host name
+scheff_hostname: "REPLACE-WITH-YOUR-HOST-NAME"
+# Your SSH public key (one line)
+ssh_public_keys:
+  - "REPLACE-WITH-YOUR-SSH-PUBLIC-KEY"

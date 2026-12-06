@@ -5,8 +5,8 @@
 # does not). Workflows are matched by webhook path, not name, because
 # names can be edited in the n8n UI.
 #
-# Needs SCHEFF_N8N_API_KEY in .env (vault_n8n_api_key; create the key in
-# n8n under Settings → n8n API). The key is passed to this one command
+# Needs SCHEFF_N8N_API_KEY in secrets.env (create the key in n8n under
+# Settings → n8n API, then make secrets-set NAME=SCHEFF_N8N_API_KEY). The key is passed to this one command
 # only, never into a container's environment.
 #
 # Run from the project root (or /opt/scheff-of-staff on the host):
@@ -21,7 +21,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."   # repo / scheff-of-staff root
 
-COMPOSE=(docker compose -f compose/docker-compose.yml --env-file .env)
+COMPOSE=(docker compose -f compose/docker-compose.yml --env-file .env --env-file secrets.env)
 
 # Webhook paths of retired workflows.
 # P2d (2026-11-21): the writing surface moved to scheff-writer.
@@ -45,9 +45,9 @@ RETIRED_NAMES="Reading Gather|Reading Digest|Reading Backfill"
 # be dodged by a rename.
 RETIRED_GMAIL_LABELS="Scheff/Capture|Scheff/Research|Scheff/Reading"
 
-key=$(grep '^SCHEFF_N8N_API_KEY=' .env | cut -d= -f2- || true)
+key=$(grep '^SCHEFF_N8N_API_KEY=' secrets.env | cut -d= -f2- || true)
 if [[ -z "$key" ]]; then
-    echo "✗ SCHEFF_N8N_API_KEY is not set in .env (add vault_n8n_api_key, then make deploy)"
+    echo "✗ SCHEFF_N8N_API_KEY is not set in secrets.env (make secrets-set NAME=SCHEFF_N8N_API_KEY on the server)"
     exit 1
 fi
 if ! "${COMPOSE[@]}" ps --status running --services | grep -qx n8n; then

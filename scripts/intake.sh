@@ -17,7 +17,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."   # repo / scheff-of-staff root
 
-COMPOSE=(docker compose -f compose/docker-compose.yml --env-file .env)
+COMPOSE=(docker compose -f compose/docker-compose.yml --env-file .env --env-file secrets.env)
 
 cmd=${1:-status}
 arg=${2:-}
@@ -36,7 +36,7 @@ fi
 docker exec -i -e CMD="$cmd" -e ARG="$arg" "$container" node -e '
 const base = "http://scheff-intake:8447/api/v1";
 const token = process.env.INTAKE_API_TOKEN || "";
-if (!token) { console.error("✗ INTAKE_API_TOKEN is not set in n8n (vault_intake_api_token, make deploy, recreate n8n)"); process.exit(1); }
+if (!token) { console.error("✗ INTAKE_API_TOKEN is not set in n8n (make secrets-generate NAME=INTAKE_API_TOKEN, then recreate n8n)"); process.exit(1); }
 const headers = { Authorization: "Bearer " + token };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

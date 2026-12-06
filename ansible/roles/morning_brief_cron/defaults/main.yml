@@ -3,7 +3,7 @@
 
 # When the daily brief fires. systemd OnCalendar format. Default is
 # 07:00 local time (the host TZ is set by base_os from
-# vault_scheff_timezone). Change to e.g. "*-*-* 06:30:00" for a
+# scheff_timezone in settings.yml). Change to e.g. "*-*-* 06:30:00" for a
 # 6:30 wake-up, or "Mon-Fri *-*-* 07:00:00" for weekdays only.
 morning_brief_cron_schedule: "*-*-* 07:00:00"
 

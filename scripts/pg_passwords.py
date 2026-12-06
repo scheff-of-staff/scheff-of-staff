@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """make pg-passwords: set each Postgres role's password to its value in
-.env. Run on the server, from the scheff-of-staff folder, after a
-rotation has rendered new passwords into .env.
+secrets.env. Run on the server, from the scheff-of-staff folder, after a
+rotation has rendered new passwords into secrets.env (make secrets-set
+and secrets-generate offer to run this for you).
 
 The roles (the superuser and the Open WebUI, LiteLLM and n8n owners)
-were created once, at first start, from .env (config/postgres/init); a
-new value in .env never reaches them by itself. This sends ALTER ROLE
+were created once, at first start, from the environment
+(config/postgres/init); a new value never reaches them by itself. This sends ALTER ROLE
 to psql inside the postgres container, over its local socket. Values
 travel on stdin only, never on a command line, and are never printed.
 
@@ -24,8 +25,13 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+from pathlib import Path
 
-COMPOSE = ["docker", "compose", "-f", "compose/docker-compose.yml", "--env-file", ".env"]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import stack_env  # noqa: E402  (scripts/stack_env.py: .env + secrets.env)
+
+COMPOSE = stack_env.COMPOSE
+parse_env = stack_env.parse_env
 ROLE_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 # (user variable, password variable); the superuser's name defaults to postgres.
 PAIRS = [
@@ -45,15 +51,6 @@ class Refused(Exception):
     pass
 
 
-def parse_env(text: str) -> dict[str, str]:
-    out = {}
-    for line in text.splitlines():
-        m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", line)
-        if m:
-            out[m.group(1)] = m.group(2).strip()
-    return out
-
-
 def roles(env: dict[str, str]) -> list[tuple[str, str]]:
     out = []
     for user_var, pw_var in PAIRS:
@@ -62,7 +59,7 @@ def roles(env: dict[str, str]) -> list[tuple[str, str]]:
             raise Refused(f"{user_var} isn't a plain role name")
         pw = env.get(pw_var, "")
         if not pw or "\x00" in pw or "\n" in pw:
-            raise Refused(f"{pw_var} is empty or unusable in .env")
+            raise Refused(f"{pw_var} is empty or unusable in secrets.env")
         out.append((role, pw))
     return out
 
@@ -95,7 +92,7 @@ def set_passwords(env: dict[str, str], run=docker_run, dry_run: bool = False) ->
         return 0
     run(psql(env), stdin=alter_sql(pairs))
     for role, _ in pairs:
-        print(f"✓ {role}: password set from .env")
+        print(f"✓ {role}: password set from secrets.env")
     return 0
 
 
@@ -126,9 +123,9 @@ def check_litellm(env: dict[str, str], run=docker_run) -> int:
 
 def main(argv: list[str]) -> int:
     try:
-        env = parse_env(open(".env", encoding="utf-8").read())
-    except OSError:
-        print("No .env here: run this on the server, from the scheff-of-staff folder.")
+        env = stack_env.load()
+    except stack_env.Missing as e:
+        print(f"✗ {e}")
         return 2
     try:
         if "--check-litellm" in argv:
