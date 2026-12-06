@@ -87,6 +87,12 @@ It never prints a secret. A few keys come from other tools after the
 first deploy (n8n's and Open WebUI's API keys, the Gmail refresh token);
 it lists them, and you add them later with `make vault-edit`.
 
+Every secret is listed, by name and with what it's for, in the secrets
+catalog, [`config/secrets.toml`](config/secrets.toml). `make vault-check`
+compares the vault with it, by name and length, never value. The
+playbook runs the same check first, and stops on a key the catalog
+doesn't know (usually a misspelling) or a required one that isn't set.
+
 Then provision:
 
 ```bash
@@ -228,6 +234,7 @@ on purpose.
 | `make vault-init` | **[controller]** Create the encrypted vault: generate every token, ask for the setup values |
 | `make vault-fill` | **[controller]** Generate vault keys that are missing or still placeholders (`KEYS=…` for optional tokens); never changes a set value |
 | `make vault-edit` | **[controller]** Edit the encrypted vault by hand |
+| `make vault-check` | **[controller]** Every vault key against the secrets catalog (`config/secrets.toml`): set, missing, unknown, retired; names and lengths, never values |
 | `make pii-scan` | Check tracked files for personal data before release (patterns in the gitignored `.pii-patterns`) |
 | `make release-export OUT=… AUTHOR_NAME=… AUTHOR_EMAIL=… [REPO=…]` | Build a one-commit, fresh-history copy of a repo's committed `HEAD` with the `.release-exclude` paths left out; no remote, no push |
 | `make backup` | Run scripted backup |

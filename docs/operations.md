@@ -138,40 +138,63 @@ make vault-fill KEYS=vault_writer_api_token
 
 It asks for the vault password once, then generates every key that is
 missing or still a placeholder, including keys a new release added to
-`vault.yml.example` and keys the Ansible templates use. It asks only for
+the secrets catalog ([`config/secrets.toml`](../config/secrets.toml)). It asks only for
 setup values that are still placeholders. It never changes a value that
 is set, never prints one, and replaces the vault file only after the
 new copy decrypts correctly. Then `make deploy`.
 
 ## Check the secrets
 
-`scripts/check_secrets.py` reports on secrets by name, never printing a
-value.
+Every secret is in the secrets catalog,
+[`config/secrets.toml`](../config/secrets.toml): its name in `.env`,
+its vault key, what it's for, which services use it, how it's made and
+whether the stack needs it. These checks compare a vault or a `.env`
+with the catalog by name and length. They never print a value.
 
-Run on the controller, against the vault:
+On the controller, against the vault:
 
 ```
-ansible-vault view ansible/group_vars/control_plane/vault.yml | python3 scripts/check_secrets.py --vault
+make vault-check
 ```
 
-Run on the server, against the rendered `.env`:
+On the server, against the rendered `.env` (in the scheff-of-staff
+folder):
 
 ```
 python3 scripts/check_secrets.py --env .env
 ```
 
-It checks the intake keys (set, empty, still `change-me`, too short),
-names keys that look like a typo of one, and checks tokens that must
-differ. With `--vault` it also compares the vault with `ansible/`:
+Each key gets a line:
 
-- **unused vault keys:** nothing in the templates or tasks uses them
-  any more (a retired workflow's token, say). Safe to delete with
-  `make vault-edit`.
-- **used by ansible/ but not in the vault:** `env.j2` renders these
-  empty (most use `default('')`), so the feature fails later instead of
-  the deploy. Usually a misspelled key name in the vault.
+- `✓` set, with its length.
+- `✗` a problem. The deploy stops on these too:
+  - a required key that's missing, empty or still a placeholder;
+  - a generated token shorter than 16 characters;
+  - a vault key the catalog doesn't know. Usually it's a misspelled
+    name, and the right name shows as missing. Rename or delete it with
+    `make vault-edit`;
+  - two secrets with the same value.
+- `!` worth a look:
+  - a key a profile needs (writer, reader, intake) that isn't set.
+    Fine if you don't run that profile; `make vault-fill` generates
+    the generated ones;
+  - a retired key still in the vault. Safe to delete with
+    `make vault-edit`.
+- `·` information: an optional key that's off.
 
-Run it after adding or retiring a secret, and before `make deploy`.
+The deploy runs the same check against the vault before it changes
+anything on the server ("Check the vault against the secrets catalog").
+It stops on `✗` lines and lists `!` lines under "Secrets to look at".
+Run `make vault-check` after editing the vault and before `make deploy`.
+
+**Adding or retiring a secret** (a code change). A new secret goes in
+the catalog, in `vault.yml.example`, and wherever it's used: for most,
+`env.j2` and the compose services that get it.
+`tests/config/test_secrets_wiring.py` fails until they agree, including
+the catalog's `used_by` list against compose. To retire one, remove it
+from those files and add its vault key to `retired` in the catalog, so
+a vault that still has it gets "safe to delete" instead of a stopped
+deploy.
 
 ## Ship a change to an existing n8n workflow
 
@@ -278,8 +301,9 @@ length above 0. "Access blocked" means step 1 isn't done;
 this repo (gitignored: addresses are personal data). Keep your existing
 mailbox as `default`, pointing at `INTAKE_GMAIL_REFRESH_TOKEN` with its
 usual routes, so its record carries over and nothing is delivered twice.
-Give the new one a short name, its address, a token variable starting
-with `INTAKE_`, and routes. Routes by address need no Gmail labels or
+Give the new one a short name, its address, a token variable named
+`INTAKE_<NAME>_REFRESH_TOKEN` (the deploy refuses other names), and
+routes. Routes by address need no Gmail labels or
 filters, and match mail sent to, copied to, forwarded to, or sent by the
 mailbox to itself.
 
@@ -314,19 +338,20 @@ EDITOR=nano make vault-edit
 
 In nano: paste with Cmd-V, save with Ctrl-O then Enter, exit with
 Ctrl-X. Then clear the clipboard and the variables, and check the vault
-(names only, never values):
+(names only, never values). `vault_intake_source_tokens` should show
+`✓` with one more entry than before:
 
 ```bash
 cd /path/to/scheff-of-staff && \
 pbcopy < /dev/null && \
 unset TOKEN INTAKE_GMAIL_CLIENT_ID INTAKE_GMAIL_CLIENT_SECRET && \
-ansible-vault view ansible/group_vars/control_plane/vault.yml | python3 scripts/check_secrets.py --vault
+make vault-check
 ```
 
 **5. Deploy** (controller): `make deploy`. Look for "Copy intake's
 sources file to the host" and "Render intake's per-mailbox tokens"
-(`changed`), "Check intake's per-mailbox tokens" (`ok`), and
-`failed=0`. The deploy checks each token entry's shape without printing
+(`changed`), "Check the vault against the secrets catalog" and "Check
+intake's per-mailbox tokens" (`ok`), and `failed=0`. The deploy checks each token entry's shape without printing
 it; only the next step proves the token works.
 
 **6. Restart intake and poll** (server, in its scheff-of-staff folder):
