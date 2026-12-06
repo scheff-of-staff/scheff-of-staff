@@ -5,6 +5,11 @@ from __future__ import annotations
 
 import pathlib
 import re
+import shutil
+import subprocess
+
+import pytest
+import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 GV = ROOT / "ansible/group_vars/control_plane"
@@ -158,3 +163,37 @@ def test_secrets_copy_runs_on_the_controller():
     mk = read("Makefile")
     assert "secrets_copy.py" in recipe(mk, "secrets-copy")
     assert "secrets-copy" not in server_only(mk), "it reads the server over SSH from the controller"
+
+
+# ── the switch runs before settings.yml exists ───────────────────────
+
+@pytest.mark.skipif(shutil.which("ansible-playbook") is None, reason="ansible-playbook not installed")
+@pytest.mark.parametrize("playbook", ["ansible/secrets-import.yml", "ansible/secrets-switch.yml"])
+def test_vault_playbooks_reach_the_server_without_settings_yml(playbook, tmp_path):
+    """The inventory reaches the server as {{ scheff_user }}@{{ scheff_hostname }},
+    which settings.yml defines; but the switch is what writes settings.yml.
+    So each play that reads the vault takes those two from the vault
+    itself. Each real play's vars, run against the real inventory and
+    group_vars with a plaintext stand-in vault and no settings.yml."""
+    (tmp_path / "inventory").mkdir()
+    (tmp_path / "inventory" / "hosts.yml").write_text(read("ansible/inventory/hosts.yml"))
+    gv = tmp_path / "group_vars" / "control_plane"
+    gv.mkdir(parents=True)
+    gv.joinpath("main.yml").write_text((GV / "main.yml").read_text())
+    gv.joinpath("vault.yml").write_text(
+        'vault_scheff_user: "ops"\nvault_scheff_hostname: "box"\n'
+        'vault_scheff_timezone: "UTC"\nvault_tailnet_name: "tail1234.ts.net"\n'
+        'vault_ssh_public_keys: ["ssh-ed25519 AAAAexample a@b"]\n')
+    plays = [p for p in yaml.safe_load(read(playbook)) if "hosts" in p]
+    assert plays
+    for i, play in enumerate(plays):
+        test = [{"hosts": play["hosts"], "gather_facts": False, "vars": play.get("vars", {}),
+                 "tasks": [{"ansible.builtin.debug": {"msg": "reach={{ ansible_user }}@{{ ansible_host }}"}}]}]
+        pb = tmp_path / f"play{i}.yml"
+        pb.write_text(yaml.safe_dump(test))
+        r = subprocess.run(["ansible-playbook", "-i", str(tmp_path / "inventory" / "hosts.yml"),
+                            "-e", "ansible_connection=local", str(pb)],
+                           capture_output=True, text=True, cwd=tmp_path,
+                           env={"PATH": "/usr/bin:/bin:" + str(pathlib.Path(shutil.which("ansible-playbook")).parent),
+                                "ANSIBLE_NOCOLOR": "1", "HOME": str(tmp_path)})
+        assert r.returncode == 0 and "reach=ops@box" in r.stdout, f"{playbook} play {i}:\n{r.stdout}{r.stderr}"
