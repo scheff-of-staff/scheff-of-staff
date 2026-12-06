@@ -51,6 +51,11 @@ The script lists the retired **webhook paths** and, through n8n's public API, de
 
 ## Workflow blueprints
 
+The manual smoke tests below run on the server, in `/opt/scheff-of-staff`,
+with the workflow's token in a shell variable. Load it from `secrets.env`
+without printing it, e.g.
+`export N8N_CAPTURE_WEBHOOK_TOKEN=$(grep -m1 '^N8N_CAPTURE_WEBHOOK_TOKEN=' secrets.env | cut -d= -f2-)`.
+
 The blueprints describe **what each workflow does**, so you can rebuild from scratch if the committed JSON ever drifts.
 
 ### capture.json
@@ -325,9 +330,9 @@ fails **silently**, as *Reading Email* once did.
 
 ## Credentials and secrets
 
-- The capture webhook is authenticated by a shared-secret header pulled from `.env` (`N8N_CAPTURE_WEBHOOK_TOKEN`). Treat it like an API key; rotate via Ansible re-run after updating the vault.
-- The Gmail-summary, morning-brief, capture-resolve, capture-update, and project-update workflows each carry their own distinct `.env` tokens (`N8N_GMAIL_WEBHOOK_TOKEN`, `N8N_MORNING_BRIEF_WEBHOOK_TOKEN`, `N8N_CAPTURE_RESOLVE_WEBHOOK_TOKEN`, `N8N_CAPTURE_UPDATE_WEBHOOK_TOKEN`, `N8N_PROJECT_UPDATE_WEBHOOK_TOKEN`). One token per workflow per CONTRIBUTING.md ("Least privilege") so a leak is scoped to the workflow that leaked.
-- LiteLLM is reached via the master key from `.env`, also rendered into n8n's environment.
+- The capture webhook is authenticated by a shared-secret header from `secrets.env`, which the deploy renders from the secrets store (`N8N_CAPTURE_WEBHOOK_TOKEN`). Treat it like an API key; rotate it on the server with `make secrets-generate NAME=N8N_CAPTURE_WEBHOOK_TOKEN REPLACE=1`, which offers to recreate n8n and its callers.
+- The Gmail-summary, morning-brief, capture-resolve, capture-update, and project-update workflows each carry their own distinct tokens in `secrets.env` (`N8N_GMAIL_WEBHOOK_TOKEN`, `N8N_MORNING_BRIEF_WEBHOOK_TOKEN`, `N8N_CAPTURE_RESOLVE_WEBHOOK_TOKEN`, `N8N_CAPTURE_UPDATE_WEBHOOK_TOKEN`, `N8N_PROJECT_UPDATE_WEBHOOK_TOKEN`). One token per workflow per CONTRIBUTING.md ("Least privilege") so a leak is scoped to the workflow that leaked.
+- LiteLLM is reached via the master key from `secrets.env`, also passed into n8n's environment.
 - Gmail (D-step-2) uses an n8n OAuth credential created **once in the UI** — credentials live in n8n's encrypted store, not in this repo.
 
 ## Why hand-written n8n JSON is fragile

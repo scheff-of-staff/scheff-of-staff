@@ -63,7 +63,10 @@ for a fresh brief, or polish the draft in the writer.
 ## Where things live
 
 - **`demo/.env`** holds random tokens made on the first run, with file
-  mode 0600. They're demo-only and never printed. It's gitignored.
+  mode 0600. They're demo-only and never printed. It's gitignored. The
+  demo doesn't use the secrets store, `settings.yml` or `secrets.env`
+  that a real install has ([docs/secrets.md](../docs/secrets.md)): it
+  runs anywhere with Docker and needs no setup.
 - **`demo/run/vault/ScheffVault`** is the demo's vault: Markdown files
   you can open in any editor or in Obsidian. It's gitignored. It is
   built from [`vault-template/`](../vault-template) plus

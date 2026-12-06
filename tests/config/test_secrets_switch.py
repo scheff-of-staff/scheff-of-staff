@@ -151,6 +151,20 @@ def test_restore_copies_the_controller_copy_and_never_replaces_a_store():
         "a deploy that finds no store points at the restore"
 
 
+def test_switch_keeps_an_existing_settings_file():
+    """A settings.yml you already wrote (with your overrides) wins over
+    the vault's copy of the five settings."""
+    pb = read("ansible/secrets-switch.yml")
+    task = pb[pb.index("Write the deploy's settings from the vault"):pb.index("Move the vault out")]
+    assert "force: false" in task
+
+
+def test_secrets_copy_runs_on_the_controller():
+    mk = read("Makefile")
+    assert "secrets_copy.py" in recipe(mk, "secrets-copy")
+    assert "secrets-copy" not in server_only(mk), "it reads the server over SSH from the controller"
+
+
 # ── the switch runs before settings.yml exists ───────────────────────
 
 @pytest.mark.skipif(shutil.which("ansible-playbook") is None, reason="ansible-playbook not installed")

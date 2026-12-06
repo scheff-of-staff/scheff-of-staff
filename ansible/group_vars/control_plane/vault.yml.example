@@ -1,4 +1,11 @@
 ---
+# Only for an install that hasn't run `make secrets-switch` yet. New
+# installs don't use a vault: settings go in settings.yml (make
+# settings-init) and secrets in the store on the server (make
+# secrets-init there); a vault.yml here makes `make deploy` refuse
+# (docs/secrets.md). Kept so the switch, and the tests that check this
+# file against config/secrets.toml, know every old key.
+#
 # Template for ansible/group_vars/control_plane/vault.yml.
 #
 # Copy, fill in, then encrypt with:

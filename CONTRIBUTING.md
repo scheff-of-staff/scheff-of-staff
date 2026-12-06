@@ -22,8 +22,9 @@ including AI coding agents.
   publicly.
 - **No unauthenticated services, no shared admin accounts.**
 - **No secrets in the repo.** That covers source, examples, prompts,
-  logs, notes and screenshots. Use `.env` (from `.env.example`) or the
-  Ansible vault.
+  logs, notes and screenshots. Secrets live in the secrets store on the
+  server (`make secrets-set NAME=…`, [docs/secrets.md](docs/secrets.md));
+  `.env` holds settings only. A new secret goes in `config/secrets.toml`.
 - **No API keys in the browser.** Provider keys stay server-side.
 - **Mail is read-only.** No send, delete, archive or label changes.
 - **No shell execution by agents or tools without review.**

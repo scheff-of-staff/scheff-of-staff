@@ -1,6 +1,6 @@
 .PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
 	secrets secrets-set secrets-generate secrets-render secrets-init secrets-fill secrets-recover secrets-import \
-	secrets-switch secrets-restore settings-init
+	secrets-switch secrets-restore secrets-copy settings-init
 
 # Settings in .env, secrets in secrets.env (rendered from the secrets
 # store; docs/secrets.md).
@@ -34,6 +34,9 @@ help:
 	@echo "  make settings-init  [controller]  The deploy's settings (user, host, tailnet, timezone, SSH key)"
 	@echo "  make build-spa      [server]     Rebuild + recreate the SPA container"
 	@echo "  make restart-litellm [server]     Restart LiteLLM (picks up config.yaml edits)"
+	@echo "  make drift          [server]     Which containers don't match what's pinned, and the fix"
+	@echo "  make pg-passwords   [server]     Set Postgres role passwords from secrets.env (after a rotation)"
+	@echo "  make litellm-keys   [server]     Register the services' own LiteLLM keys from secrets.env"
 	@echo "  make research-up    [server]     Pull + start forager and scheff-runner (research profile)"
 	@echo "  make research-logs  [server]     Follow forager + runner logs"
 	@echo "  make writer-up      [server]     Start scheff-writer (writer profile, :8445)"
@@ -59,6 +62,7 @@ help:
 	@echo "  make secrets-fill   [server]     Generate the tokens the stack needs; offer to set provider keys"
 	@echo "  make secrets-recover [server]    New server key, opened with the recovery key"
 	@echo "  make secrets-restore [controller] Put secrets-backup/'s store on a server that has none (rebuild)"
+	@echo "  make secrets-copy NAME=… [controller]  One secret onto the clipboard (a token you paste), never on screen"
 	@echo "  make secrets-switch [controller]  One-time: vault → store, settings.yml; deploy needs no vault after"
 	@echo "  make secrets-import [controller]  Before the switch: copy the vault's secrets into the store (REPLACE=1)"
 	@echo "  make pii-scan       [controller]  Count personal-data matches per file (release gate)"
@@ -108,7 +112,7 @@ build-spa:
 # at process start and holds the model list in memory. A file sync
 # (via `make deploy`) alone does not reload it — the container
 # process has to restart. `restart` is safe here because config
-# changes don't require re-reading .env; if we ever change LiteLLM
+# changes don't require re-reading .env or secrets.env; if we ever change LiteLLM
 # env vars, use `$(COMPOSE) up -d --force-recreate litellm` instead.
 restart-litellm:
 	$(COMPOSE) restart litellm
@@ -194,6 +198,12 @@ secrets-restore:
 	@test -f ansible/group_vars/control_plane/settings.yml || { \
 		echo "✗ No ansible/group_vars/control_plane/settings.yml: make settings-init first."; exit 1; }
 	ansible-playbook -i ansible/inventory/hosts.yml ansible/secrets-restore.yml
+
+# On the controller: one secret onto the clipboard, for the few you paste
+# (a sign-in token, the Open WebUI tool's valve). Over SSH from the
+# server's secrets.env; never on screen or in a file.
+secrets-copy:
+	@python3 scripts/secrets_copy.py "$$NAME"
 
 # On the controller. The deploy's settings, asked for and checked.
 settings-init:
@@ -314,7 +324,7 @@ healthcheck:
 drift:
 	@python3 scripts/drift.py
 
-# Set each Postgres role's password to its value in .env, after a
+# Set each Postgres role's password to its value in secrets.env, after a
 # rotation (the roles keep the passwords they were created with).
 # ARGS=--dry-run names the roles and changes nothing; ARGS=--check-litellm
 # checks LiteLLM stores nothing encrypted with its master key, before
@@ -322,7 +332,7 @@ drift:
 pg-passwords:
 	@python3 scripts/pg_passwords.py $(ARGS)
 
-# Register the services' own LiteLLM keys from .env (the deploy does this
+# Register the services' own LiteLLM keys from secrets.env (the deploy does this
 # too). ARGS=--dry-run only reports whether each is registered.
 litellm-keys:
 	@python3 scripts/litellm_keys.py $(ARGS)

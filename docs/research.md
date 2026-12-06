@@ -90,7 +90,7 @@ and any revision rounds, roughly half to two-thirds of a run's cost.
 | one project, by email | add a line `validate: no` |
 | one project, in the SPA | untick **Independent review** |
 | one project, after the fact | set `validate: false` in its front matter before it runs |
-| every project | `scheff_runner_validation: off` in ansible vars, `make deploy`, `make research-up` (`RUNNER_VALIDATION=off`) |
+| every project | `scheff_runner_validation: off` in your `settings.yml` ([operations](operations.md#your-settings-and-overrides)), `make deploy`, `make research-up` (`RUNNER_VALIDATION=off`) |
 
 The chat tool always reviews. Unreviewed reports are labelled
 **not reviewed** on the project page and in the report banner, with
@@ -188,9 +188,9 @@ front matter to `research_status: requested`.
 | follow their logs | server | `make research-logs` |
 | upgrade forager or runner | that repo, then the controller | release it (bump `VERSION`, push the `vX.Y.Z` tag), bump the tag in `env.j2` defaults, `make deploy`, then `make research-up` on the server (pulls the new tag) |
 | first deploy after the image rename (forager → `ghcr.io/scheff-of-staff/scheff-forager`) | controller, in the forager repo | `make ship VERSION=0.5.1` **before** `make deploy`; the server only has the image under its old name, so research won't start until the new name is loaded |
-| change the synthesis model | ansible vars | `scheff_runner_research_model` (default `claude-best`), `make deploy`, `make research-up` |
-| turn the reporter off | ansible vars | `scheff_runner_reporter: off` (keeps the researcher's draft report; saves one call) |
-| change the validator model | ansible vars | `scheff_runner_validate_model` (default: same as research). A different model family, e.g. `openai-best`, gives a more independent review |
+| change the synthesis model | your `settings.yml` | `scheff_runner_research_model` (default `claude-best`), `make deploy`, `make research-up` |
+| turn the reporter off | your `settings.yml` | `scheff_runner_reporter: off` (keeps the researcher's draft report; saves one call) |
+| change the validator model | your `settings.yml` | `scheff_runner_validate_model` (default: same as research). A different model family, e.g. `openai-best`, gives a more independent review |
 | change the cheap model | `config/litellm/config.yaml` | re-point `research-utility`, `make deploy`, `make restart-litellm` |
 | check per-model spend | LiteLLM admin | per-call cost is also in each project's `spend_usd` |
 
@@ -209,7 +209,9 @@ All in the secrets store on the server (`make secrets` lists them;
 `FORAGER_READING_TOKEN`, `RUNNER_TOKEN`,
 `N8N_RESEARCH_CREATE_WEBHOOK_TOKEN`, `TAVILY_API_KEY`,
 `OPENWEBUI_API_KEY`. The OpenWebUI tool's **Token** valve holds a copy
-of the research-create token.
+of the research-create token: `make secrets-copy
+NAME=N8N_RESEARCH_CREATE_WEBHOOK_TOKEN` on the controller puts it on the
+clipboard to paste there (and again after rotating it).
 
 ## Current limits
 

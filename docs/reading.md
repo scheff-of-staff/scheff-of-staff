@@ -87,7 +87,8 @@ document.
   in n8n's environment. A failed call shows as an error execution.
 - **Run now:** **Gather now** on the queue page, or
   `curl -X POST -H "Authorization: Bearer $READER_API_TOKEN" http://127.0.0.1:8446/api/v1/gather`
-  on the host. Status: `GET /api/v1/gather/status`.
+  on the host, with the token loaded from `secrets.env` first (operations,
+  "A value you have to paste"). Status: `GET /api/v1/gather/status`.
 - **Item actions and interests** are the reader's own (no n8n). It
   writes `06_Reference/interests.md` only when you add or remove a
   topic there.
