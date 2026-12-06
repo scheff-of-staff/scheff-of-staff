@@ -108,6 +108,25 @@ Forager tokens are per caller. To rotate one, change its vault key,
 
 The other callers keep working throughout.
 
+### Secrets that need more than a recreate
+
+Generate a new value by emptying the key with `make vault-edit` and
+running `make vault-fill`, then `make deploy` (it writes `.env` and
+restarts nothing). Then, per secret:
+
+| Key | Also do | Then recreate |
+|---|---|---|
+| `vault_postgres_*_password` | On the server, `make pg-passwords` right after the deploy: the roles keep the passwords they were created with until told otherwise. Open connections survive. | `make up` |
+| `vault_litellm_master_key` | First, on the server, `make pg-passwords ARGS=--check-litellm`. If it says *Stop*, LiteLLM keeps values encrypted with the master key; set `LITELLM_SALT_KEY` to the current key before changing it. Afterwards, Open WebUI may still hold the old key in its saved settings (Admin → Settings → Connections); update it there if chat fails with an authentication error. | `make up`, `make research-up`, `make writer-up`, `make reader-up` |
+| `vault_openwebui_secret_key` | Signs everyone out of Open WebUI. | `make up` |
+| `vault_n8n_*_webhook_token` | Nothing; n8n and its callers read it from `.env`. | `make up`, plus `make intake-up` for the capture and research-create tokens |
+| `vault_n8n_encryption_key` | **Never rotate.** n8n encrypts its stored credentials with it; a new key orphans every one. | — |
+
+Do the server steps straight after the deploy: until then, a service
+that restarts (a reboot, a crash) would come up with a new password the
+database doesn't know yet. `make drift` doesn't catch this; check
+`make ps` and each service's logs.
+
 ## Fill in vault keys
 
 After an upgrade that adds a token, or to switch on an optional API:

@@ -214,6 +214,7 @@ on purpose.
 | `make intake-poll` | **[server]** Poll the mailbox now and wait for the result |
 | `make intake-check` | **[server]** Per mailbox and route: how many messages match and how many intake hasn't handled yet (read-only, counts only) |
 | `make drift` | **[server]** Which running containers don't match what's pinned (after a deploy), and the target that fixes each |
+| `make pg-passwords` | **[server]** After rotating Postgres passwords: set each role's password to its value in `.env` (`ARGS=--dry-run`, `ARGS=--check-litellm`); see [operations](docs/operations.md#rotate-a-secret) |
 | `make demo` | Start the one-command demo on `127.0.0.1` (first run sets up and seeds; [demo/README.md](demo/README.md)) |
 | `make demo-check` | Smoke-test the running demo |
 | `make demo-down` | Stop the demo, keeping its data |

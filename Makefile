@@ -1,4 +1,4 @@
-.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit release-export
+.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit release-export
 
 COMPOSE := docker compose -f compose/docker-compose.yml --env-file .env
 
@@ -7,7 +7,7 @@ COMPOSE := docker compose -f compose/docker-compose.yml --env-file .env
 # these stop before touching Docker (a server command pasted into a
 # laptop's terminal once started a stray container there).
 # SCHEFF_ANY_HOST=1 overrides, for a stack you run elsewhere on purpose.
-SERVER_ONLY := up down logs ps restart restart-litellm build-spa backup restore-check healthcheck drift \
+SERVER_ONLY := up down logs ps restart restart-litellm build-spa backup restore-check healthcheck drift pg-passwords \
 	research-up research-logs writer-up writer-logs reader-up reader-logs \
 	intake-up intake-logs intake-status intake-poll intake-check intake-switch
 
@@ -214,3 +214,11 @@ healthcheck:
 # .env but restarts nothing), and the make target that fixes each.
 drift:
 	@python3 scripts/drift.py
+
+# Set each Postgres role's password to its value in .env, after a
+# rotation (the roles keep the passwords they were created with).
+# ARGS=--dry-run names the roles and changes nothing; ARGS=--check-litellm
+# checks LiteLLM stores nothing encrypted with its master key, before
+# rotating that. Values go to psql on stdin and are never printed.
+pg-passwords:
+	@python3 scripts/pg_passwords.py $(ARGS)
