@@ -12,7 +12,9 @@ Standard library only (tomllib: Python 3.11 or newer).
 """
 from __future__ import annotations
 
+import json
 import re
+import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -274,3 +276,58 @@ def check(catalog: Catalog, values: dict, by: str = "vault") -> list[Finding]:
             findings.append(Finding("fail", keys[0], f"has the same value as {', '.join(keys[1:])} "
                                                      "(each secret needs its own)"))
     return findings
+
+
+# --- scheff-secrets (S2b) ---------------------------------------------
+
+def to_json(catalog: Catalog) -> dict:
+    """The catalog as the JSON scheff-secrets reads (its README, "The
+    catalog as JSON"): this module stays the only TOML parser and
+    validator."""
+    return {
+        "secrets": [{
+            "name": s.name, "vault": s.vault, "kind": s.kind, "used_by": list(s.used_by),
+            "required": s.required,
+            "rotate": s.rotate or ("simple" if s.kind == "generated" else ""),
+            "min_length": s.min_length, "unused": s.unused or "",
+        } for s in catalog.secrets.values()],
+        "retired": list(catalog.retired),
+    }
+
+
+def import_values(catalog: Catalog, values: dict) -> dict[str, str]:
+    """The vault's secret values keyed by environment name, for the
+    one-time move into the store (make secrets-import). Settings, names
+    outside the catalog, and empty or placeholder values are left out;
+    a per-item list becomes one entry per item."""
+    out: dict[str, str] = {}
+    for s in catalog.secrets.values():
+        value = values.get(s.vault)
+        if value in (None, "", []) or is_placeholder(value):
+            continue
+        if s.many:
+            if not isinstance(value, list):
+                raise CatalogError(f"{s.vault}: must be a list of {s.name}=value lines")
+            pattern = s.item_pattern()
+            for item in value:
+                if not (isinstance(item, str) and pattern.fullmatch(item)):
+                    raise CatalogError(f"{s.vault}: an entry isn't a {s.name}=value line")
+                name, _, v = item.partition("=")
+                out[name] = v
+            continue
+        if isinstance(value, str):
+            out[s.name] = value
+    return out
+
+
+if __name__ == "__main__":
+    # python3 scripts/secrets_catalog.py --json  -> the catalog as JSON
+    if sys.argv[1:] != ["--json"]:
+        print("usage: secrets_catalog.py --json", file=sys.stderr)
+        sys.exit(2)
+    try:
+        json.dump(to_json(load()), sys.stdout, indent=1)
+    except CatalogError as e:
+        print(f"the catalog: {e}", file=sys.stderr)
+        sys.exit(1)
+    print()

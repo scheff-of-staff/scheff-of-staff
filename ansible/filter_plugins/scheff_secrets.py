@@ -10,6 +10,7 @@ one line per finding, naming the key, never its value.
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -26,8 +27,7 @@ def _catalog_module():
     return sys.modules[_NAME]
 
 
-def secrets_check(names, variables):
-    sc = _catalog_module()
+def _values(names, variables) -> dict:
     values = {}
     for name in names:
         name = str(name)
@@ -38,10 +38,26 @@ def secrets_check(names, variables):
         except Exception:
             # Never let an error message carry the value.
             raise ValueError(f"{name}: couldn't read its value") from None
-    findings = sc.check(sc.load(), values)
+    return values
+
+
+def secrets_check(names, variables):
+    sc = _catalog_module()
+    findings = sc.check(sc.load(), _values(names, variables))
     return {level: [sc.describe(f) for f in findings if f.level == level] for level in ("fail", "warn")}
+
+
+def secrets_import(names, variables):
+    """The vault's secret values as the JSON `scheff-secrets import`
+    reads ({NAME: value}). Only for ansible/secrets-import.yml, whose
+    tasks are no_log: the result holds values."""
+    sc = _catalog_module()
+    try:
+        return json.dumps(sc.import_values(sc.load(), _values(names, variables)))
+    except sc.CatalogError as e:
+        raise ValueError(str(e)) from None
 
 
 class FilterModule:
     def filters(self):
-        return {"scheff_secrets_check": secrets_check}
+        return {"scheff_secrets_check": secrets_check, "scheff_secrets_import": secrets_import}

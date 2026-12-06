@@ -1,7 +1,10 @@
 # Secrets management (design)
 
-Status: **accepted** (see [Decisions](#decisions)). S1 is in #23; S2
-is next. LiteLLM's admin UI port is chosen when S2 builds it.
+Status: **accepted** (see [Decisions](#decisions)). S1 is live (#23).
+S2 is being built in four steps (see [Phases](#phases)): S2a, the
+`scheff-secrets` repository and its v0.1.0 release, is done; S2b
+installs it and fills the store. LiteLLM's admin UI port is chosen in
+S2d.
 
 Today every secret lives in one Ansible vault file on the controller
 (`ansible/group_vars/control_plane/vault.yml`, gitignored). `make
@@ -298,7 +301,7 @@ Pull-based auto-deploy, when it comes, calls the same render.
 | Phase | What | Fixes |
 |---|---|---|
 | **S1** (#23) | Catalog. `check_secrets.py` and `vault_keys.py` read it instead of their own lists; the deploy stops on unknown names and unset required keys; `make vault-check`; tests tie compose, `env.j2` and the vault template to the catalog. Works with today's vault. | typos, retired keys |
-| **S2** | Store and package. The `scheff-secrets` repository and its release; `store.age` with the sealed server key and a recovery key; `secrets.env`; `make secrets`, `-set`, `-generate`, `-render`, `-import`, `-init`; the store in backups; the deploy stops asking for the vault password. Provider keys move into LiteLLM. | one copy, controller-only changes |
+| **S2** | Store and package. The `scheff-secrets` repository and its release; `store.age` with the sealed server key and a recovery key; `secrets.env`; `make secrets`, `-set`, `-generate`, `-render`, `-import`, `-init`; the store in backups; the deploy stops asking for the vault password. Provider keys move into LiteLLM. Built in four steps: **S2a** the repository and release (done, v0.1.0); **S2b** the deploy installs the pinned release (checksum checked), the `make secrets*` targets and `make secrets-recover`, `make secrets-import` from the vault, the store in backups and on the controller (the stack still reads `.env`); **S2c** the stack reads `secrets.env`, the deploy renders it on the server and stops asking for the vault password, `secrets-set` renders and offers recreates, intake's token file comes from the store; **S2d** provider keys into LiteLLM and its admin UI. | one copy, controller-only changes |
 | **S3** | Guided flows. `connect-mailbox` (consent on the server, test read, sources file on the server), rotation handlers. operations.md's add-a-mailbox steps shrink to one command. | clipboard, order, untested tokens, recreates |
 | **S4** | Several hosts. Per-host `secrets.env` with only the values that host's services use (`used_by`), for packages on separate hosts and auto-deploy. | node split |
 

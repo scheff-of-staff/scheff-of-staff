@@ -44,6 +44,20 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
   required key, or two secrets with the same value. The check reads the
   values in process on the controller and reports names and lengths
   only; `make vault-check` runs it on demand.
+- The secrets store (`scheff-secrets`, [secrets.md](secrets.md), phase
+  S2b) keeps the values on the server in one age-encrypted file,
+  `/opt/scheff-of-staff/secrets/store.age` (root, 0700). It opens with a
+  server key sealed by `systemd-creds` (TPM2-bound when there's a chip,
+  otherwise a root-only host key) or with the recovery key, which is
+  shown once and kept offline by the operator. No command takes a value
+  as an argument or prints one; the activity log records names and
+  actions only. The deploy installs the command from a pinned release
+  and refuses it if its SHA-256 differs. `make secrets-import` moves the
+  vault's values over SSH on stdin from a `no_log` task. Backups and the
+  controller's copy hold the ciphertext and the recovery key's public
+  half, never the sealed server key, so a copy opens only with the
+  recovery key. Root on the server can open the store; that's the trust
+  boundary, as it is for `.env` today.
 - LiteLLM holds provider keys server-side; Open WebUI never sees them.
 - Open WebUI talks to LiteLLM with its own ordinary key (`OPENWEBUI_LITELLM_KEY`, alias `scheff-open-webui`), not the master key, so the chat app can't create or delete keys or users. The deploy registers it (`scripts/litellm_keys.py`); a rotation replaces the old key under the same alias.
 - n8n credential store encrypted with `N8N_ENCRYPTION_KEY`.
@@ -213,7 +227,8 @@ Tailscale Serve.
 - No disk encryption on host.
 - No SIEM or alerting.
 - Single user; no RBAC beyond what individual services provide natively.
-- Backups stored locally, unencrypted.
+- Backups stored locally, unencrypted (except the secrets store, which
+  is copied as ciphertext).
 - Open WebUI's container runs as root, like the upstream image it builds
   on (trivy DS-0002). Accepted until the Open WebUI upgrade, which moves
   it to a non-root user; the entry in `.trivyignore.yaml` expires

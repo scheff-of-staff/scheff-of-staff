@@ -93,3 +93,32 @@ def test_the_deploy_task_runs_the_check(catalog, tmp_path, extra, ok):
     assert "s3cr3t" not in out
     if not ok:
         assert "vault_intake_api_tokn" in out
+
+
+# --- scheff_secrets_import (S2b: make secrets-import) -------------------
+
+@pytest.fixture(scope="module")
+def import_filter():
+    mod = _load("scheff_secrets_filter", ROOT / "ansible" / "filter_plugins" / "scheff_secrets.py")
+    return mod.FilterModule().filters()["scheff_secrets_import"]
+
+
+def test_import_hands_over_values_by_environment_name(import_filter, catalog):
+    import json
+    hv = a_good_vault(catalog)
+    hv["vault_intake_source_tokens"] = ["INTAKE_WORK_REFRESH_TOKEN=" + "r" * 40]
+    out = json.loads(import_filter(sorted(hv), hv))
+    runner = next(s for s in catalog.secrets.values() if s.vault == "vault_runner_token")
+    assert out[runner.name] == hv["vault_runner_token"]
+    assert out["INTAKE_WORK_REFRESH_TOKEN"] == "r" * 40
+    assert not any(k.startswith("vault_") for k in out), "keys are environment names"
+    assert not set(out) & set(catalog.settings), "settings stay in the vault"
+
+
+def test_import_error_names_the_key_not_the_value(import_filter, catalog):
+    hv = a_good_vault(catalog)
+    hv["vault_intake_source_tokens"] = ["not a line s3cr3t-" + secrets.token_hex(8)]
+    with pytest.raises(ValueError) as e:
+        import_filter(sorted(hv), hv)
+    assert "vault_intake_source_tokens" in str(e.value)
+    assert "s3cr3t" not in str(e.value)

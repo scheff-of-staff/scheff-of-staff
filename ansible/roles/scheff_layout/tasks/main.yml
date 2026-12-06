@@ -257,6 +257,9 @@
     group: "{{ scheff_user }}"
     mode: '0755'
 
+- name: Install scheff-secrets and keep a copy of the store
+  ansible.builtin.import_tasks: secrets_store.yml
+
 - name: Install scheff-stack systemd unit
   ansible.builtin.template:
     src: scheff-stack.service.j2

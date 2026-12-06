@@ -1,4 +1,5 @@
-.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export
+.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
+	secrets secrets-set secrets-generate secrets-render secrets-init secrets-recover secrets-import
 
 COMPOSE := docker compose -f compose/docker-compose.yml --env-file .env
 
@@ -9,7 +10,8 @@ COMPOSE := docker compose -f compose/docker-compose.yml --env-file .env
 # SCHEFF_ANY_HOST=1 overrides, for a stack you run elsewhere on purpose.
 SERVER_ONLY := up down logs ps restart restart-litellm build-spa backup restore-check healthcheck drift pg-passwords litellm-keys \
 	research-up research-logs writer-up writer-logs reader-up reader-logs \
-	intake-up intake-logs intake-status intake-poll intake-check intake-switch
+	intake-up intake-logs intake-status intake-poll intake-check intake-switch \
+	secrets secrets-set secrets-generate secrets-render secrets-init secrets-recover
 
 .PHONY: on-server
 on-server:
@@ -44,6 +46,15 @@ help:
 	@echo "  make vault-fill     [controller]  Generate missing keys in the vault (KEYS=vault_x,… for optional ones)"
 	@echo "  make vault-edit     [controller]  Edit the encrypted vault by hand"
 	@echo "  make vault-check    [controller]  Every vault key against the secrets catalog (names, never values)"
+	@echo ""
+	@echo "  ── Secrets store (docs/secrets.md; never prints a value) ─"
+	@echo "  make secrets        [server]     Every secret: set or missing, length, when and how"
+	@echo "  make secrets-set NAME=…      [server]  Save a value (hidden prompt or a pipe)"
+	@echo "  make secrets-generate NAME=… [server]  Generate a token (REPLACE=1 to replace one)"
+	@echo "  make secrets-render [server]     Write secrets.env from the store"
+	@echo "  make secrets-init   [server]     First setup: server key, recovery key (shown once), empty store"
+	@echo "  make secrets-recover [server]    New server key, opened with the recovery key"
+	@echo "  make secrets-import [controller]  One-time move of the vault's secrets into the store (REPLACE=1)"
 	@echo "  make pii-scan       [controller]  Count personal-data matches per file (release gate)"
 	@echo "  make release-export [controller]  Fresh-history copy of a repo, private files left out (OUT=… AUTHOR_NAME=… AUTHOR_EMAIL=… [REPO=…])"
 	@echo ""
@@ -119,6 +130,44 @@ vault-edit:
 # text reaches the script through a pipe only.
 vault-check:
 	ansible-vault view ansible/group_vars/control_plane/vault.yml | python3 scripts/check_secrets.py --vault
+
+# ─── Secrets store (docs/secrets.md, S2) ─────────────────────────────
+# scheff-secrets runs as root: its key is sealed with systemd-creds. It
+# gets the catalog as JSON (names and rules, no values) from
+# secrets_catalog.py; values come from a hidden prompt or a pipe, never
+# the command line, and no command prints one. NAME is checked here so
+# only a plain name reaches the shell.
+SECRETS := sudo /usr/local/bin/scheff-secrets -dir $(CURDIR)/secrets
+SECRETS_CATALOG := python3 scripts/secrets_catalog.py --json
+# set, generate and import read stdin themselves, so their catalog goes
+# in a temporary file.
+WITH_CATALOG = catalog=$$(mktemp) && trap 'rm -f "$$catalog"' EXIT && $(SECRETS_CATALOG) > "$$catalog" &&
+CHECK_NAME = case "$$NAME" in ''|*[!A-Z0-9_]*) echo "✗ usage: make $@ NAME=SOME_SECRET (a name from 'make secrets')"; exit 2;; esac
+
+secrets:
+	@$(SECRETS_CATALOG) | $(SECRETS) status -catalog -
+
+secrets-set:
+	@$(CHECK_NAME); $(WITH_CATALOG) $(SECRETS) set -catalog "$$catalog" "$$NAME"
+
+secrets-generate:
+	@$(CHECK_NAME); $(WITH_CATALOG) $(SECRETS) generate -catalog "$$catalog" $(if $(REPLACE),-replace) "$$NAME"
+
+# secrets.env (mode 0600, owned by whoever runs make). Nothing reads it
+# until the stack switches to it (S2c); the deploy still writes .env.
+secrets-render:
+	@$(SECRETS_CATALOG) | $(SECRETS) render -catalog - -env-out $(CURDIR)/secrets.env -owner $$(id -u):$$(id -g)
+
+secrets-init:
+	@$(SECRETS) init
+
+secrets-recover:
+	@$(SECRETS) recover
+
+# On the controller: the vault's values into the server's store, over
+# SSH on scheff-secrets' stdin (ansible/secrets-import.yml).
+secrets-import:
+	ansible-playbook -i ansible/inventory/hosts.yml ansible/secrets-import.yml --ask-vault-pass $(if $(REPLACE),-e scheff_secrets_import_replace=true)
 
 # One-command demo (demo/README.md): fictional data, the stub model,
 # every port on 127.0.0.1. scripts/demo.py does the work.

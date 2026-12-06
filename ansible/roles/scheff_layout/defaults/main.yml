@@ -33,6 +33,18 @@ scheff_layout_repo_root: "{{ playbook_dir }}/.."
 # "Initialize ScheffVault from template" task still seeds the live
 # vault on first deploy from this directory — re-syncing here just
 # keeps the seed source available for post-bootstrap copies.
+# scheff-secrets (the secrets store's command, docs/secrets.md S2): the
+# release the deploy installs, and its SHA-256 per platform, copied from
+# that release's SHA256SUMS. The deploy installs it only if the download
+# matches. Bump all three together.
+scheff_secrets_version: "0.1.0"
+scheff_secrets_sha256:
+  amd64: "1bd9ca1e61c2538b530f7f23baf17b22027def86d0db6b7d48b886f7db04139d"
+  arm64: "f679062fba4d25baed7edd85a7bd1909696a4f6f948a05cc83794ffb85a9b720"
+# Fetch a copy of the encrypted store (and the recovery key's public half)
+# to secrets-backup/ on the controller at each deploy (gitignored).
+scheff_secrets_fetch_copy: true
+
 scheff_layout_synced_dirs:
   - compose
   - config

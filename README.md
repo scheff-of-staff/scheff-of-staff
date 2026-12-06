@@ -101,6 +101,15 @@ ansible-playbook -i ansible/inventory/hosts.yml ansible/site.yml --ask-vault-pas
 
 This runs all six roles (`base_os`, `tailscale`, `cockpit`, `docker`, `scheff_layout`, `backup_cron`), syncs the repo to `/opt/scheff-of-staff/`, starts the stack, and configures Tailscale Serve. End state: containers are healthy, URLs are live.
 
+**The secrets store** ([docs/secrets.md](docs/secrets.md), being phased
+in). The deploy also installs `scheff-secrets`, the command that keeps
+the secrets encrypted on the server. Set it up once: run
+`make secrets-init` in the server's `/opt/scheff-of-staff` and keep the
+recovery key it shows (once) in your password manager, then run
+`make secrets-import` on the controller to copy the vault's secrets in.
+`make secrets` on the server lists them, never their values. The stack
+still reads `.env` from the vault until the switch-over (S2c).
+
 ### 3. Browser steps (one-time per host)
 
 | Where | What |
@@ -236,6 +245,13 @@ on purpose.
 | `make vault-fill` | **[controller]** Generate vault keys that are missing or still placeholders (`KEYS=…` for optional tokens); never changes a set value |
 | `make vault-edit` | **[controller]** Edit the encrypted vault by hand |
 | `make vault-check` | **[controller]** Every vault key against the secrets catalog (`config/secrets.toml`): set, missing, unknown, retired; names and lengths, never values |
+| `make secrets` | **[server]** Every secret in the store: set or missing, length, when and how it was set; never a value |
+| `make secrets-set NAME=…` | **[server]** Save a value in the store (hidden prompt, or a pipe) |
+| `make secrets-generate NAME=…` | **[server]** Generate a token in the store (`REPLACE=1` replaces one that's set; refused for `rotate = "never"`) |
+| `make secrets-render` | **[server]** Write `secrets.env` (0600) from the store; nothing reads it until S2c |
+| `make secrets-init` | **[server]** First setup of the store: sealed server key, recovery key (shown once), empty store |
+| `make secrets-recover` | **[server]** Open the store with the recovery key and seal a new server key (a new or rebuilt server) |
+| `make secrets-import` | **[controller]** One-time move of the vault's secrets into the server's store, over SSH on stdin (`REPLACE=1` overwrites values already there) |
 | `make pii-scan` | Check tracked files for personal data before release (patterns in the gitignored `.pii-patterns`) |
 | `make release-export OUT=… AUTHOR_NAME=… AUTHOR_EMAIL=… [REPO=…]` | Build a one-commit, fresh-history copy of a repo's committed `HEAD` with the `.release-exclude` paths left out; no remote, no push |
 | `make backup` | Run scripted backup |
