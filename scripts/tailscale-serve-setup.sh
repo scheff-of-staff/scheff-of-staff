@@ -71,6 +71,9 @@ tailscale serve --bg --https=8445 http://localhost:8445
 # scheff-reader on port 8446 (only answers once `make reader-up` ran).
 tailscale serve --bg --https=8446 http://localhost:8446
 
+# LiteLLM's admin UI on port 8448 (its own login; provider credentials).
+tailscale serve --bg --https=8448 http://localhost:8448
+
 echo
 echo "─── current serve status ───"
 tailscale serve status

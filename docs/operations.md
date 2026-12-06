@@ -66,6 +66,30 @@ database as `litellm_v1_59` and a dump in `backups/litellm-1.59-final.dump`,
 and registers Open WebUI's key again. Check with `make ps` and a chat in
 Open WebUI. Details and rollback: runbook, "LiteLLM".
 
+## LiteLLM's admin UI and provider credentials
+
+LiteLLM's admin UI is at `https://<host>.<tailnet>.ts.net:8448/ui` (tailnet
+only). Sign in as `admin` with the password from the store: on the
+controller, `make secrets-copy NAME=LITELLM_UI_PASSWORD` puts it on the
+clipboard.
+
+The model-provider keys are moving from the store into LiteLLM's own
+credentials (S2d, [secrets.md](secrets.md)). On the server, with LiteLLM
+up:
+
+```
+make litellm-credentials
+```
+
+It creates (or updates) the `openai` and `anthropic` credentials from
+`OPENAI_API_KEY` and `ANTHROPIC_API_KEY` in the store, without the keys
+being typed or shown; LiteLLM keeps them encrypted with
+`LITELLM_SALT_KEY`. They show under the UI's Credentials page (values
+masked). Until the models in `config/litellm/config.yaml` name these
+credentials (S2d step 2b), LiteLLM still uses the keys from
+`secrets.env`, so after rotating a provider key run `make secrets-set`
+and then `make litellm-credentials` again.
+
 ## What `make deploy` copies
 
 `make deploy` mirrors `compose/`, `config/`, `design/`, `scripts/`,

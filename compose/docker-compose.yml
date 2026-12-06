@@ -62,12 +62,21 @@ services:
       # Encrypts what LiteLLM stores (provider credentials, S2d). Never
       # rotated: a new one can't decrypt what the old one wrote.
       LITELLM_SALT_KEY: ${LITELLM_SALT_KEY}
+      # Provider credentials live in LiteLLM's database (S2d). Its admin UI
+      # is at :8448 on the tailnet (Tailscale Serve), with its own login.
+      STORE_MODEL_IN_DB: "True"
+      UI_USERNAME: ${LITELLM_UI_USERNAME:-admin}
+      UI_PASSWORD: ${LITELLM_UI_PASSWORD}
+      PROXY_BASE_URL: ${LITELLM_PROXY_BASE_URL}
       OPENAI_API_KEY: ${OPENAI_API_KEY}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
       DATABASE_URL: "postgresql://${POSTGRES_LITELLM_USER}:${POSTGRES_LITELLM_PASSWORD}@postgres:5432/${POSTGRES_LITELLM_DB}"
     volumes:
       - ../config/litellm/config.yaml:/app/config.yaml:ro
     command: ["--config", "/app/config.yaml", "--port", "4000"]
+    # Loopback only; Tailscale Serve publishes it on the tailnet at :8448.
+    ports:
+      - "127.0.0.1:8448:4000"
     networks:
       - scheff-net
     healthcheck:

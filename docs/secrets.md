@@ -6,8 +6,11 @@ S2 is built in four steps (see [Phases](#phases)): S2a (the
 it; the store is filled from the vault and backed up) and S2c (the
 stack reads `secrets.env`; the deploy needs no vault) are done. S2d
 (provider keys into LiteLLM; its admin UI on port 8448) is in progress:
-its first step upgrades LiteLLM to the 1.108 LTS line, which has the
-credentials this needs (1.59 doesn't), and adds `LITELLM_SALT_KEY`. Operating it:
+its first step upgraded LiteLLM to the 1.108 LTS line, which has the
+credentials this needs (1.59 doesn't), and added `LITELLM_SALT_KEY`;
+step 2a puts the admin UI on :8448 and copies the provider keys into
+LiteLLM's credentials (`make litellm-credentials`); step 2b points the
+models at them and retires the keys from the store. Operating it:
 [operations](operations.md#the-secrets-store).
 
 Before S2c, every secret lived in one Ansible vault file on the controller

@@ -26,6 +26,9 @@ ALLOWED_PUBLISHERS = {
     "scheff-writer": {"8445"},
     # scheff-reader behind Tailscale Serve :8446 (approved 2026-11-22, P3b).
     "scheff-reader": {"8446"},
+    # LiteLLM (container port 4000) on host 127.0.0.1:8448, behind Tailscale
+    # Serve :8448, for its admin UI (approved 2026-12-06, S2d).
+    "litellm": {"4000"},
 }
 
 # Every published port must start with this loopback address.

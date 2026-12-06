@@ -73,6 +73,17 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
   `ansible/retired-vault.yml` (gitignored) as an offline copy.
 - LiteLLM holds provider keys server-side; Open WebUI never sees them. What LiteLLM stores in its database (provider credentials, from S2d) is encrypted with `LITELLM_SALT_KEY`, a store secret marked `rotate = "never"`, so it can't be replaced by accident.
 - Open WebUI talks to LiteLLM with its own ordinary key (`OPENWEBUI_LITELLM_KEY`, alias `scheff-open-webui`), not the master key, so the chat app can't create or delete keys or users. The deploy registers it (`scripts/litellm_keys.py`); a rotation replaces the old key under the same alias.
+- LiteLLM's admin UI (S2d) is a new admin surface. It's published on
+  `127.0.0.1:8448` only and on the tailnet by Tailscale Serve (never
+  Funnel), with its own login: user `admin` (a setting) and
+  `LITELLM_UI_PASSWORD`, a generated store secret fetched with `make
+  secrets-copy`. With `UI_PASSWORD` set, the master key is refused as a
+  UI password; LiteLLM locks an address out for five minutes after ten
+  wrong passwords in a minute. The same port also serves LiteLLM's API,
+  so a tailnet device holding a LiteLLM key (the master key, or a
+  service's own) can call models there, as it could from inside the
+  stack. Signed in, the UI can change model settings and credentials;
+  its credentials list shows stored values masked.
 - n8n credential store encrypted with `N8N_ENCRYPTION_KEY`.
 
 ### Email handling (phase 2)

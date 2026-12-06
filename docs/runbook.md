@@ -35,9 +35,9 @@ Security considerations:
 ## LiteLLM
 
 - **Purpose:** Model gateway (`ghcr.io/berriai/litellm-database`, the 1.108 long-term-support line). Every chat call from Open WebUI and every workflow LLM call from n8n goes through `http://litellm:4000/v1/chat/completions`. Today configured with OpenAI and Anthropic; adding a provider is a `config/litellm/config.yaml` edit, not a code change.
-- **Ports:** `4000/tcp` inside `scheff-net` only. Not published to the host.
+- **Ports:** `4000/tcp` inside `scheff-net` for the services; published on the host as `127.0.0.1:8448` only, which Tailscale Serve puts on the tailnet at `:8448` for the admin UI (`/ui`).
 - **Volumes:** `../config/litellm/config.yaml` → `/app/config.yaml` (read-only).
-- **Environment variables:** `LITELLM_MASTER_KEY` (the key n8n and the packages use; Open WebUI has its own, `OPENWEBUI_LITELLM_KEY`), `LITELLM_SALT_KEY` (encrypts what LiteLLM stores; never rotated), `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DATABASE_URL` (built from `POSTGRES_LITELLM_*`).
+- **Environment variables:** `LITELLM_MASTER_KEY` (the key n8n and the packages use; Open WebUI has its own, `OPENWEBUI_LITELLM_KEY`), `LITELLM_SALT_KEY` (encrypts what LiteLLM stores; never rotated), `LITELLM_UI_PASSWORD` (the admin UI's password; the user name is `LITELLM_UI_USERNAME` in `.env`, default `admin`), `STORE_MODEL_IN_DB` (on: credentials kept in its database), `PROXY_BASE_URL` (the tailnet URL its login redirects to), `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DATABASE_URL` (built from `POSTGRES_LITELLM_*`).
 - **Secrets required:** all of the above except `DATABASE_URL`, from `secrets.env`. The deploy generates `LITELLM_SALT_KEY` if the store lacks it.
 - **How to start/stop:** `make up` (or compose `up -d litellm`). The healthcheck calls `/health/liveliness` with the image's own Python (it has no curl or wget). Memory limit 1.5 GiB; it settles around 800 MiB. Reload after a config edit: `make restart-litellm`.
 - **Upgrading from 1.59 (once):** 1.108 can't migrate a database 1.59 created. After the `make deploy` that pins 1.108, run `make litellm-upgrade` on the server straight away (don't `make up` first; a 1.108 container on the old database stops at its migration). It dumps the old database to `backups/litellm-1.59-final.dump`, stops LiteLLM, renames the old database to `litellm_v1_59` (kept), creates an empty `litellm`, starts LiteLLM on it (about a minute of downtime) and registers the services' own keys again. Spend history before the upgrade stays in `litellm_v1_59`. **Rollback:** revert the pin and `make deploy`, then `make litellm-upgrade ARGS=--rollback` (the 1.59 database back under its name, the new one kept renamed) and `make up`.
@@ -135,7 +135,7 @@ Security considerations:
 ## Tailscale Serve
 
 - **Purpose:** TLS-terminating ingress for Open WebUI and n8n. Runs on the host (not in the docker stack) and proxies HTTPS traffic from the tailnet to the apps' loopback ports. Replaces Caddy — Tailscale Serve gives us valid certs that every tailnet device already trusts, with zero DNS configuration.
-- **Ports:** Tailscale binds `tailscale0:443` (Open WebUI), `tailscale0:8443` (n8n), `tailscale0:8444` (Scheff SPA) and `tailscale0:8445` (scheff-writer). Cockpit is independently bound to `tailscale0:9090` by its own systemd socket — not part of Serve.
+- **Ports:** Tailscale binds `tailscale0:443` (Open WebUI), `tailscale0:8443` (n8n), `tailscale0:8444` (Scheff SPA), `tailscale0:8445` (scheff-writer), `tailscale0:8446` (scheff-reader) and `tailscale0:8448` (LiteLLM's admin UI). Cockpit is independently bound to `tailscale0:9090` by its own systemd socket — not part of Serve.
 - **Volumes:** none. Serve config lives in `/var/lib/tailscale/tailscaled.state` (managed by tailscaled, not us).
 - **Environment variables:** none. The mapping is set once via the CLI and persists in tailscaled state.
 - **Secrets required:** none. Tailscale issues and renews the certs itself.
