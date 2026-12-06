@@ -251,6 +251,7 @@ on purpose.
 | `make intake-poll` | **[server]** Poll the mailbox now and wait for the result |
 | `make intake-check` | **[server]** Per mailbox and route: how many messages match and how many intake hasn't handled yet (read-only, counts only) |
 | `make drift` | **[server]** Which running containers don't match what's pinned (after a deploy), and the target that fixes each |
+| `make litellm-upgrade` | **[server]** One-time, after the deploy that pins LiteLLM 1.108: dump and keep the 1.59 database, start LiteLLM on a fresh one (`ARGS=--rollback` undoes it); see [runbook](docs/runbook.md#litellm) |
 | `make litellm-keys` | **[server]** Register the services' own LiteLLM keys (Open WebUI's) from `secrets.env`; the deploy and `secrets-set` do this too (`ARGS=--dry-run` only reports) |
 | `make pg-passwords` | **[server]** After rotating Postgres passwords: set each role's password to its value in `secrets.env` (`ARGS=--dry-run`, `ARGS=--check-litellm`); `secrets-generate` offers it; see [operations](docs/operations.md#rotate-a-secret) |
 | `make demo` | Start the one-command demo on `127.0.0.1` (first run sets up and seeds; [demo/README.md](demo/README.md)) |

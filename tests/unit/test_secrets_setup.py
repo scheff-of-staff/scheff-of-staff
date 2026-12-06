@@ -180,3 +180,10 @@ def test_only_the_first_sentence_of_a_change_is_shown(ss):
     line = "✓ CORE_TOKEN: generated (48 characters). Render, then recreate n8n, spa.\n"
     assert ss.first_sentence(line) == "✓ CORE_TOKEN: generated (48 characters)."
     assert ss.first_sentence("✗ something else\n") == "✗ something else"
+
+
+def test_generate_missing_only_generates(ss, cat):
+    """The deploy runs it before the render: a token a new release requires
+    is made; nothing is asked for, nothing set is replaced."""
+    picked = [s.name for s in ss.missing_generated(cat, {"CORE_TOKEN"})]
+    assert picked == ["SIDE_TOKEN", "DB_PASSWORD", "NEVER_KEY"]

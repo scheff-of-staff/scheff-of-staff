@@ -71,7 +71,7 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
   controller. `make secrets-switch` moves them over SSH on stdin, from
   a `no_log` task, and leaves the vault encrypted at
   `ansible/retired-vault.yml` (gitignored) as an offline copy.
-- LiteLLM holds provider keys server-side; Open WebUI never sees them.
+- LiteLLM holds provider keys server-side; Open WebUI never sees them. What LiteLLM stores in its database (provider credentials, from S2d) is encrypted with `LITELLM_SALT_KEY`, a store secret marked `rotate = "never"`, so it can't be replaced by accident.
 - Open WebUI talks to LiteLLM with its own ordinary key (`OPENWEBUI_LITELLM_KEY`, alias `scheff-open-webui`), not the master key, so the chat app can't create or delete keys or users. The deploy registers it (`scripts/litellm_keys.py`); a rotation replaces the old key under the same alias.
 - n8n credential store encrypted with `N8N_ENCRYPTION_KEY`.
 

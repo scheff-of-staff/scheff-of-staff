@@ -51,6 +51,21 @@ this.
 4. Verify with `make ps` and `make logs`.
 5. On regression, revert the digest and `up -d` again.
 
+## Upgrade LiteLLM from 1.59 (once)
+
+The 1.108 pin needs a fresh LiteLLM database: 1.108 refuses to migrate
+the one 1.59 created. Deploy from the controller, then straight away on
+the server, in `/opt/scheff-of-staff`:
+
+```
+make litellm-upgrade
+```
+
+It asks before it stops LiteLLM (about a minute), keeps the old
+database as `litellm_v1_59` and a dump in `backups/litellm-1.59-final.dump`,
+and registers Open WebUI's key again. Check with `make ps` and a chat in
+Open WebUI. Details and rollback: runbook, "LiteLLM".
+
 ## What `make deploy` copies
 
 `make deploy` mirrors `compose/`, `config/`, `design/`, `scripts/`,
@@ -159,7 +174,9 @@ other side doesn't know yet. `make drift` doesn't catch this; check
 
 ## Fill in secrets
 
-After an upgrade that adds a token, on the server:
+The deploy generates any token the stack or a profile needs that isn't
+set, such as one a new release added (`LITELLM_SALT_KEY` with LiteLLM
+1.108); it never replaces a value. For the rest, on the server:
 
 ```
 make secrets-fill
