@@ -197,3 +197,12 @@ def test_vault_playbooks_reach_the_server_without_settings_yml(playbook, tmp_pat
                            env={"PATH": "/usr/bin:/bin:" + str(pathlib.Path(shutil.which("ansible-playbook")).parent),
                                 "ANSIBLE_NOCOLOR": "1", "HOME": str(tmp_path)})
         assert r.returncode == 0 and "reach=ops@box" in r.stdout, f"{playbook} play {i}:\n{r.stdout}{r.stderr}"
+
+
+def test_store_tasks_read_facts_from_ansible_facts():
+    """Top-level fact variables (ansible_architecture, getent_passwd) go
+    away in ansible-core 2.24 (INJECT_FACTS_AS_VARS)."""
+    tasks = read("ansible/roles/scheff_layout/tasks/secrets_store.yml")
+    assert "ansible_architecture" not in tasks
+    assert not re.search(r"(?<!\.)(?<!\[')\bgetent_passwd\[", tasks)
+    assert "ansible_facts['architecture']" in tasks and "ansible_facts['getent_passwd']" in tasks
