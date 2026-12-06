@@ -244,6 +244,16 @@ def _state(s: Secret, present: bool, value, by: str) -> tuple[str, str]:
     return "ok", f"set ({len(value)} characters)"
 
 
+def _taken(catalog: Catalog, s: Secret, value) -> list[str]:
+    """List entries named like a secret of their own: the main mailbox's
+    token fits the extra mailboxes' pattern, and an entry with its name
+    would replace it."""
+    if not (s.many and isinstance(value, list)):
+        return []
+    return sorted({item.partition("=")[0] for item in value
+                   if isinstance(item, str) and item.partition("=")[0] in catalog.secrets})
+
+
 def check(catalog: Catalog, values: dict, by: str = "vault") -> list[Finding]:
     """by="vault": values keyed by vault key (the deploy, make vault-check).
     by="env": keyed by environment name (a rendered .env), which holds
@@ -258,6 +268,9 @@ def check(catalog: Catalog, values: dict, by: str = "vault") -> list[Finding]:
         key = s.vault if by == "vault" else s.name
         value = values.get(key)
         level, text = _state(s, key in values, value, by)
+        taken = _taken(catalog, s, value)
+        if taken and level != "fail":
+            level, text = "fail", f"{', '.join(taken)} is a secret of its own, not an entry here"
         findings.append(Finding(level, key, text))
         if not s.many and isinstance(value, str) and value and not is_placeholder(value):
             same.setdefault(value, []).append(key)
@@ -313,6 +326,8 @@ def import_values(catalog: Catalog, values: dict) -> dict[str, str]:
                 if not (isinstance(item, str) and pattern.fullmatch(item)):
                     raise CatalogError(f"{s.vault}: an entry isn't a {s.name}=value line")
                 name, _, v = item.partition("=")
+                if name in catalog.secrets:
+                    raise CatalogError(f"{s.vault}: {name} is a secret of its own, not an entry here")
                 out[name] = v
             continue
         if isinstance(value, str):
