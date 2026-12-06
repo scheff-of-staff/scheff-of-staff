@@ -118,6 +118,21 @@
         #dash-refresh-result .form-result.err { background: #fdecea; color: #8a1c1c; }
         #dash-refresh-result code { font-family: var(--font-mono); font-size: 0.88em; }
 
+        /* R4: research blocked on the operator. One accent line under
+           the masthead; it's the only thing on the page that waits on you. */
+        .questions-waiting { margin: var(--space-4) 0 0; }
+        .questions-waiting::before {
+            content: "";
+            display: inline-block;
+            width: 0.5rem; height: 0.5rem;
+            border-radius: var(--radius-full);
+            background: var(--color-accent);
+            margin-right: var(--space-2);
+            vertical-align: 0.05em;
+        }
+        .questions-waiting a { color: var(--color-accent-hover); font-weight: 600; text-decoration: none; }
+        .questions-waiting a:hover { text-decoration: underline; }
+
         /* Section heading — small caps, quiet. */
         h2.section {
             font-family: var(--font-mono);
@@ -260,6 +275,12 @@
         }
         footer.dashboard-footer a:hover { color: var(--color-accent); text-decoration: underline; }
         footer.dashboard-footer .sep { color: var(--color-border); }
+        /* H0: the research runner's housekeeper, one quiet line. */
+        p.housekeeper-line {
+            margin: var(--space-3) 0 0;
+            font-size: 0.8rem;
+            color: var(--color-text-muted);
+        }
 
         @media (max-width: 700px) {
             main { padding: var(--space-8) var(--space-4) var(--space-12); }
@@ -310,6 +331,9 @@
                 </form>
             </div>
             <div id="dash-refresh-result" aria-live="polite"></div>
+            {{if .QuestionsWaiting}}
+            <p class="questions-waiting"><a href="/questions">{{.QuestionsWaiting}} research project{{if ne .QuestionsWaiting 1}}s{{end}} waiting for your answers&nbsp;→</a></p>
+            {{end}}
         </section>
         {{/* After a regenerate, fetch this page again and swap in the
              parts that come from the brief; the result message stays. */}}
@@ -385,6 +409,7 @@
             <span class="sep">·</span>
             <a href="/help">Help</a>
         </footer>
+        {{with .HousekeeperLine}}<p class="housekeeper-line">{{.}}</p>{{end}}
         </div>
     </main>
     <script src="/static/htmx.min.js"></script>

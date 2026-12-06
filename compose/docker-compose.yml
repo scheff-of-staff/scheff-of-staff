@@ -298,6 +298,12 @@ services:
       SCHEFF_N8N_PROJECT_RENAME_TOKEN: ${N8N_PROJECT_RENAME_WEBHOOK_TOKEN}
       SCHEFF_N8N_VAULT_REINDEX_TOKEN: ${N8N_VAULT_REINDEX_WEBHOOK_TOKEN}
       SCHEFF_N8N_RESEARCH_CREATE_TOKEN: ${N8N_RESEARCH_CREATE_WEBHOOK_TOKEN}
+      # R4 Questions page: lists what the research runner is waiting on
+      # and sends the answers. The answer-only token can't start a job.
+      # Without the research profile the page says the runner isn't
+      # answering; everything else works.
+      SCHEFF_RUNNER_URL: "http://scheff-runner:8080"
+      RUNNER_ANSWER_TOKEN: ${RUNNER_ANSWER_TOKEN}
       # Vector store URL (RAG Layer 1). Internal docker DNS; no auth.
       SCHEFF_QDRANT_URL: "http://qdrant:6333"
       # LiteLLM on the same docker network: the SPA embeds semantic-
@@ -365,7 +371,7 @@ services:
     mem_limit: 384m
 
   scheff-runner:
-    image: ghcr.io/scheff-of-staff/scheff-runner:${RUNNER_IMAGE_TAG:-0.3.1}
+    image: ghcr.io/scheff-of-staff/scheff-runner:${RUNNER_IMAGE_TAG:-0.5.0}
     container_name: scheff-runner
     profiles: ["research"]
     restart: unless-stopped
@@ -380,7 +386,13 @@ services:
     environment:
       RUNNER_LISTEN: ":8080"
       RUNNER_TOKEN: ${RUNNER_TOKEN}
+      # R4: the dashboard's token, accepted on the questions routes only.
+      RUNNER_ANSWER_TOKEN: ${RUNNER_ANSWER_TOKEN}
       RUNNER_VAULT_PATH: /vault/ScheffVault
+      # R4: where a paused project's work is kept until it's answered
+      # (the gathered sources and draft findings, so resuming doesn't
+      # pay for them twice). Outside the vault; pruned by H0.
+      RUNNER_STATE_DIR: /data/state
       RUNNER_LITELLM_URL: "http://litellm:4000"
       RUNNER_LITELLM_KEY: ${LITELLM_MASTER_KEY}
       RUNNER_PLAN_MODEL: research-utility
@@ -394,6 +406,9 @@ services:
       # Reporter (R3): writes the final report from reviewed findings.
       RUNNER_REPORTER: ${RUNNER_REPORTER:-on}
       RUNNER_REPORT_MODEL: ${RUNNER_REPORT_MODEL:-}
+      # R4: on | off. On: the researcher may pause to ask the operator
+      # (Questions page). Projects can opt out with questions: no.
+      RUNNER_QUESTIONS: ${RUNNER_QUESTIONS:-on}
       RUNNER_FORAGER_URL: "http://forager:8090"
       RUNNER_FORAGER_TOKEN: ${FORAGER_RUNNER_TOKEN}
       RUNNER_PROVIDERS: ${FORAGER_PROVIDERS:-seeds,tavily}
@@ -402,6 +417,14 @@ services:
       # 04_Projects/<slug>/research/ and updates the project's front
       # matter. Its code refuses any path outside that scope.
       - ../vault/ScheffVault:/vault/ScheffVault
+      # Saved state of paused projects (R4). Pre-created uid 1000 by the
+      # deploy. Short-lived and not backed up: if it's lost, a paused
+      # project starts over (docs/runbook.md, scheff-runner).
+      - ../data/runner:/data
+      # H0: the housekeeper's scope, rendered by the deploy from
+      # settings (dry run unless scheff_runner_housekeeper_dry_run:
+      # false). Read-only: the runner can't widen its own scope.
+      - ../data/runner-config/housekeeper.json:/config/housekeeper.json:ro
     networks:
       - scheff-net
     mem_limit: 256m

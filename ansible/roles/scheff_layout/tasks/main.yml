@@ -91,6 +91,24 @@
     mode: '0600'
   diff: false
 
+# H0: the research runner's housekeeper scope, from settings. In data/
+# (never synced with --delete), mounted read-only into the runner.
+- name: Create the runner's config directory
+  ansible.builtin.file:
+    path: "{{ scheff_root }}/data/runner-config"
+    state: directory
+    owner: "{{ scheff_user }}"
+    group: "{{ scheff_user }}"
+    mode: '0755'
+
+- name: Render the runner housekeeper scope
+  ansible.builtin.template:
+    src: housekeeper.json.j2
+    dest: "{{ scheff_root }}/data/runner-config/housekeeper.json"
+    owner: "{{ scheff_user }}"
+    group: "{{ scheff_user }}"
+    mode: '0644'
+
 - name: Sync repo subdirectories to host
   # ansible.posix.synchronize (rsync wrapper) instead of
   # ansible.builtin.copy so we can exclude local dev artifacts that

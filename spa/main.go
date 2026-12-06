@@ -26,6 +26,7 @@ import (
 	"github.com/scheff-of-staff/scheff-of-staff/spa/llm"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/qdrant"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/render"
+	"github.com/scheff-of-staff/scheff-of-staff/spa/runner"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/vault"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/webhook"
 )
@@ -140,6 +141,13 @@ func main() {
 	if app.forwarder.ResearchCreateToken == "" {
 		log.Print("warn: SCHEFF_N8N_RESEARCH_CREATE_TOKEN not set; New research is off (the Projects page says so)")
 	}
+	// R4: the Questions page talks to scheff-runner with the answer-only
+	// token; it can list questions and post answers, never start a job.
+	if tok := os.Getenv("RUNNER_ANSWER_TOKEN"); tok != "" {
+		app.runner = runner.New(envOr("SCHEFF_RUNNER_URL", "http://scheff-runner:8080"), tok)
+	} else {
+		log.Print("warn: RUNNER_ANSWER_TOKEN not set; the Questions page can't reach the research runner")
+	}
 	mux := app.routes()
 
 	srv := &http.Server{
@@ -183,6 +191,9 @@ type app struct {
 	embedModel string
 	qdrant     *qdrant.Client
 	templates  *template.Template
+	// runner is the questions client for scheff-runner (R4), holding the
+	// answer-only token. nil when RUNNER_ANSWER_TOKEN isn't set.
+	runner *runner.Client
 }
 
 func newApp(vaultPath, n8nBase, captureTok, briefTok, resolveTok, updateTok, projectUpdateTok, projectRenameTok,
@@ -226,6 +237,8 @@ func (a *app) routes() *http.ServeMux {
 	mux.HandleFunc("GET /project", a.handleProject)
 	mux.HandleFunc("GET /report", a.handleReport)
 	mux.HandleFunc("POST /api/research-create", a.handleResearchCreate)
+	mux.HandleFunc("GET /questions", a.handleQuestions)
+	mux.HandleFunc("POST /api/answer-questions", a.handleAnswerQuestions)
 	mux.HandleFunc("GET /projects", a.handleProjectsIndex)
 	mux.HandleFunc("GET /article", handleArticleRedirect)
 	mux.HandleFunc("GET /help", a.handleHelp)
@@ -277,6 +290,15 @@ type pageData struct {
 	// dashboard renders a "Read the full brief →" link to /item?path=…
 	// using this value.
 	LatestBriefPath string
+
+	// QuestionsWaiting counts research projects blocked on the operator's
+	// answers (research_status: awaiting-input); the dashboard links
+	// them to /questions.
+	QuestionsWaiting int
+
+	// HousekeeperLine is the runner housekeeper's last run, in words
+	// (H0); empty when it's off or the runner isn't reachable.
+	HousekeeperLine string
 }
 
 type briefView struct {
@@ -346,6 +368,8 @@ func (a *app) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	} else if brief != nil {
 		data.LatestBriefPath = brief.RelPath
 	}
+	data.QuestionsWaiting = a.countAwaiting()
+	data.HousekeeperLine = a.housekeeperSummary(r)
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")

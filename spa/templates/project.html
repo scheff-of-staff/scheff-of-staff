@@ -143,6 +143,8 @@
             font-style: italic;
             color: var(--color-text-muted);
         }
+        p.research-ask { font-size: 0.9rem; font-style: normal; }
+        p.research-ask a { color: var(--color-accent-hover); font-weight: 600; }
         .project-slug {
             font-family: var(--font-mono);
             font-size: 0.85rem;
@@ -653,6 +655,7 @@
                 {{if .Research.ReportPath}}<p class="research-report"><a href="/report?slug={{.Slug}}">Read the report →</a>{{if .Research.FindingsCount}} <span class="research-counts">{{.Research.FindingsCount}} findings{{if .Research.SourcesCount}} · {{.Research.SourcesCount}} sources{{end}}</span>{{end}}</p>{{end}}
                 {{if eq .Research.Status "requested"}}<p class="research-hint">Queued — the runner picks this up within a couple of minutes.</p>{{end}}
                 {{if eq .Research.Status "researching" "reporting" "validating" "revising"}}<p class="research-hint">Research in progress — this panel updates by itself.</p>{{end}}
+                {{if eq .Research.Status "awaiting-input"}}<p class="research-hint research-ask"><a href="/questions#q-{{.Slug}}">The researcher has questions for you — answer them&nbsp;→</a></p>{{end}}
                 {{if eq .Research.Status "failed" "parked-budget"}}<p class="research-hint">Stopped — see the Log below for the reason. To retry, fix the cause and set <code>research_status: requested</code>.</p>{{end}}
             </section>
             {{end}}

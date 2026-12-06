@@ -77,6 +77,7 @@ vault_forager_writer_token: "change-me"
 vault_forager_reading_token: "change-me"
 # n8n -> runner.
 vault_runner_token: "change-me"
+vault_runner_answer_token: "change-me"
 vault_n8n_research_create_webhook_token: "change-me"
 # Writer sign-in token (min 16 chars): openssl rand -hex 24
 vault_writer_token: "change-me"
