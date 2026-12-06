@@ -8,7 +8,9 @@ license: MIT
 
 # Install: OpenWebUI → Workspace → Tools → + → paste this file → Save,
 # then open the tool's Valves (gear) and set TOKEN to the value of
-# N8N_RESEARCH_CREATE_WEBHOOK_TOKEN. Enable it per chat from the "+"
+# N8N_RESEARCH_CREATE_WEBHOOK_TOKEN (on the controller,
+# `make secrets-copy NAME=N8N_RESEARCH_CREATE_WEBHOOK_TOKEN` puts it on
+# the clipboard). Enable it per chat from the "+"
 # menu only when you want research started — it is NOT enabled
 # globally, which is the main guard against a model starting research
 # because of text inside a document or web page.

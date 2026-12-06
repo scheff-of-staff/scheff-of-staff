@@ -57,6 +57,13 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
   fetches to the controller hold the ciphertext and the recovery key's
   public half, never the sealed server key, so a copy opens only with
   the recovery key.
+- `make secrets-copy NAME=…` fetches a value for the few
+  that have to be pasted (sign-in tokens, the Open WebUI tool's valve),
+  it reads that one line of `secrets.env` over SSH into the controller's
+  clipboard tool on stdin; never on screen, in a file or on a command
+  line. The server's journal records each copy by name
+  (`journalctl -t scheff-secrets`). Deploy-only and unused names are
+  refused.
 - The Tailscale auth key, needed once to join a new host, is asked for
   (hidden, `no_log`) only when the host isn't on the tailnet, and isn't
   kept.

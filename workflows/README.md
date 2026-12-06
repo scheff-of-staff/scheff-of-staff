@@ -51,6 +51,11 @@ The script lists the retired **webhook paths** and, through n8n's public API, de
 
 ## Workflow blueprints
 
+The manual smoke tests below run on the server, in `/opt/scheff-of-staff`,
+with the workflow's token in a shell variable. Load it from `secrets.env`
+without printing it, e.g.
+`export N8N_CAPTURE_WEBHOOK_TOKEN=$(grep -m1 '^N8N_CAPTURE_WEBHOOK_TOKEN=' secrets.env | cut -d= -f2-)`.
+
 The blueprints describe **what each workflow does**, so you can rebuild from scratch if the committed JSON ever drifts.
 
 ### capture.json

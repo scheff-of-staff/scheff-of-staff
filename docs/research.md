@@ -209,7 +209,9 @@ All in the secrets store on the server (`make secrets` lists them;
 `FORAGER_READING_TOKEN`, `RUNNER_TOKEN`,
 `N8N_RESEARCH_CREATE_WEBHOOK_TOKEN`, `TAVILY_API_KEY`,
 `OPENWEBUI_API_KEY`. The OpenWebUI tool's **Token** valve holds a copy
-of the research-create token.
+of the research-create token: `make secrets-copy
+NAME=N8N_RESEARCH_CREATE_WEBHOOK_TOKEN` on the controller puts it on the
+clipboard to paste there (and again after rotating it).
 
 ## Current limits
 

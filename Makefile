@@ -1,6 +1,6 @@
 .PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
 	secrets secrets-set secrets-generate secrets-render secrets-init secrets-fill secrets-recover secrets-import \
-	secrets-switch secrets-restore settings-init
+	secrets-switch secrets-restore secrets-copy settings-init
 
 # Settings in .env, secrets in secrets.env (rendered from the secrets
 # store; docs/secrets.md).
@@ -62,6 +62,7 @@ help:
 	@echo "  make secrets-fill   [server]     Generate the tokens the stack needs; offer to set provider keys"
 	@echo "  make secrets-recover [server]    New server key, opened with the recovery key"
 	@echo "  make secrets-restore [controller] Put secrets-backup/'s store on a server that has none (rebuild)"
+	@echo "  make secrets-copy NAME=… [controller]  One secret onto the clipboard (a token you paste), never on screen"
 	@echo "  make secrets-switch [controller]  One-time: vault → store, settings.yml; deploy needs no vault after"
 	@echo "  make secrets-import [controller]  Before the switch: copy the vault's secrets into the store (REPLACE=1)"
 	@echo "  make pii-scan       [controller]  Count personal-data matches per file (release gate)"
@@ -197,6 +198,12 @@ secrets-restore:
 	@test -f ansible/group_vars/control_plane/settings.yml || { \
 		echo "✗ No ansible/group_vars/control_plane/settings.yml: make settings-init first."; exit 1; }
 	ansible-playbook -i ansible/inventory/hosts.yml ansible/secrets-restore.yml
+
+# On the controller: one secret onto the clipboard, for the few you paste
+# (a sign-in token, the Open WebUI tool's valve). Over SSH from the
+# server's secrets.env; never on screen or in a file.
+secrets-copy:
+	@python3 scripts/secrets_copy.py "$$NAME"
 
 # On the controller. The deploy's settings, asked for and checked.
 settings-init:

@@ -265,6 +265,27 @@ and can't switch (no store). Its way through: move `vault.yml` out of
 secrets-init` on the server (its generated values are replaced in the
 next step), put `vault.yml` back, `make secrets-switch`, `make deploy`.
 
+**A value you have to paste.** No command shows a secret, but a few
+have to be pasted somewhere: the writer's and reader's sign-in tokens,
+`WRITER_API_TOKEN` for a script, `N8N_RESEARCH_CREATE_WEBHOOK_TOKEN` for
+the Open WebUI *Start research* tool's **Token** valve. On the
+controller:
+
+```
+make secrets-copy NAME=WRITER_TOKEN
+```
+
+It reads that one value from the server's `secrets.env` (or
+`intake-sources.env`) over SSH and hands it to the clipboard tool
+(`pbcopy`, `wl-copy`, `xclip` or `xsel`): never on screen, in a file or
+on a command line. The server's journal records the name and time
+(`journalctl -t scheff-secrets`). Paste it, then copy something else
+over it. It reaches the server as `scheff_user@scheff_hostname` from
+`settings.yml`; `SCHEFF_SSH=user@host` overrides that. On the server
+itself, a command that needs a token in a shell variable can load it
+without printing it, e.g. in `/opt/scheff-of-staff`:
+`export READER_API_TOKEN=$(grep -m1 '^READER_API_TOKEN=' secrets.env | cut -d= -f2-)`.
+
 **Copies.** The nightly backup copies `store.age` and `recovery.pub`
 into `backups/secrets/`, and each deploy fetches them to
 `secrets-backup/` on the controller. Both are ciphertext plus a public
