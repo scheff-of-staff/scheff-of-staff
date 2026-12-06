@@ -9,6 +9,9 @@ S2c). Run on the server, from the scheff-of-staff folder, through make:
     make secrets-set NAME=…        save a value (hidden prompt or a pipe)
     make secrets-generate NAME=…   generate a token (REPLACE=1 replaces)
     make secrets-render    write secrets.env and intake-sources.env
+    (the deploy) generate-missing: generate any token the stack or a
+                           profile needs that isn't set, e.g. one a new
+                           release added; asks nothing, replaces nothing
 
 After a set or generate, it writes secrets.env again and offers to do
 what the change needs: recreate the running services that use the value,
@@ -83,6 +86,11 @@ def first_sentence(line: str) -> str:
     line = line.strip()
     head, sep, _ = line.partition(". Render, then")
     return head + "." if sep else line
+
+
+def missing_generated(catalog, have: set[str]) -> list:
+    """The tokens generate-missing makes: plan()'s "generate" entries."""
+    return [s for action, s in plan(catalog, have) if action == "generate"]
 
 
 def set_names(status_doc: dict) -> set[str]:
@@ -282,6 +290,17 @@ def apply(s, name: str, cat: str) -> int:
     return 0
 
 
+def cmd_generate_missing() -> int:
+    with catalog_file() as cat:
+        todo = missing_generated(catalog_mod.load(), set_names(status_doc(cat)))
+        for s in todo:
+            if bin_change("generate", "-catalog", cat, s.name) != 0:
+                return 1
+    if not todo:
+        print("nothing to generate")
+    return 0
+
+
 def cmd_render() -> int:
     with catalog_file() as cat:
         return render(cat)
@@ -296,6 +315,8 @@ def main(argv: list[str]) -> int:
             return cmd_fill()
         case ["render"]:
             return cmd_render()
+        case ["generate-missing"]:
+            return cmd_generate_missing()
         case ["set", name]:
             return cmd_change("set", name, False)
         case ["generate", name]:

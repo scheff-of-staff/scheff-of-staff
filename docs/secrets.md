@@ -5,7 +5,9 @@ S2 is built in four steps (see [Phases](#phases)): S2a (the
 `scheff-secrets` repository and its release), S2b (the deploy installs
 it; the store is filled from the vault and backed up) and S2c (the
 stack reads `secrets.env`; the deploy needs no vault) are done. S2d
-(provider keys into LiteLLM; its admin UI port) is next. Operating it:
+(provider keys into LiteLLM; its admin UI on port 8448) is in progress:
+its first step upgrades LiteLLM to the 1.108 LTS line, which has the
+credentials this needs (1.59 doesn't), and adds `LITELLM_SALT_KEY`. Operating it:
 [operations](operations.md#the-secrets-store).
 
 Before S2c, every secret lived in one Ansible vault file on the controller
@@ -202,8 +204,11 @@ the keys with the gateway and doesn't touch the store or the catalog.
 - **Models stay in `config/litellm`,** so the model list stays
   reviewable in git. Each model points at a credential stored in
   LiteLLM; only the keys live in the admin UI.
-- **Its port** is chosen when S2 builds it: the next free Tailscale
-  Serve port (8445, from the June plan, is now the writer's).
+- **Its port** is 8448 (Tailscale Serve; 8445–8446 are the writer's and
+  reader's, and intake uses 8447 inside the compose network).
+- **It needs LiteLLM 1.63.11 or later** for credentials that
+  `config.yaml` models name (`litellm_credential_name`), with
+  `STORE_MODEL_IN_DB` on. S2d's first step moves to the 1.108 LTS line.
 
 ## The package
 
