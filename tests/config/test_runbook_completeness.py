@@ -38,6 +38,7 @@ SERVICE_SECTIONS = (
     "Open WebUI",
     "n8n",
     "Scheff SPA",
+    "scheff-secrets (secrets store)",
     "Tailscale Serve",
 )
 

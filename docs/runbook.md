@@ -119,6 +119,18 @@ Security considerations:
 - **How to restore:** restore `data/intake/`, re-ship the image, `make intake-up`.
 - **Security considerations:** Gmail is read-only by construction (only list/get calls) and by scope: a token granted anything beyond `gmail.readonly` is refused at consent and at every refresh. The credential is intake's alone; n8n's Gmail credential (for `gmail_summary`) is separate. Message content is untrusted and never logged; logs and `make intake-status` carry counts, message keys and HTTP statuses. Capture gets sender, subject and Gmail's snippet only, never the body. Handlers post to internal URLs only and refuse redirects; a 4xx is recorded as rejected and not retried. Non-root distroless image, 64m. If Google answers `invalid_grant` (revoked or expired), polls fail saying so: run `make auth` again and update the vault.
 
+## scheff-secrets (secrets store)
+
+- **Purpose:** keeps the stack's secrets encrypted on the server ([secrets.md](secrets.md), phase S2). A host command from its own repo (`scheff-secrets`), not a container. Phase S2b: the store is filled from the vault and backed up; the stack still reads `.env` until S2c.
+- **Ports:** none. No network API; it's run by the make targets, as root through `sudo`.
+- **Volumes:** `/opt/scheff-of-staff/secrets/` (root, 0700, outside every synced folder): `store.age` (the values, age-encrypted), `server-key.cred` (the server key, sealed with `systemd-creds`), `recovery.pub` (the recovery key's public half), `activity.log` (name, action, time, result; no values), `.lock`. The command itself is `/usr/local/bin/scheff-secrets`.
+- **Environment variables:** none for the stack. `SCHEFF_SECRETS_DIR` overrides the store folder; the make targets pass `-dir` instead. The deploy pins `scheff_secrets_version` and its SHA-256 per platform in `ansible/roles/scheff_layout/defaults/main.yml`.
+- **Secrets required:** the recovery key, kept by the operator in a password manager; it's shown once by `make secrets-init`. Nothing else: the server key is made and sealed on the machine.
+- **How to start/stop:** nothing runs. `make deploy` installs the pinned release (refused if the checksum differs). `make secrets-init` once per server, `make secrets-import` from the controller, `make secrets` for status. See operations, "The secrets store".
+- **How to back up:** `scripts/backup.sh` copies `store.age` and `recovery.pub` into `backups/secrets/` (date-stamped, 14 days); each deploy fetches the same two files to `secrets-backup/` on the controller. The sealed server key is never copied.
+- **How to restore:** put `store.age` and `recovery.pub` back in `/opt/scheff-of-staff/secrets/` (root, 0700), then `make secrets-recover` and enter the recovery key: it seals a new server key for this machine and re-encrypts the store. A lost store with a live vault: `make secrets-init` again (new recovery key) and `make secrets-import`.
+- **Security considerations:** values never appear on a command line, in output, in logs or in the activity log; they come from a hidden prompt or stdin. `make secrets-import` sends them over SSH on stdin from a `no_log` task. A copy of the store (backup or controller) is ciphertext and opens only with the recovery key. With a TPM2 chip the server key is bound to it; without one it falls back to a root-only host key, so root on the server can open the store either way. Agents may run `make secrets` (status only); everything else here is a restricted action ([secrets.md](secrets.md)).
+
 ## Tailscale Serve
 
 - **Purpose:** TLS-terminating ingress for Open WebUI and n8n. Runs on the host (not in the docker stack) and proxies HTTPS traffic from the tailnet to the apps' loopback ports. Replaces Caddy — Tailscale Serve gives us valid certs that every tailnet device already trusts, with zero DNS configuration.
@@ -138,6 +150,7 @@ Security considerations:
   - `backups/postgres/<db>-YYYY-MM-DD.sql.gz` — three gzipped pg_dumps (openwebui, litellm, n8n).
   - `backups/data/<svc>-YYYY-MM-DD.tar.gz` — `data/open-webui` and `data/n8n` directories.
   - `backups/vault/ScheffVault-YYYY-MM-DD.tar.gz` — the full vault.
+  - `backups/secrets/store-YYYY-MM-DD.age` and `recovery-YYYY-MM-DD.pub` — the encrypted secrets store and the recovery key's public half, copied with the deploy user's passwordless sudo. The run exits non-zero if they couldn't be copied. The sealed server key is left out on purpose.
 - **Retention:** files older than 14 days are pruned at the end of each run. Adjust `RETENTION_DAYS` in `scripts/backup.sh`.
 - **Log:** systemd appends stdout/stderr to `logs/backup.log` (no prompt or response content per CONTRIBUTING.md ("Logging")).
 - **Manual run:** `make backup` from the project root, or `bash scripts/backup.sh` directly.
@@ -166,7 +179,7 @@ sudo bash /opt/scheff-of-staff/scripts/teardown.sh
 ansible-playbook -i ansible/inventory/hosts.yml ansible/site.yml --ask-vault-pass
 ```
 
-Teardown keeps the sudo user, SSH config, Tailscale join, and Docker engine; nukes everything else under `/opt/scheff-of-staff/` plus containers, volumes, images, and `tailscale serve` rules. Ansible rebuilds end-to-end. You still need to redo the browser steps (admin signup, OAuth credential creation, workflow imports) — those are interactive by nature.
+Teardown keeps the sudo user, SSH config, Tailscale join, and Docker engine; nukes everything else under `/opt/scheff-of-staff/` (the secrets store included) plus `/usr/local/bin/scheff-secrets`, containers, volumes, images, and `tailscale serve` rules. Ansible rebuilds end-to-end. You still need to redo the browser steps (admin signup, OAuth credential creation, workflow imports) — those are interactive by nature. Then bring the secrets store back: copy `store.age` and `recovery.pub` from the controller's `secrets-backup/` into `/opt/scheff-of-staff/secrets/` (root, 0700) and run `make secrets-recover`; or, while the vault is still the source (S2b), start over with `make secrets-init` and `make secrets-import`.
 
 ### B. Full host rebuild (hardware dead, restoring from backup)
 
@@ -175,6 +188,7 @@ Teardown keeps the sudo user, SSH config, Tailscale join, and Docker engine; nuk
 3. From the controller: `ansible-playbook -i ansible/inventory/hosts.yml ansible/site.yml --ask-vault-pass`.
 4. Copy latest backup files into `/opt/scheff-of-staff/backups/{postgres,data,vault}/` via `scp` from a known-good store.
 5. Restore Postgres dumps and the vault tarball — see the Restore drill section above for the per-database steps.
-6. The systemd unit will already have started the stack; `docker compose ps` should show all services healthy. If not, `make up` to nudge.
-7. Redo browser steps (admin signup, OAuth credential, workflow imports).
-8. Verify with `make ps` and a round-trip chat through Open WebUI.
+6. Secrets store (once it's in use): copy `store.age` and `recovery.pub` (from `backups/secrets/` or the controller's `secrets-backup/`) into `/opt/scheff-of-staff/secrets/` (root, 0700), then `make secrets-recover` with the recovery key. See the scheff-secrets section above.
+7. The systemd unit will already have started the stack; `docker compose ps` should show all services healthy. If not, `make up` to nudge.
+8. Redo browser steps (admin signup, OAuth credential, workflow imports).
+9. Verify with `make ps` and a round-trip chat through Open WebUI.

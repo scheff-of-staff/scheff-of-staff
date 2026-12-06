@@ -2,6 +2,11 @@
 .env
 .env.*
 !.env.example
+# The secrets store (server only) and its rendered file, and the
+# controller's copy of the encrypted store (docs/secrets.md, S2).
+/secrets/
+/secrets.env
+/secrets-backup/
 
 # Ansible vaulted vars (committed only as .example placeholders).
 # Files are organised as group_vars/<group>/{main,vault}.yml so Ansible

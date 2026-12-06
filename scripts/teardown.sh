@@ -6,7 +6,9 @@
 #   - docker compose services (containers + networks + named volumes)
 #   - all docker images known to the stack (pulled fresh on next up)
 #   - /opt/scheff-of-staff/ (config, .env, scripts, workflows, vault,
-#     data, backups, logs)
+#     data, backups, logs, and the secrets store in secrets/: the
+#     controller's secrets-backup/ copy and the recovery key restore it)
+#   - /usr/local/bin/scheff-secrets (the deploy reinstalls it)
 #   - tailscale serve config (the serve URLs rebuild from scratch via
 #     scripts/tailscale-serve-setup.sh on next ansible run)
 #
@@ -137,6 +139,7 @@ echo "─── stopping scheff-stack systemd unit ───"
 systemctl stop scheff-stack.service 2>/dev/null || true
 systemctl disable scheff-stack.service 2>/dev/null || true
 rm -f /etc/systemd/system/scheff-stack.service
+rm -f /usr/local/bin/scheff-secrets
 
 echo "─── docker compose down --volumes ───"
 if [ -f "$COMPOSE_FILE" ] && [ -f "$ENV_FILE" ]; then

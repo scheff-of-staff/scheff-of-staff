@@ -61,6 +61,12 @@ the host. Keep nothing host-only in those folders; secrets belong in
 which are not synced. It does not restart containers: follow with
 `make build-spa`, `make up` or the relevant `-up` target.
 
+It also installs the pinned `scheff-secrets` release to
+`/usr/local/bin` (only if its SHA-256 matches the one in
+`ansible/roles/scheff_layout/defaults/main.yml`) and, once the store
+exists, copies the encrypted store and the recovery key's public half
+to `secrets-backup/` in your checkout (gitignored, mode 0600).
+
 ## Is everything running what's pinned?
 
 A deploy updates `.env` and the synced files but restarts nothing, so a
@@ -196,6 +202,88 @@ the catalog's `used_by` list against compose. To retire one, remove it
 from those files and add its vault key to `retired` in the catalog, so
 a vault that still has it gets "safe to delete" instead of a stopped
 deploy.
+
+## The secrets store
+
+`scheff-secrets` keeps the secrets on the server in one encrypted file,
+`/opt/scheff-of-staff/secrets/store.age` ([design](secrets.md)). It
+opens with a server key sealed by `systemd-creds` (bound to the TPM
+when the machine has one, otherwise to a root-only host key) or with
+your recovery key. No command prints a value or takes one on the
+command line. It runs as root, so the make targets call it with `sudo`.
+
+**Phase S2b:** the store is filled and backed up, but the stack still
+reads `.env`, rendered from the vault. Until the switch-over (S2c) the
+vault stays the source: change a secret there (`make vault-edit`,
+`make deploy`), then copy it across with `make secrets-import REPLACE=1`.
+
+**First setup.** On the server, in `/opt/scheff-of-staff`:
+
+```
+make secrets-init
+```
+
+It shows the recovery key once, and only in a terminal. Save it in your
+password manager now, then clear the screen (`clear`); nothing can show
+it again. Then, on the controller, in your scheff-of-staff checkout:
+
+```
+make secrets-import
+```
+
+It asks for the vault password, checks the vault against the catalog
+like the deploy does, and passes the values to `scheff-secrets import`
+on its stdin over SSH. Values already in the store are kept unless you
+add `REPLACE=1`. Settings (user, host name, timezone, tailnet) stay in
+the vault.
+
+**Check it.** On the server:
+
+```
+make secrets
+```
+
+One line per catalog entry: `✓` set (length, when, and whether it was
+imported, generated or entered), `✗` a required one that's missing, `!`
+one a profile needs, `·` an optional one that's off. Never a value.
+`make secrets-render` writes `secrets.env` (mode 0600) from the store
+and reports anything the stack needs that's missing; nothing reads that
+file until S2c.
+
+**Set or generate one** (S2c makes these the normal way to change a
+secret):
+
+```
+make secrets-set NAME=OPENAI_API_KEY
+```
+
+```
+make secrets-generate NAME=WRITER_API_TOKEN
+```
+
+`secrets-set` asks with a hidden prompt, or reads a pipe. A value with
+whitespace, quotes, `$` or a backslash is refused, since an env file
+can't hold it safely. `secrets-generate` makes a random token; it
+replaces a set one only with `REPLACE=1`, and never one marked
+`rotate = "never"` in the catalog.
+
+**Copies.** The nightly backup copies `store.age` and `recovery.pub`
+into `backups/secrets/`, and each deploy fetches them to
+`secrets-backup/` on the controller. Both are ciphertext plus a public
+key. The sealed server key (`server-key.cred`) never leaves the server,
+so a copy opens only with the recovery key.
+
+**A new or rebuilt server.** Put a copy of `store.age` and
+`recovery.pub` in `/opt/scheff-of-staff/secrets/` (root-owned, mode
+0700), then:
+
+```
+make secrets-recover
+```
+
+It asks for the recovery key (hidden), seals a new server key for this
+machine and re-encrypts the store to it. See the runbook, "Disaster
+recovery".
 
 ## Ship a change to an existing n8n workflow
 
@@ -431,6 +519,10 @@ Exact table name verified against schema during Sub-project B.
 make backup           # writes to /opt/scheff-of-staff/backups/
 make restore-check    # spins up a throwaway Postgres, restores latest dump
 ```
+
+The backup includes the encrypted secrets store (`backups/secrets/`;
+see "The secrets store"). It copies it with the deploy user's
+passwordless sudo, and exits non-zero if it couldn't.
 
 Real restores follow the runbook — they are rare and destructive.
 
