@@ -392,6 +392,14 @@ otherwise replaces each node's parameters in place, keeping its id and
 credentials, re-activating it if it was active. `import.sh` is only for
 new workflows: it would create a second copy of an existing one.
 
+`update.sh`, `retire.sh` and `activate.sh` use n8n's API with
+`SCHEFF_N8N_API_KEY`. n8n gives its API keys an expiry date; once it
+passes (or the key is deleted in n8n) they stop with *n8n refused
+SCHEFF_N8N_API_KEY (HTTP 401)*. Create a new key in n8n (Settings → n8n
+API; it's shown once), then on the server `make secrets-set
+NAME=SCHEFF_N8N_API_KEY` and paste it at the hidden prompt. Delete the
+old key in n8n if it's still listed.
+
 ## Mail intake
 
 - **Is it working?** `make intake-status` on the server: the last
