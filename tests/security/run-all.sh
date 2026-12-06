@@ -98,9 +98,11 @@ else
 fi
 
 # ── trivy config ─────────────────────────────────────────────────────
-# IaC misconfiguration scan: docker-compose, ansible, dockerfiles.
+# Misconfiguration scan. It covers the Dockerfiles (compose and Ansible
+# YAML aren't formats trivy config reads; checkov below covers those).
+# Accepted findings, with reasons, are in .trivyignore.yaml.
 if command -v trivy >/dev/null 2>&1; then
-  run "trivy config" trivy config --exit-code 1 --quiet .
+  run "trivy config" trivy config --exit-code 1 --quiet --ignorefile .trivyignore.yaml .
 else
   missing "trivy" "brew install trivy"
 fi

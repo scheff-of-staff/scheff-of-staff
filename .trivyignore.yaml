@@ -1,0 +1,20 @@
+# Accepted trivy config findings, each with its reason (CLAUDE.md §10.2:
+# triage scanner output, document accepted risk). tests/security/run-all.sh
+# passes this file; an expired entry fails the scan again.
+misconfigurations:
+  - id: DS-0026
+    paths:
+      - "compose/open-webui/Dockerfile"
+      - "demo/stub-model/Dockerfile"
+    statement: >-
+      No HEALTHCHECK in the image: compose defines one for each service
+      (open-webui in compose/docker-compose.yml; the stub model, service
+      litellm, in demo/compose.yml).
+  - id: DS-0002
+    paths:
+      - "compose/open-webui/Dockerfile"
+    statement: >-
+      Runs as root because the upstream Open WebUI image does. Moving to a
+      non-root user needs the data volume re-owned on the server; planned
+      with the Open WebUI upgrade (0.9.5 to 0.13.x).
+    expired_at: 2027-03-31
