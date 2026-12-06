@@ -220,10 +220,11 @@ services:
       WEBUI_AUTH: ${WEBUI_AUTH}
       WEBUI_NAME: ${WEBUI_NAME}
       ENABLE_SIGNUP: ${ENABLE_SIGNUP}
-      # Route all chat through LiteLLM. Open WebUI thinks LITELLM_MASTER_KEY
-      # is its OpenAI key; LiteLLM validates it as the master key.
+      # Route all chat through LiteLLM, with Open WebUI's own key (chat
+      # only), not the master key. LiteLLM keys start with sk-; the deploy
+      # registers this one (scripts/litellm_keys.py).
       OPENAI_API_BASE_URL: "http://litellm:4000/v1"
-      OPENAI_API_KEY: ${LITELLM_MASTER_KEY}
+      OPENAI_API_KEY: sk-${OPENWEBUI_LITELLM_KEY}
       DATABASE_URL: "postgresql://${POSTGRES_OPENWEBUI_USER}:${POSTGRES_OPENWEBUI_PASSWORD}@postgres:5432/${POSTGRES_OPENWEBUI_DB}"
       # Disable features beyond plain chat for MVP (docs/security.md).
       ENABLE_OLLAMA_API: "false"

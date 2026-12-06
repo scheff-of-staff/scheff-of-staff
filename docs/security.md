@@ -45,6 +45,7 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
   values in process on the controller and reports names and lengths
   only; `make vault-check` runs it on demand.
 - LiteLLM holds provider keys server-side; Open WebUI never sees them.
+- Open WebUI talks to LiteLLM with its own ordinary key (`OPENWEBUI_LITELLM_KEY`, alias `scheff-open-webui`), not the master key, so the chat app can't create or delete keys or users. The deploy registers it (`scripts/litellm_keys.py`); a rotation replaces the old key under the same alias.
 - n8n credential store encrypted with `N8N_ENCRYPTION_KEY`.
 
 ### Email handling (phase 2)

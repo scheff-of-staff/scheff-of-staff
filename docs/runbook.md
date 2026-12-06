@@ -37,20 +37,20 @@ Security considerations:
 - **Purpose:** Model gateway. Every chat call from Open WebUI and every workflow LLM call from n8n goes through `http://litellm:4000/v1/chat/completions`. Today configured with OpenAI and Anthropic; adding a provider is a `config/litellm/config.yaml` edit, not a code change.
 - **Ports:** `4000/tcp` inside `scheff-net` only. Not published to the host.
 - **Volumes:** `../config/litellm/config.yaml` → `/app/config.yaml` (read-only).
-- **Environment variables:** `LITELLM_MASTER_KEY` (the front-door key Open WebUI and n8n use), `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DATABASE_URL` (rendered from `POSTGRES_LITELLM_*`).
+- **Environment variables:** `LITELLM_MASTER_KEY` (the key n8n and the packages use; Open WebUI has its own, `OPENWEBUI_LITELLM_KEY`), `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DATABASE_URL` (rendered from `POSTGRES_LITELLM_*`).
 - **Secrets required:** all four env vars above.
 - **How to start/stop:** `docker compose ... up -d litellm`. Healthcheck hits `/health/liveliness`. Reload after a config edit: `docker compose restart litellm`.
 - **How to back up:** durable state lives in the `litellm` Postgres database (captured by `scripts/backup.sh`). `config.yaml` is in this repo and gets re-deployed by Ansible — nothing extra to capture.
 - **How to restore:** restore the `litellm` Postgres dump (see Postgres above), then `make up`. `config.yaml` comes from the repo via Ansible's `scheff_layout` role on the next play.
-- **Security considerations:** `LITELLM_MASTER_KEY` is the single secret guarding all model calls — leaking it spends money on the operator's behalf. Rotate via `.env` then `docker compose up -d --force-recreate litellm open-webui n8n` (every client needs the new value). Provider API keys never leave the container. Open WebUI's `OPENAI_API_KEY` is intentionally set to `LITELLM_MASTER_KEY` — same secret, two places.
+- **Security considerations:** `LITELLM_MASTER_KEY` is the single secret guarding all model calls — leaking it spends money on the operator's behalf. Rotate via `.env` then `docker compose up -d --force-recreate litellm open-webui n8n` (every client needs the new value). Provider API keys never leave the container. Open WebUI no longer holds the master key: it has its own ordinary LiteLLM key (`OPENWEBUI_LITELLM_KEY`, alias `scheff-open-webui`), which can't manage keys or users.
 
 ## Open WebUI
 
 - **Purpose:** The chat UI the operator uses to talk to Scheff. Routes every chat call through LiteLLM; never holds a provider key directly.
 - **Ports:** `8080/tcp` inside `scheff-net`. Exposed to the host via Caddy as `https://${CADDY_CHAT_HOST}/`.
 - **Volumes:** `../data/open-webui` → `/app/backend/data` (user preferences, locally-stored chat history, uploaded files).
-- **Environment variables:** `WEBUI_SECRET_KEY` (signs sessions), `WEBUI_AUTH`, `ENABLE_SIGNUP`, `OPENAI_API_BASE_URL` (points at litellm), `OPENAI_API_KEY` (set to `LITELLM_MASTER_KEY`), `DATABASE_URL` (Postgres). `ENABLE_OLLAMA_API`, `ENABLE_RAG_WEB_SEARCH`, `ENABLE_IMAGE_GENERATION`, `ENABLE_COMMUNITY_SHARING` are all forced to `false` (CONTRIBUTING.md ("Security")).
-- **Secrets required:** `WEBUI_SECRET_KEY`, `LITELLM_MASTER_KEY` (consumed as `OPENAI_API_KEY`), `POSTGRES_OPENWEBUI_PASSWORD` (inside `DATABASE_URL`).
+- **Environment variables:** `WEBUI_SECRET_KEY` (signs sessions), `WEBUI_AUTH`, `ENABLE_SIGNUP`, `OPENAI_API_BASE_URL` (points at litellm), `OPENAI_API_KEY` (its own LiteLLM key, `sk-${OPENWEBUI_LITELLM_KEY}`, registered by the deploy; chat only), `DATABASE_URL` (Postgres). `ENABLE_OLLAMA_API`, `ENABLE_RAG_WEB_SEARCH`, `ENABLE_IMAGE_GENERATION`, `ENABLE_COMMUNITY_SHARING` are all forced to `false` (CONTRIBUTING.md ("Security")).
+- **Secrets required:** `WEBUI_SECRET_KEY`, `OPENWEBUI_LITELLM_KEY` (consumed as `OPENAI_API_KEY`), `POSTGRES_OPENWEBUI_PASSWORD` (inside `DATABASE_URL`).
 - **How to start/stop:** `docker compose ... up -d open-webui`. Healthcheck hits `/health`. After `WEBUI_SECRET_KEY` rotation, all existing sessions are invalidated.
 - **How to back up:** state spans two locations — the `openwebui` Postgres database (captured by `backup.sh`) and `data/open-webui` (also captured into `backups/data/open-webui-YYYY-MM-DD.tar.gz`). Both must be restored together to get a consistent picture.
 - **How to restore:** restore the `openwebui` Postgres dump, then `tar -xzf backups/data/open-webui-<date>.tar.gz -C data/` to put `data/open-webui/` back, then `make up`.
