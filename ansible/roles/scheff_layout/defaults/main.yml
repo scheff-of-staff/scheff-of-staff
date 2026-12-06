@@ -37,10 +37,10 @@ scheff_layout_repo_root: "{{ playbook_dir }}/.."
 # release the deploy installs, and its SHA-256 per platform, copied from
 # that release's SHA256SUMS. The deploy installs it only if the download
 # matches. Bump all three together.
-scheff_secrets_version: "0.1.2"
+scheff_secrets_version: "0.1.3"
 scheff_secrets_sha256:
-  amd64: "2584c417bc650af2c5a7fc74b2efe2141f08ad6cc7d6a2dd89cf665df3a4fa65"
-  arm64: "4df4b37cfd3b0cec5a60d4fa2d50107f0ce69b1f72919329c207b3a998a02c22"
+  amd64: "d15ac9ece5311879fd83affd36e299957de7c0c9f0a3cc0c9aac72f40fba59b6"
+  arm64: "11d2af92d9a07133e0c8e974454001859a0e3be574f95791c46f0cd7d7b9e3a0"
 # Fetch a copy of the encrypted store (and the recovery key's public half)
 # to secrets-backup/ on the controller at each deploy (gitignored).
 scheff_secrets_fetch_copy: true

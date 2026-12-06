@@ -50,9 +50,9 @@ def test_classification(vk):
     assert vk.classify("vault_n8n_encryption_key") == "generate"
     assert vk.classify("vault_openwebui_secret_key") == "generate"
     assert vk.classify("vault_writer_api_token") == "optional"
-    for k in ("vault_n8n_api_key", "vault_openwebui_api_key", "vault_tailscale_authkey", "vault_intake_gmail_refresh_token"):
+    for k in ("vault_n8n_api_key", "vault_openwebui_api_key", "vault_intake_gmail_refresh_token"):
         assert vk.classify(k) == "later", k
-    for k in ("vault_openai_api_key", "vault_tavily_api_key", "vault_intake_gmail_client_secret"):
+    for k in ("vault_intake_gmail_client_secret", "vault_tavily_api_key"):
         assert vk.classify(k) == "provider", k
     for k in SETUP_ANSWERS:
         assert vk.classify(k) == "setup", k
@@ -82,7 +82,7 @@ def test_parse_values_handles_scalars_and_lists(vk):
 
 
 def test_init_fills_everything_it_can(vk):
-    ask, asked = answers({"vault_openai_api_key": "sk-test-not-real"})
+    ask, asked = answers({"vault_intake_gmail_client_secret": "sk-test-not-real"})
     text, report = vk.build(EXAMPLE, current=None, requested=set(), ask=ask)
     values = vk.parse_values(text)
     for key, value in values.items():
@@ -95,17 +95,17 @@ def test_init_fills_everything_it_can(vk):
             assert key in report["later"], key
     assert values["vault_scheff_timezone"] == "Europe/London"
     assert values["vault_ssh_public_keys"] == [SETUP_ANSWERS["vault_ssh_public_keys"]]
-    assert values["vault_openai_api_key"] == "sk-test-not-real"
+    assert values["vault_intake_gmail_client_secret"] == "sk-test-not-real"
     assert values["vault_tavily_api_key"] == "", "a skipped provider key stays empty (feature off)"
     secret_prompts = {k for k, secret in asked if secret}
-    assert "vault_openai_api_key" in secret_prompts and "vault_scheff_timezone" not in secret_prompts
+    assert "vault_intake_gmail_client_secret" in secret_prompts and "vault_scheff_timezone" not in secret_prompts
     gen = [k for k in values if vk.classify(k) == "generate"]
     assert sorted(report["generated"]) == sorted(gen)
     assert "# ───" in text, "comments from the template are kept"
 
 
 def test_report_holds_names_never_values(vk):
-    ask, _ = answers({"vault_openai_api_key": "sk-test-not-real"})
+    ask, _ = answers({"vault_intake_gmail_client_secret": "sk-test-not-real"})
     text, report = vk.build(EXAMPLE, current=None, requested=set(), ask=ask)
     rendered = vk.format_report(report)
     for value in vk.parse_values(text).values():
@@ -150,7 +150,7 @@ def test_requesting_a_key_never_overwrites_a_set_value(vk):
     with pytest.raises(vk.UsageError):
         vk.build(EXAMPLE, current=current, requested={"vault_runner_token"}, ask=ask)
     with pytest.raises(vk.UsageError):
-        vk.build(EXAMPLE, current=current, requested={"vault_openai_api_key"}, ask=ask)
+        vk.build(EXAMPLE, current=current, requested={"vault_intake_gmail_client_secret"}, ask=ask)
     assert vk.parse_values(current)["vault_runner_token"] == before
 
 
@@ -192,11 +192,11 @@ def test_invalid_setup_answer_is_asked_again(vk):
 
 
 def test_values_with_quotes_are_escaped(vk):
-    ask, _ = answers({"vault_openai_api_key": 'a"b\\c'})
+    ask, _ = answers({"vault_intake_gmail_client_secret": 'a"b\\c'})
     text, _ = vk.build(EXAMPLE, current=None, requested=set(), ask=ask)
     import yaml
 
-    assert yaml.safe_load(text)["vault_openai_api_key"] == 'a"b\\c'
+    assert yaml.safe_load(text)["vault_intake_gmail_client_secret"] == 'a"b\\c'
 
 
 def test_built_vault_is_valid_yaml_with_every_template_key(vk):

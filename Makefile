@@ -1,6 +1,6 @@
 .PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
 	secrets secrets-set secrets-generate secrets-render secrets-init secrets-fill secrets-recover secrets-import \
-	secrets-switch secrets-restore secrets-copy settings-init
+	secrets-switch secrets-restore secrets-copy secrets-delete settings-init
 
 # Settings in .env, secrets in secrets.env (rendered from the secrets
 # store; docs/secrets.md).
@@ -14,7 +14,7 @@ COMPOSE := docker compose -f compose/docker-compose.yml --env-file .env --env-fi
 SERVER_ONLY := up down logs ps restart restart-litellm build-spa backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials \
 	research-up research-logs writer-up writer-logs reader-up reader-logs \
 	intake-up intake-logs intake-status intake-poll intake-check intake-switch \
-	secrets secrets-set secrets-generate secrets-render secrets-init secrets-fill secrets-recover
+	secrets secrets-set secrets-generate secrets-render secrets-init secrets-fill secrets-recover secrets-delete
 
 .PHONY: on-server
 on-server:
@@ -38,7 +38,7 @@ help:
 	@echo "  make pg-passwords   [server]     Set Postgres role passwords from secrets.env (after a rotation)"
 	@echo "  make litellm-keys   [server]     Register the services' own LiteLLM keys from secrets.env"
 	@echo "  make litellm-upgrade [server]    One-time: LiteLLM 1.59 → 1.108 on a fresh database (ARGS=--rollback)"
-	@echo "  make litellm-credentials [server] Copy the provider keys from the store into LiteLLM's credentials"
+	@echo "  make litellm-credentials [server] Set the provider keys in LiteLLM (hidden prompt; NAME=openai|anthropic)"
 	@echo "  make research-up    [server]     Pull + start forager and scheff-runner (research profile)"
 	@echo "  make research-logs  [server]     Follow forager + runner logs"
 	@echo "  make writer-up      [server]     Start scheff-writer (writer profile, :8445)"
@@ -63,6 +63,7 @@ help:
 	@echo "  make secrets-init   [server]     First setup: the store (recovery key shown once), then secrets-fill"
 	@echo "  make secrets-fill   [server]     Generate the tokens the stack needs; offer to set provider keys"
 	@echo "  make secrets-recover [server]    New server key, opened with the recovery key"
+	@echo "  make secrets-delete NAME=… [server]  Remove a value the catalog no longer lists (retired)"
 	@echo "  make secrets-restore [controller] Put secrets-backup/'s store on a server that has none (rebuild)"
 	@echo "  make secrets-copy NAME=… [controller]  One secret onto the clipboard (a token you paste), never on screen"
 	@echo "  make secrets-switch [controller]  One-time: vault → store, settings.yml; deploy needs no vault after"
@@ -193,6 +194,10 @@ secrets-fill:
 
 secrets-recover:
 	@$(SECRETS) recover
+
+# A value the catalog no longer lists (a retired name), never a live one.
+secrets-delete:
+	@python3 scripts/secrets_setup.py delete "$$NAME"
 
 # On the controller: put secrets-backup/'s copy of the store on a server
 # that has none (a rebuild), then make secrets-recover there.
@@ -339,11 +344,12 @@ pg-passwords:
 litellm-keys:
 	@python3 scripts/litellm_keys.py $(ARGS)
 
-# Copy the provider keys (OPENAI_API_KEY, ANTHROPIC_API_KEY) from the store
-# into LiteLLM's credentials (openai, anthropic): created, or updated after
-# a rotation. Values on stdin into the litellm container only.
+# Set the provider keys in LiteLLM's credentials (openai, anthropic), which
+# the models in config/litellm/config.yaml name: hidden prompt, or a pipe
+# with NAME=. Created, or updated (a rotation). Values on stdin into the
+# litellm container only; the store doesn't hold them.
 litellm-credentials:
-	@python3 scripts/litellm_credentials.py
+	@python3 scripts/litellm_credentials.py "$$NAME"
 
 # One-time, after the deploy that pins LiteLLM 1.108: 1.108 can't migrate
 # the 1.59 database, so it's dumped, kept under <name>_v1_59, and LiteLLM

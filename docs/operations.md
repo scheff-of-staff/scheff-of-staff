@@ -73,22 +73,21 @@ only). Sign in as `admin` with the password from the store: on the
 controller, `make secrets-copy NAME=LITELLM_UI_PASSWORD` puts it on the
 clipboard.
 
-The model-provider keys are moving from the store into LiteLLM's own
-credentials (S2d, [secrets.md](secrets.md)). On the server, with LiteLLM
-up:
+The model-provider keys live in LiteLLM's own credentials, not the store
+(S2d, [secrets.md](secrets.md)): the models in
+`config/litellm/config.yaml` name `openai` and `anthropic`, and LiteLLM
+keeps them encrypted with `LITELLM_SALT_KEY`. To set or rotate one, on
+the server, with LiteLLM up:
 
 ```
-make litellm-credentials
+make litellm-credentials NAME=openai
 ```
 
-It creates (or updates) the `openai` and `anthropic` credentials from
-`OPENAI_API_KEY` and `ANTHROPIC_API_KEY` in the store, without the keys
-being typed or shown; LiteLLM keeps them encrypted with
-`LITELLM_SALT_KEY`. They show under the UI's Credentials page (values
-masked). Until the models in `config/litellm/config.yaml` name these
-credentials (S2d step 2b), LiteLLM still uses the keys from
-`secrets.env`, so after rotating a provider key run `make secrets-set`
-and then `make litellm-credentials` again.
+It asks for the key with a hidden prompt (or reads a pipe), and creates
+the credential or updates it. Without `NAME` it offers each provider in
+turn. Models pick a changed credential up within a minute, without a
+restart. The UI's LLM Credentials page shows them, values masked, and can
+do the same by hand.
 
 ## What `make deploy` copies
 
@@ -151,10 +150,10 @@ On the server, in `/opt/scheff-of-staff`. A generated token:
 make secrets-generate NAME=WRITER_TOKEN REPLACE=1
 ```
 
-One you paste (a provider key; hidden prompt, or a pipe):
+One you paste (hidden prompt, or a pipe):
 
 ```
-make secrets-set NAME=OPENAI_API_KEY
+make secrets-set NAME=TAVILY_API_KEY
 ```
 
 Either saves the value in the store, rewrites `secrets.env`, and then
@@ -209,7 +208,8 @@ make secrets-fill
 It generates every token the stack (or a profile) needs that isn't set,
 including ones a new release added to the secrets catalog
 ([`config/secrets.toml`](../config/secrets.toml)), offers to set any
-provider key that's missing, and lists the keys other tools make. It
+key you bring that's missing (the model-provider keys are LiteLLM's:
+`make litellm-credentials`), and lists the keys other tools make. It
 never changes a value that is set, never prints one, and rewrites
 `secrets.env`. An optional API stays off until you ask for its token by
 name:

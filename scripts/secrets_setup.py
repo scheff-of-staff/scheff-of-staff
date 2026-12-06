@@ -5,10 +5,12 @@ S2c). Run on the server, from the scheff-of-staff folder, through make:
     make secrets-init      first setup: the store (the recovery key is
                            shown once), then everything secrets-fill does
     make secrets-fill      generate the tokens the stack needs, offer to
-                           set provider keys, list what comes later
+                           set the keys you bring, list what comes later
     make secrets-set NAME=…        save a value (hidden prompt or a pipe)
     make secrets-generate NAME=…   generate a token (REPLACE=1 replaces)
     make secrets-render    write secrets.env and intake-sources.env
+    make secrets-delete NAME=…     remove a value the catalog no longer
+                           lists (retired); never a live secret
     (the deploy) generate-missing: generate any token the stack or a
                            profile needs that isn't set, e.g. one a new
                            release added; asks nothing, replaces nothing
@@ -301,6 +303,14 @@ def cmd_generate_missing() -> int:
     return 0
 
 
+def cmd_delete(name: str) -> int:
+    if not valid_name(name):
+        print("✗ usage: make secrets-delete NAME=SOME_RETIRED_NAME", file=sys.stderr)
+        return 2
+    with catalog_file() as cat:
+        return bin_run("delete", "-catalog", cat, name).returncode
+
+
 def cmd_render() -> int:
     with catalog_file() as cat:
         return render(cat)
@@ -317,6 +327,8 @@ def main(argv: list[str]) -> int:
             return cmd_render()
         case ["generate-missing"]:
             return cmd_generate_missing()
+        case ["delete", name]:
+            return cmd_delete(name)
         case ["set", name]:
             return cmd_change("set", name, False)
         case ["generate", name]:

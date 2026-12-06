@@ -49,12 +49,6 @@ vault_scheff_hostname: "REPLACE-WITH-YOUR-HOST-NAME"
 vault_ssh_public_keys:
   - "ssh-ed25519 AAAA...replace-me you@laptop"
 
-# ─── Tailscale ─────────────────────────────────────────────────────────
-# Generate at https://login.tailscale.com/admin/settings/keys
-# Use a tagged, reusable, ephemeral=false key scoped to your tag.
-# (If you do browser-auth first run instead, this can stay placeholder.)
-vault_tailscale_authkey: "tskey-auth-your-key-here"
-
 # ─── Postgres ──────────────────────────────────────────────────────────
 vault_postgres_superuser_password: "change-me"
 vault_postgres_openwebui_password: "change-me"
@@ -119,9 +113,7 @@ vault_n8n_api_key: ""
 # — research_publish adds reports to the "Scheff Research" collection.
 vault_openwebui_api_key: ""
 
-# ─── LLM provider keys (only OpenAI required for MVP) ──────────────────
-vault_openai_api_key: "your-openai-key-here"
-vault_anthropic_api_key: ""
+# ─── LLM provider keys (OpenAI and Anthropic live in LiteLLM since S2d) ─
 vault_huggingface_api_key: ""
 vault_gemini_api_key: ""
 # Tavily search API (https://tavily.com) for forager's web discovery.

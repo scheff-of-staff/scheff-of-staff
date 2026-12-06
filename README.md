@@ -100,9 +100,9 @@ make secrets-init
 It creates the store and shows its **recovery key once**: keep it in
 your password manager, since it's the only way to open the store on
 another machine. Then it generates every token and password the stack
-needs (about 25), and offers to set provider keys such as OpenAI with
-hidden typing; say no to one and that feature stays off. It never prints
-a secret. A few keys come from other tools after the first deploy
+needs (about 25), and offers to set the few keys you bring (Tavily's,
+intake's Google client) with hidden typing; say no to one and that
+feature stays off. It never prints a secret. A few keys come from other tools after the first deploy
 (n8n's and Open WebUI's API keys, the Gmail tokens); it lists them, and
 you add each later with `make secrets-set NAME=…` on the server.
 
@@ -121,6 +121,20 @@ roles (`base_os`, `tailscale`, `cockpit`, `docker`, `scheff_layout`,
 `backup_cron`, `morning_brief_cron`), starts the stack, and configures
 Tailscale Serve. End state: containers are healthy, URLs are live.
 `make deploy` never asks for a password.
+
+**The model-provider keys** (OpenAI, Anthropic) live in the model
+gateway, not the store. On the server:
+
+```bash
+make litellm-credentials
+```
+
+It offers each provider in turn; paste its key at the hidden prompt.
+LiteLLM keeps them encrypted, as the credentials `openai` and `anthropic`
+that the models in `config/litellm/config.yaml` name. (The admin UI at
+`:8448/ui` does the same by hand, under Models + Endpoints → LLM
+Credentials.) Until a provider has a key, its models answer with an
+authentication error.
 
 An install from before the secrets store keeps its secrets in an Ansible
 vault; `make secrets-switch` moves it over once (operations, "The
@@ -252,7 +266,7 @@ on purpose.
 | `make intake-check` | **[server]** Per mailbox and route: how many messages match and how many intake hasn't handled yet (read-only, counts only) |
 | `make drift` | **[server]** Which running containers don't match what's pinned (after a deploy), and the target that fixes each |
 | `make litellm-upgrade` | **[server]** One-time, after the deploy that pins LiteLLM 1.108: dump and keep the 1.59 database, start LiteLLM on a fresh one (`ARGS=--rollback` undoes it); see [runbook](docs/runbook.md#litellm) |
-| `make litellm-credentials` | **[server]** Copy the provider keys from the store into LiteLLM's credentials (`openai`, `anthropic`): created, or updated after a rotation; never shown |
+| `make litellm-credentials [NAME=openai\|anthropic]` | **[server]** Set a model-provider key in LiteLLM's credentials (`openai`, `anthropic`), which the models name: hidden prompt, or a pipe with `NAME=`; created, or updated (a rotation); never shown |
 | `make litellm-keys` | **[server]** Register the services' own LiteLLM keys (Open WebUI's) from `secrets.env`; the deploy and `secrets-set` do this too (`ARGS=--dry-run` only reports) |
 | `make pg-passwords` | **[server]** After rotating Postgres passwords: set each role's password to its value in `secrets.env` (`ARGS=--dry-run`, `ARGS=--check-litellm`); `secrets-generate` offers it; see [operations](docs/operations.md#rotate-a-secret) |
 | `make demo` | Start the one-command demo on `127.0.0.1` (first run sets up and seeds; [demo/README.md](demo/README.md)) |
@@ -267,10 +281,11 @@ on purpose.
 | `make security-scan` | Run secret/dep/image scans |
 | `make secrets` | **[server]** Every secret in the store: set or missing, length, when and how it was set; never a value |
 | `make secrets-init` | **[server]** First setup: the store (recovery key shown once), then everything `secrets-fill` does |
-| `make secrets-fill` | **[server]** Generate the tokens the stack needs, offer to set provider keys (hidden typing), list the ones other tools make; never changes a set value |
+| `make secrets-fill` | **[server]** Generate the tokens the stack needs, offer to set the keys you bring (hidden typing), list the ones other tools make; never changes a set value |
 | `make secrets-set NAME=…` | **[server]** Save a value (hidden prompt, or a pipe), rewrite `secrets.env`, offer what the change needs (recreate the services that use it, a Postgres role password, LiteLLM registration) |
 | `make secrets-generate NAME=…` | **[server]** Generate a token, then the same as `secrets-set` (`REPLACE=1` replaces one that's set; refused for `rotate = "never"`) |
 | `make secrets-render` | **[server]** Write `secrets.env` and `intake-sources.env` (0600) from the store; the deploy does this too |
+| `make secrets-delete NAME=…` | **[server]** Remove a value the catalog no longer lists (a retired name); never a live secret; asks first |
 | `make secrets-recover` | **[server]** Open the store with the recovery key and seal a new server key (a new or rebuilt server) |
 | `make secrets-copy NAME=…` | **[controller]** Put one secret on the clipboard, for the few you paste (sign-in tokens, the Open WebUI tool's valve): read over SSH from the server's `secrets.env`, never shown, the name logged in the server's journal |
 | `make secrets-restore` | **[controller]** Put `secrets-backup/` back on a server that has no store (a rebuild), then `make secrets-recover` there; never replaces a store |
