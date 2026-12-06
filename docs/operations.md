@@ -69,9 +69,24 @@ Open WebUI. Details and rollback: runbook, "LiteLLM".
 ## LiteLLM's admin UI and provider credentials
 
 LiteLLM's admin UI is at `https://<host>.<tailnet>.ts.net:8448/ui` (tailnet
-only). Sign in as `admin` with the password from the store: on the
-controller, `make secrets-copy NAME=LITELLM_UI_PASSWORD` puts it on the
-clipboard.
+only). The first time, sign in as `admin` with the shared password from
+the store: on the controller, `make secrets-copy NAME=LITELLM_UI_PASSWORD`
+puts it on the clipboard.
+
+Then give yourself your own admin account and turn the shared sign-in
+off, so no one holding that one static password can sign in as admin:
+
+1. **Internal Users → Invite User**: your email, role **Admin (All
+   Permissions)**, no team. No mail is sent (no mail server is set up);
+   LiteLLM shows an invitation link instead. Open it, set a password,
+   and sign in with your email and that password.
+2. On the server, with LiteLLM up: `make litellm-env-login` shows the
+   state, `make litellm-env-login ARGS=off` turns the shared sign-in off
+   (refused while LiteLLM has no admin account of your own). It's stored
+   in LiteLLM's database for this install and applies at once.
+3. Locked out (forgotten password)? `make litellm-env-login ARGS=on` on
+   the server brings the shared sign-in back; it uses the master key,
+   which this setting never affects.
 
 The model-provider keys live in LiteLLM's own credentials, not the store
 (S2d, [secrets.md](secrets.md)): the models in
