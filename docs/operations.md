@@ -119,6 +119,7 @@ restarts nothing). Then, per secret:
 | `vault_postgres_*_password` | On the server, `make pg-passwords` right after the deploy: the roles keep the passwords they were created with until told otherwise. Open connections survive. | `make up` |
 | `vault_litellm_master_key` | First, on the server, `make pg-passwords ARGS=--check-litellm`. If it says *Stop*, LiteLLM keeps values encrypted with the master key; set `LITELLM_SALT_KEY` to the current key before changing it. Afterwards, Open WebUI may still hold the old key in its saved settings (Admin → Settings → Connections); update it there if chat fails with an authentication error. | `make up`, `make research-up`, `make writer-up`, `make reader-up` |
 | `vault_openwebui_secret_key` | Signs everyone out of Open WebUI. | `make up` |
+| `vault_openwebui_litellm_key` | Nothing: the deploy registers the new key with LiteLLM and removes the old one. | `make up` |
 | `vault_n8n_*_webhook_token` | Nothing; n8n and its callers read it from `.env`. | `make up`, plus `make intake-up` for the capture and research-create tokens |
 | `vault_n8n_encryption_key` | **Never rotate.** n8n encrypts its stored credentials with it; a new key orphans every one. | — |
 

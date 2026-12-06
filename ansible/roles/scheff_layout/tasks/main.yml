@@ -282,6 +282,22 @@
     state: started
   when: scheff_layout_start_stack
 
+# Register the services' own LiteLLM keys (today Open WebUI's), which the
+# vault generates. Idempotent: a key LiteLLM already knows is left alone;
+# a new value (first deploy, a rotation) replaces the old one under the
+# same alias. Retries while LiteLLM is still starting. Prints aliases
+# and outcomes only, never a key.
+- name: Register the services' own LiteLLM keys
+  ansible.builtin.command:
+    cmd: python3 scripts/litellm_keys.py
+    chdir: "{{ scheff_root }}"
+  register: scheff_layout_litellm_keys
+  changed_when: "': registered' in scheff_layout_litellm_keys.stdout"
+  retries: 10
+  delay: 6
+  until: scheff_layout_litellm_keys.rc == 0
+  when: scheff_layout_start_stack
+
 # Configure Tailscale Serve to terminate TLS in front of Open WebUI, n8n,
 # the SPA, the writer and the reader. The script is idempotent
 # (Tailscale persists serve config in tailscaled state) and runs on every

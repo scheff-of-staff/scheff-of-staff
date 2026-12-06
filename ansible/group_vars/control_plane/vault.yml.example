@@ -56,6 +56,7 @@ vault_postgres_n8n_password: "change-me"
 
 # ─── App secrets ───────────────────────────────────────────────────────
 vault_openwebui_secret_key: "change-me"
+vault_openwebui_litellm_key: "change-me"
 vault_litellm_master_key: "change-me"
 vault_n8n_encryption_key: "change-me"
 vault_n8n_capture_webhook_token: "change-me"
