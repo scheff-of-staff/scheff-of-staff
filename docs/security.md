@@ -83,7 +83,12 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
   so a tailnet device holding a LiteLLM key (the master key, or a
   service's own) can call models there, as it could from inside the
   stack. Signed in, the UI can change model settings and credentials;
-  its credentials list shows stored values masked.
+  its credentials list shows stored values masked. Once the operator
+  has an admin account of their own, `make litellm-env-login ARGS=off`
+  turns the shared `admin` sign-in off for the install (LiteLLM's
+  `disable_env_credential_login`, kept in its database; refused while
+  no other admin exists). The master key, held only by the services
+  and the server, can turn it back on.
 - n8n credential store encrypted with `N8N_ENCRYPTION_KEY`.
 
 ### Email handling (phase 2)
