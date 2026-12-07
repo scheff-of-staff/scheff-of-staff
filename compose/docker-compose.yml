@@ -17,6 +17,24 @@ networks:
   scheff-net:
     driver: bridge
     name: scheff-net
+  # The coding agent's internal network (docs/coding-agent.md): no route
+  # out. The sandbox is only here; LiteLLM, the coder service and the
+  # egress proxy join it. `coding` profile.
+  coder-net:
+    driver: bridge
+    name: scheff-coder-net
+    internal: true
+  # The egress proxy's way to the internet: a bridge of its own, so the
+  # proxy reaches nothing else in the stack.
+  coder-out:
+    driver: bridge
+    name: scheff-coder-out
+
+volumes:
+  # The sandbox's workspace (one folder per run, wiped after) and the
+  # coding engine it installs at first start. Caches, not data.
+  coder-work:
+  coder-engine:
 
 services:
   postgres:
@@ -77,6 +95,9 @@ services:
       - "127.0.0.1:8448:4000"
     networks:
       - scheff-net
+      # The coding sandbox calls models here with a budget-capped key for
+      # one alias; joining its network widens nothing else.
+      - coder-net
     healthcheck:
       # The image (Wolfi) has neither curl nor wget; use its own Python.
       test: ["CMD", "/app/.venv/bin/python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness', timeout=5)"]
@@ -564,6 +585,131 @@ services:
       - ../data/intake:/data
     networks:
       - scheff-net
+    mem_limit: 64m
+
+  # ─── Coding agent (scheff-coder) ──────────────────────────────────
+  # Opt-in via the `coding` profile: `make coding-up`. Three containers
+  # from the sibling scheff-coder repo (docs/coding-agent.md): the
+  # service (the vault, LiteLLM keys, GitHub), the sandbox (the only
+  # place model-written code runs) and the egress proxy (the sandbox's
+  # only way out). The sandbox sits on the internal coder-net alone: it
+  # reaches LiteLLM, the service and the proxy, nothing else in the
+  # stack and nothing outside. No container here has the Docker socket.
+  scheff-coder:
+    image: ghcr.io/scheff-of-staff/scheff-coder:${CODER_IMAGE_TAG:-0.1.0}
+    container_name: scheff-coder
+    profiles: ["coding"]
+    restart: unless-stopped
+    # uid 1000 like every vault writer.
+    user: "1000:1000"
+    depends_on:
+      litellm:
+        condition: service_started
+      scheff-coder-sandbox:
+        condition: service_started
+    environment:
+      CODER_LISTEN: ":8080"
+      CODER_TOKEN: ${CODER_TOKEN}
+      # The dashboard's token (C2): propose, approve, tasks. Must differ
+      # from CODER_TOKEN.
+      CODER_DASHBOARD_TOKEN: ${CODER_DASHBOARD_TOKEN}
+      CODER_VAULT_PATH: /vault/ScheffVault
+      CODER_CONFIG: /config/coder.json
+      CODER_LITELLM_URL: "http://litellm:4000"
+      # Mints one budget-capped virtual key per run (/key/generate needs
+      # the gateway's admin key, like the runner's spend tracking).
+      CODER_LITELLM_KEY: ${LITELLM_MASTER_KEY}
+      CODER_SANDBOX_URL: "http://scheff-coder-sandbox:8081"
+      CODER_SANDBOX_TOKEN: ${CODER_SANDBOX_TOKEN}
+      # The GitHub App (settings) and its private key (the store). Runs
+      # stay off until all three are set; the service says so in its log.
+      CODER_GITHUB_APP_ID: ${CODER_GITHUB_APP_ID:-}
+      CODER_GITHUB_INSTALLATION_ID: ${CODER_GITHUB_INSTALLATION_ID:-}
+      CODER_GITHUB_APP_KEY: ${CODER_GITHUB_APP_KEY}
+      CODER_WORK: /work
+      HOME: /tmp
+    volumes:
+      # Read-write: the service writes a coding project's front matter,
+      # Log and coding/ folder. Its code refuses any other path.
+      - ../vault/ScheffVault:/vault/ScheffVault
+      # The repository allowlist and the limits, rendered by the deploy
+      # from scheff_coder_* settings. Read-only: the service can't widen
+      # its own allowlist.
+      - ../data/coder-config/coder.json:/config/coder.json:ro
+    tmpfs:
+      # Where a run's bundle is applied before the push; emptied after.
+      - /work:size=1g,uid=1000,gid=1000,mode=0700
+      - /tmp:size=64m,uid=1000,gid=1000,mode=0700
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      - scheff-net
+      - coder-net
+    mem_limit: 256m
+
+  scheff-coder-sandbox:
+    image: ghcr.io/scheff-of-staff/scheff-coder-sandbox:${CODER_IMAGE_TAG:-0.1.0}
+    container_name: scheff-coder-sandbox
+    profiles: ["coding"]
+    restart: unless-stopped
+    user: "1000:1000"
+    depends_on:
+      scheff-coder-egress:
+        condition: service_started
+      litellm:
+        condition: service_started
+    environment:
+      SANDBOX_LISTEN: ":8081"
+      SANDBOX_TOKEN: ${CODER_SANDBOX_TOKEN}
+      SANDBOX_WORK: /work
+      SANDBOX_BASE_URL: "http://litellm:4000"
+      SANDBOX_SMALL_MODEL: coding-fast
+      # The only way out. git, Go, npm and pip honour it; the internal
+      # network stops anything that doesn't.
+      SANDBOX_PROXY: "http://scheff-coder-egress:3128"
+      SANDBOX_NO_PROXY: "litellm,scheff-coder,localhost,127.0.0.1"
+      SANDBOX_GIT_HOST: "https://github.com"
+      # The coding engine, installed into /engine at first start through
+      # the proxy (it is not part of the image).
+      SANDBOX_ENGINE_VERSION: ${CODER_ENGINE_VERSION:-2.1.337}
+      SANDBOX_ENGINE_DIR: /engine
+      SANDBOX_MAX_RUNS: ${CODER_MAX_RUNS:-1}
+      SANDBOX_TRANSCRIPTS: /data/transcripts
+    volumes:
+      - coder-work:/work
+      - coder-engine:/engine
+      # Transcripts of runs (metadata-rich JSON lines; model output
+      # inside). uid 1000, created by the playbook. Not backed up.
+      - ../data/coder:/data
+    tmpfs:
+      - /tmp:size=1g,uid=1000,gid=1000,mode=1777
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 2048
+    cpus: 2
+    networks:
+      - coder-net
+    mem_limit: 4g
+
+  scheff-coder-egress:
+    image: ghcr.io/scheff-of-staff/scheff-coder-egress:${CODER_IMAGE_TAG:-0.1.0}
+    container_name: scheff-coder-egress
+    profiles: ["coding"]
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      EGRESS_LISTEN: ":3128"
+      # Exact hostnames; from settings (scheff_coder_egress_allow).
+      EGRESS_ALLOW: ${CODER_EGRESS_ALLOW}
+      EGRESS_PORTS: "443"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      - coder-net
+      - coder-out
     mem_limit: 64m
 
 # Ingress: `tailscale serve` on the host terminates TLS with valid

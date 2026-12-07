@@ -208,9 +208,14 @@ research project.
   (1 to start; 2 once the host shows it has the room); the service
   queues the rest. A run waiting for an answer holds a workspace, not
   a slot.
-- **Size:** the sandbox's workspace volume is capped (a few GB); the
-  bundle has a maximum size; a diff larger than a configured number
-  of files goes to `blocked: unsafe` for the operator to look at.
+- **Size:** the sandbox's workspace volume is capped (a few GB; not
+  yet in C1, see security.md, "Known gaps"); the bundle has a maximum
+  size; a diff larger than a configured number of files goes to
+  `blocked: unsafe` for the operator to look at.
+- **Restart:** a project a service restart left in `preparing`,
+  `working` or `pushing` is marked `failed` at the next start (its
+  sandbox run is left for inspection; the key expires on its own) and
+  can be approved again. Nothing resumes silently.
 
 ## GitHub
 
@@ -329,7 +334,12 @@ scheff-net (existing)      coder-net (internal: no route out)
   `sum.golang.org`, `registry.npmjs.org`, `pypi.org`,
   `files.pythonhosted.org`. The sandbox's `HTTPS_PROXY` points at it;
   git, Go, npm and pip honour that. Anything else fails at the proxy
-  and is counted in the service's status.
+  and is counted and named on the proxy's `/healthz` and in its log
+  (C1; attributing a refusal to a run in the service's status is a C3
+  item, since more than one run may be live). The proxy also refuses a
+  name that resolves to a loopback, private, link-local or
+  carrier-range address, so an allowlisted name cannot be rebound onto
+  the stack, and it never terminates TLS.
 - The service reaches GitHub's API through the host's normal egress,
   like the research runner reaches its search provider. It is a
   trusted component, like the runner.
@@ -372,11 +382,17 @@ channel-neutral, like the runner's.
 | `GET /housekeeper` | dashboard token | retention state and last prune (C3) |
 | `GET /healthz` | none | version, running slug, queue depth, sandbox reachable |
 
-Sandbox API (internal network only, service token):
-`POST /run` (prompt, repo, base, branch, key, limits) · `GET /run`
-(state, events since a cursor) · `POST /run/answer` (C3) ·
-`POST /run/stop` · `GET /run/result` (final answer, bundle) ·
-`DELETE /run` (wipe).
+Sandbox API (internal network only, service token), as built in C1:
+`POST /run` (slug, repo, base, branch, title, prompt, checks, key,
+model, limits) · `GET /run/{slug}` (state, stop reason, the engine's
+event summary, the bundle's counts, the checks, the final message once
+finished: status and result in one route, per slug, since the sandbox
+works `max_runs` at once) · `POST /run/{slug}/stop` ·
+`GET /run/{slug}/bundle` · `DELETE /run/{slug}` (wipe) ·
+`POST /run/{slug}/answer` (C3). The engine is not redistributed in the
+sandbox image (it is Anthropic's package, under its own terms): the
+sandbox installs the pinned version into its `/engine` volume at first
+start, through the proxy.
 
 Both are Go services on the research runner's conventions:
 `slog` JSON logs (metadata only), tokens compared in constant time,
@@ -445,7 +461,7 @@ lands.
 | Phase | Scope |
 |---|---|
 | **C0** spike | In a throwaway container: Claude Code headless through LiteLLM with a virtual key; streaming JSON output with cost; the tool allowlist holds in headless mode; `max_budget` refusal is visible in the stream. Write-up only; decides the engine flags and the gateway endpoint. |
-| **C1** service + sandbox | The `scheff-coder` repository (needs the operator's OK to create; released like the others); both containers, the internal network, the egress proxy; `propose`/`approve` API; a run ends in a draft PR or `blocked`. Vault-file proposals only (no form yet). Integration tests with stubs. |
+| **C1** service + sandbox | **Built 2026-12-07** (scheff-coder pull requests 1–4, hub pull request for the `coding` profile; release 0.1.0 pending). The `scheff-coder` repository; the three containers (service, sandbox, egress proxy), the internal network, the `coding` compose profile, the deploy's rendering of `coder.json`; `propose`/`approve` API; a run ends in a draft PR or `blocked`. Vault-file proposals only (no form yet). Integration tests with a fake gateway, a fake GitHub and a fake engine. |
 | **C2** dashboard | New coding task form, the Coding panel with Approve, the waiting-for-approval notice, `GET /tasks`. Operations and runbook pages. |
 | **C3** questions + housekeeping | Pause-and-ask through the Questions page; the daily reminder (the same n8n workflow or the coder service itself); transcript retention; `done` when the PR is merged or closed (polling); a follow-up prompt on the same branch. |
 | **C4** email | Approval and answers by email through channels C4. |

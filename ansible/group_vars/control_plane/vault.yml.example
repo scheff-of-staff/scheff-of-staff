@@ -113,6 +113,13 @@ vault_n8n_api_key: ""
 # OpenWebUI API key for the operator's account (Settings → Account → API Keys)
 # — research_publish adds reports to the "Scheff Research" collection.
 vault_openwebui_api_key: ""
+# Coding agent (scheff-coder): three tokens (min 16 chars, all different)
+# and the GitHub App's private key (PEM or base64). New installs set
+# these in the store on the server; listed here for the catalog check.
+vault_coder_token: "change-me"
+vault_coder_dashboard_token: "change-me"
+vault_coder_sandbox_token: "change-me"
+vault_coder_github_app_key: ""
 
 # ─── LLM provider keys (OpenAI and Anthropic live in LiteLLM since S2d) ─
 vault_huggingface_api_key: ""

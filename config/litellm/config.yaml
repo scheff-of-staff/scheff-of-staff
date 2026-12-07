@@ -37,6 +37,21 @@ model_list:
       model: anthropic/claude-sonnet-4-6
       litellm_credential_name: anthropic
 
+  # Coding agent (docs/coding-agent.md). The engine in the sandbox names
+  # only these two: coding-best does the work, coding-fast is the
+  # engine's small model for its own housekeeping. Same pins as the
+  # claude-* aliases today; changing the coding model is a change here,
+  # never in the agent. Each run's virtual key is bound to these.
+  - model_name: coding-best
+    litellm_params:
+      model: anthropic/claude-sonnet-4-6
+      litellm_credential_name: anthropic
+
+  - model_name: coding-fast
+    litellm_params:
+      model: anthropic/claude-haiku-4-5-20251001
+      litellm_credential_name: anthropic
+
   # Embedding model for the semantic-search / RAG feature. 1536-dim,
   # ~$0.02/1M tokens — embedding a full personal-scale vault costs
   # pennies. Uses the aliased name `openai-embed` so a future swap to

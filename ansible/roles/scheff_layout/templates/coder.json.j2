@@ -1,0 +1,21 @@
+{# The coding agent's settings (docs/coding-agent.md; scheff-coder README,
+   "Configuration"): the repository allowlist and the limits, from
+   settings.yml. The service refuses unknown keys and an empty allowlist,
+   so scheff_coder_repos must be set before `make coding-up`:
+     scheff_coder_repos:
+       - name: your-org/your-repo
+         base: main
+         check: ["make check"]
+   Budgets are USD, time limits minutes; max_runs is 1 to 4. #}
+{
+  "repos": {{ (scheff_coder_repos | default([])) | to_json }},
+  "model": {{ (scheff_coder_model | default('coding-best')) | to_json }},
+  "default_budget_usd": {{ scheff_coder_default_budget_usd | default(5) }},
+  "budget_ceiling_usd": {{ scheff_coder_budget_ceiling_usd | default(10) }},
+  "default_time_limit_min": {{ scheff_coder_default_time_limit_min | default(60) | int }},
+  "max_time_limit_min": {{ scheff_coder_max_time_limit_min | default(120) | int }},
+  "max_runs": {{ scheff_coder_max_runs | default(1) | int }},
+  "max_turns": {{ scheff_coder_max_turns | default(200) | int }},
+  "max_files_changed": {{ scheff_coder_max_files_changed | default(200) | int }},
+  "deny_paths": {{ (scheff_coder_deny_paths | default(['.github/**', '*.pem', '*.key', '.env*'])) | to_json }}
+}
