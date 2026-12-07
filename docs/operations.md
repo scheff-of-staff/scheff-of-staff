@@ -81,7 +81,9 @@ off, so no one holding that one static password can sign in as admin:
    LiteLLM shows an invitation link instead. Open it, set a password,
    and sign in with your email and that password.
 2. On the server, with LiteLLM up: `make litellm-env-login` shows the
-   state, `make litellm-env-login ARGS=off` turns the shared sign-in off
+   state and lists the admin accounts it counts as yours (id, email,
+   created date; an account the Internal Users page doesn't show still
+   counts), `make litellm-env-login ARGS=off` turns the shared sign-in off
    (refused while LiteLLM has no admin account of your own). It's stored
    in LiteLLM's database for this install and applies at once.
 3. Locked out (forgotten password)? `make litellm-env-login ARGS=on` on

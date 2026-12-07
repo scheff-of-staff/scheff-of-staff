@@ -15,7 +15,8 @@ an account, and LiteLLM refuses database changes to keys the config file
 sets. It applies at once, no restart.
 
 `off` is refused unless LiteLLM has a proxy admin other than the shared
-one (`default_user_id`) with an email. Locked out anyway? `on` brings the
+one (`default_user_id`) with an email. `status` lists the ones it counts
+(id, email, created), so you can tell which accounts those are. Locked out anyway? `on` brings the
 shared sign-in back: it uses the master key, which this setting never
 affects.
 
@@ -74,7 +75,10 @@ st, body = call("GET", "/user/list?role=proxy_admin&page_size=100")
 if st != 200:
     out(ok=False, error="listing admins answered " + str(st))
 admins = [u for u in (body or {{}}).get("users", [])
-          if u.get("user_id") != "default_user_id" and (u.get("user_email") or "").strip()]
+          if u.get("user_id") != "default_user_id" and u.get("user_role", "proxy_admin") == "proxy_admin"
+          and (u.get("user_email") or "").strip()]
+admin_list = [{{"id": str(u.get("user_id") or ""), "email": str(u.get("user_email") or "").strip(),
+                "created": str(u.get("created_at") or "")[:10]}} for u in admins]
 
 def state():
     st, body = call("GET", "/config/field/info?field_name=" + FIELD)
@@ -86,7 +90,7 @@ def state():
 
 if ACTION == "status":
     disabled, source = state()
-    out(ok=True, disabled=disabled, source=source, admins=len(admins))
+    out(ok=True, disabled=disabled, source=source, admins=len(admins), admin_list=admin_list)
 if ACTION == "off":
     if not admins:
         out(ok=False, admins=0, error="no personal admin account")
@@ -102,7 +106,7 @@ if ACTION == "on":
         if st != 200:
             out(ok=False, error="removing it answered " + str(st))
 disabled, source = state()
-out(ok=(disabled == (ACTION == "off")), disabled=disabled, source=source, admins=len(admins))
+out(ok=(disabled == (ACTION == "off")), disabled=disabled, source=source, admins=len(admins), admin_list=admin_list)
 '''
 
 
@@ -111,6 +115,12 @@ def docker_run(argv: list[str], stdin: str = "") -> str:
     if res.returncode != 0:
         raise Refused(f"running in the litellm container failed (exit {res.returncode}); is litellm up?")
     return res.stdout
+
+
+def clean(value) -> str:
+    """A field from LiteLLM's database, safe to print: no control
+    characters (no terminal escapes, no fake extra lines), 100 at most."""
+    return "".join(c for c in str(value or "") if c.isprintable())[:100]
 
 
 def apply(action: str, run=docker_run) -> int:
@@ -132,6 +142,9 @@ def apply(action: str, run=docker_run) -> int:
     if action == "status":
         print(f"· shared admin sign-in is {word}"
               f"{' (set in the database)' if r.get('source') == 'db' else ''}; personal admin accounts: {r.get('admins', 0)}")
+        for a in r.get("admin_list") or []:
+            created = clean(a.get("created"))
+            print(f"    {clean(a.get('id'))}  {clean(a.get('email'))}" + (f"  created {created}" if created else ""))
     elif action == "off":
         print("✓ shared admin sign-in is off. Sign in with your own account from now on.\n"
               "  Locked out? make litellm-env-login ARGS=on brings it back.")
