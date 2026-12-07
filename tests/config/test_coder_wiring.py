@@ -133,6 +133,25 @@ def test_the_model_aliases_exist(repo_root: pathlib.Path) -> None:
     assert {"coding-best", "coding-fast"} <= names, "the engine names only these aliases"
 
 
+def test_coding_up_waits_until_everything_answers(repo_root: pathlib.Path, coding: dict[str, dict[str, Any]]) -> None:
+    """make coding-up returns when the three containers are healthy, so a
+    make coding-status right after it never finds the sandbox still
+    installing its engine (it listens only once the engine is in)."""
+    ports = {"scheff-coder": "8080", "scheff-coder-sandbox": "8081", "scheff-coder-egress": "3128"}
+    for name, svc in coding.items():
+        hc = svc.get("healthcheck") or {}
+        test = " ".join(hc.get("test") or [])
+        assert f"127.0.0.1:{ports[name]}/healthz" in test, f"{name} has no healthcheck on its /healthz"
+        assert "$" not in test, "compose would interpolate it"
+    sandbox_hc = coding["scheff-coder-sandbox"]["healthcheck"]
+    assert sandbox_hc.get("start_period"), "the first start installs the engine: a few minutes"
+    assert coding["scheff-coder-sandbox"]["depends_on"]["scheff-coder-egress"]["condition"] == "service_healthy"
+    assert coding["scheff-coder"]["depends_on"]["scheff-coder-sandbox"]["condition"] == "service_healthy"
+    mk = (repo_root / "Makefile").read_text()
+    up = next(line for line in mk.splitlines() if "--profile coding up" in line)
+    assert "--wait" in up and "--wait-timeout" in up, "coding-up returns only when the containers are healthy"
+
+
 def test_make_targets(repo_root: pathlib.Path) -> None:
     import re
     mk = (repo_root / "Makefile").read_text()

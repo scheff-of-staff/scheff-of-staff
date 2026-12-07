@@ -271,9 +271,14 @@ the egress proxy.
 - **The engine cannot push.** The clone's remote is removed before the
   engine starts; results leave as a git bundle the service applies onto
   a fresh clone of the base and inspects.
-- **Nothing starts without approval.** A proposal (form, later; vault
-  file, now) is `proposed`; only `approved` runs, and the approval is
-  the operator's.
+- **Nothing starts without approval.** A proposal (form, later;
+  `make coder-task` or a vault file, now) is `proposed`; only
+  `approved` runs, and the approval is the operator's: `make coder-task`
+  asks before it approves (`YES=1` skips the question) and, without a
+  terminal, leaves the task proposed. The script runs on the server
+  only, reads `CODER_DASHBOARD_TOKEN` from `secrets.env` (0600) and sends
+  it in a header to the service's address on `scheff-net`, never on a
+  command line; the service still publishes no port.
 - **Deny paths.** The service refuses to push a diff touching
   `.github/**`, `*.pem`, `*.key` or `.env*` (a pull request's CI runs
   with the repository's secrets), or more than `max_files_changed`
