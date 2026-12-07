@@ -109,6 +109,26 @@
     group: "{{ scheff_user }}"
     mode: '0644'
 
+# The coding agent's settings (docs/coding-agent.md): the repository
+# allowlist and the limits, from scheff_coder_* in settings.yml. Rendered
+# whether or not the `coding` profile runs; mounted read-only into the
+# service, which refuses unknown keys and an empty allowlist.
+- name: Create the coding agent's config directory
+  ansible.builtin.file:
+    path: "{{ scheff_root }}/data/coder-config"
+    state: directory
+    owner: "{{ scheff_user }}"
+    group: "{{ scheff_user }}"
+    mode: '0755'
+
+- name: Render the coding agent's settings
+  ansible.builtin.template:
+    src: coder.json.j2
+    dest: "{{ scheff_root }}/data/coder-config/coder.json"
+    owner: "{{ scheff_user }}"
+    group: "{{ scheff_user }}"
+    mode: '0644'
+
 - name: Sync repo subdirectories to host
   # ansible.posix.synchronize (rsync wrapper) instead of
   # ansible.builtin.copy so we can exclude local dev artifacts that

@@ -252,6 +252,63 @@ See [research-network.md](research-network.md) and [research.md](research.md).
   and H0 prunes files older than 14 days (retention signed off
   2026-11-15). It isn't backed up.
 
+### Coding agent (scheff-coder)
+
+See [coding-agent.md](coding-agent.md), whose security section this
+mirrors; the package is [scheff-coder](https://github.com/scheff-of-staff/scheff-coder).
+Three containers under the `coding` profile: the service, the sandbox,
+the egress proxy.
+
+- **Write scope is the boundary.** The service writes
+  `04_Projects/<slug>.md` (front matter and `## Log`) and
+  `04_Projects/<slug>/coding/`; its code refuses any other path. The
+  sandbox has no vault mount.
+- **No lasting credential near model-written code.** The sandbox holds
+  one LiteLLM virtual key per run, capped at the run's budget, bound to
+  the coding aliases, expiring 15 minutes after the time limit and
+  deleted when the run ends. The GitHub App key and the gateway's admin
+  key are in the service only; the proxy holds nothing.
+- **The engine cannot push.** The clone's remote is removed before the
+  engine starts; results leave as a git bundle the service applies onto
+  a fresh clone of the base and inspects.
+- **Nothing starts without approval.** A proposal (form, later; vault
+  file, now) is `proposed`; only `approved` runs, and the approval is
+  the operator's.
+- **Deny paths.** The service refuses to push a diff touching
+  `.github/**`, `*.pem`, `*.key` or `.env*` (a pull request's CI runs
+  with the repository's secrets), or more than `max_files_changed`
+  files: `blocked: unsafe`, nothing pushed.
+- **Repository content is untrusted.** The engine's instruction says
+  so; the tool allowlist (`Edit`, `Read`, the repository's own check
+  commands, `git add|commit|status|diff|log|show|rm|mv`), the proxy's
+  allowlist and the deny paths are enforced outside the model.
+- **`main` is out of reach twice:** the service pushes only
+  `coder/<slug>`, never force, and every repository protects `main`
+  with a required pull request and CI. Pull requests are drafts.
+- **Egress.** `coder-net` is a Docker internal network (no route out);
+  the sandbox is on it alone. The proxy tunnels `CONNECT` on port 443
+  to exact hostnames from settings and refuses a name that resolves to
+  a loopback, private, link-local or carrier-range address, so an
+  allowlisted name cannot be rebound onto the stack or the tailnet. It
+  never terminates TLS. Refusals are counted and named on its
+  `/healthz` and in its log.
+- **Containment.** All three: read-only root filesystem, no
+  capabilities, `no-new-privileges`, uid 1000, memory limits, no host
+  port, no Docker socket. The sandbox also has process and CPU limits
+  and its own tmpfs.
+- **Limits enforced outside the model.** Money at the gateway
+  (`max_budget`; a run can overshoot by one call), time by the service
+  with the sandbox's own hard stop as backstop, turns by the engine's
+  cap, slots by the sandbox (`max_runs`, 1 to 4).
+- **Restart.** A project a service restart left mid-run is marked
+  `failed` at the next start; it never silently resumes.
+- **Logging.** Metadata only on all three: slugs, states, counts,
+  spend, durations, hostnames and byte counts. GitHub and gateway
+  errors are scrubbed of anything token-shaped before they are logged.
+  Transcripts (the engine's event stream, model output inside) stay in
+  `data/coder/transcripts` on the server, mode 0600; retention is a
+  C3 item.
+
 ### Demo (`make demo`)
 
 A separate stack for trying Scheff on fictional data
@@ -284,6 +341,15 @@ Tailscale Serve.
   on (trivy DS-0002). Accepted until the Open WebUI upgrade, which moves
   it to a non-root user; the entry in `.trivyignore.yaml` expires
   2027-03-31 so the scan fails again if that slips.
+
+- **Coding agent (C1).** The sandbox's workspace volume is not capped
+  yet (the design asks for a few GB); a runaway build fills the host's
+  Docker volume space, bounded only by the run's time limit. The coding
+  service holds the gateway's admin key to mint per-run keys, like the
+  research runner; a key allowed only to mint keys is a follow-up in
+  the LiteLLM keys plan. A proxy refusal is counted by the proxy but
+  not yet attributed to a run in the service's status (C3). Transcript
+  retention is not pruned yet (C3).
 
 - **Article source-ingest SSRF (closed, P2d).** URL sources are fetched
   only by forager, which refuses non-public addresses. The n8n

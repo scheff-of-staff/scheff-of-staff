@@ -56,7 +56,7 @@ Quoted strings use YAML double quotes with `\"` and `\\` escapes.
 |---|---|---|
 | `type` | `project` | |
 | `status` | `active\|paused\|done\|archived` | the coarse state every consumer reads |
-| `kind` | `research` \| absent | absent = ordinary project |
+| `kind` | `research` \| `coding` \| absent | absent = ordinary project |
 | `created`, `started` | timestamp, date | |
 
 Body: free Markdown above a literal `## Log` heading. Packages only
@@ -80,6 +80,30 @@ Body: free Markdown above a literal `## Log` heading. Packages only
 
 Mirror rule: `status` = `done` when `research_status` is `done`;
 `paused` for `parked-budget` / `failed`; otherwise `active`.
+
+### Coding project (adds to Project, `kind: coding`; contract 0.7)
+
+| Key | Type | Written by |
+|---|---|---|
+| `coding_status` | `proposed\|approved\|preparing\|working\|awaiting-input\|pushing\|review\|blocked\|failed\|done` | creator (`proposed`), the operator's approval (`approved`), the coding agent (rest) |
+| `repo`, `base` | `owner/name` (in the agent's allowlist), branch name | creator |
+| `branch` | `coder/<slug>` | coding agent |
+| `model` | alias (`coding-best`) | creator |
+| `budget_usd`, `time_limit_min` | number, within the agent's ceilings | creator |
+| `spend_usd`, `commits`, `files_changed`, `run_id`, `started`, `finished` | | coding agent |
+| `pr_url`, `pr_number` | quoted string, int | coding agent, once a draft pull request is open |
+| `blocked_reason` | `budget\|time\|turns\|tests\|unsafe\|nothing\|error` | coding agent, with `blocked` |
+| `source` | `form\|file` | creator |
+| `approved_at` | timestamp | the approval |
+
+The prompt is the body under `## Request`, up to `## Log`. Mirror
+rule: `status` = `done` when `coding_status` is `done`; `paused` for
+`blocked` / `failed`; otherwise `active`. Each run writes
+`04_Projects/<slug>/coding/summary.md` (`type: coding-summary`:
+outcome, pull request, commits and files, checks with the output of
+failed ones, the engine's closing message marked as model output). The
+agent writes nothing else in the vault. Schema and states:
+[scheff-coder README](https://github.com/scheff-of-staff/scheff-coder#the-project-file).
 
 ### Finding (`04_Projects/<slug>/research/findings/*.md`)
 
@@ -148,6 +172,9 @@ shared-secret header, compared in constant time. Each token is distinct.
 | reader | `POST /api/v1/gather` (202 / 409), `GET /api/v1/gather/status`, `POST /api/v1/saved` (save a link to the library: 201 saved / 200 already saved), `GET /healthz` | `Authorization: Bearer` (`READER_API_TOKEN`; off without it) | [scheff-reader README](https://github.com/scheff-of-staff/scheff-reader#saving-links-for-an-orchestrator) |
 | reader | `POST /api/v1/newsletter` (one newsletter email; 200 with the result, or `already seen`; 503 when the model is down, nothing recorded, so intake retries: 0.4.1) | `Authorization: Bearer` (`READER_INTAKE_TOKEN`, which opens only this) | [scheff-reader README, "Newsletters"](https://github.com/scheff-of-staff/scheff-reader#newsletters) |
 | intake | `POST /api/v1/poll` (202 / 409; `?adopt=1` or `?adopt=<handlers>`), `GET /api/v1/status` (counts per route), `GET /healthz` | `Authorization: Bearer` (`INTAKE_API_TOKEN`) | [scheff-intake README](https://github.com/scheff-of-staff/scheff-intake#api) |
+| coding agent (scheff-coder) | `POST /propose` (201 with the slug / 400 / 409), `POST /approve {"slug"}` (`proposed` → `approved`), `GET /tasks`, `GET /healthz` | `X-Coder-Token`: the service's token, or the dashboard's (`CODER_DASHBOARD_TOKEN`), which opens the same three routes | [scheff-coder README, "API"](https://github.com/scheff-of-staff/scheff-coder#api) |
+| coding sandbox | `POST /run`, `GET /run/{slug}`, `POST /run/{slug}/stop`, `GET /run/{slug}/bundle`, `DELETE /run/{slug}`, `GET /healthz`. On the internal `coder-net` only; the coding agent is its only caller | `X-Sandbox-Token` | [scheff-coder README, "The sandbox"](https://github.com/scheff-of-staff/scheff-coder#the-sandbox) |
+| egress proxy | `CONNECT host:443` for the allowlisted hosts, `GET /healthz` (counts). On `coder-net` only; the sandbox is its only caller | none: the allowlist and the network are the control | [scheff-coder README, "The egress proxy"](https://github.com/scheff-of-staff/scheff-coder#the-egress-proxy) |
 | orchestrator (n8n today) | `POST /webhook/<name>`; `research-create` takes `source: email` with `source_email_id` and `source_email_from` (from intake); from intake 0.2.0, `capture` and `research-create` may also carry `source_mailbox` (the name of the mailbox it came from, set only for mailboxes other than `default`, whose `source_email_id` is then `<source>:<id>`). Consumers may ignore it | `X-Scheff-Token` (one token per webhook) | [workflows/README.md](../workflows/README.md) |
 
 Error bodies: JSON `{"error": "…"}` (services), or n8n's
@@ -162,6 +189,7 @@ reference deployment) by **alias**, never by concrete model:
 |---|---|
 | `research-utility` | cheap extraction, scoring, query planning, story extraction |
 | `claude-best` (default research / validate / report model) | synthesis, validation, reporting |
+| `coding-best`, `coding-fast` | the coding engine's work, and its small model for its own housekeeping; each coding run's virtual key is bound to these |
 
 Costs are read from `x-litellm-response-cost` when present.
 
@@ -173,6 +201,11 @@ parsed as JSON and validated; no package executes content or follows
 instructions found in it.
 
 ## Changelog
+
+- **0.7** (2026-12-07): the coding project (`kind: coding`) and its
+  `coding/summary.md`; the coding agent's three interfaces (service,
+  sandbox, egress proxy); the `coding-best` / `coding-fast` aliases.
+  Design: [coding-agent.md](coding-agent.md).
 
 - **0.6** (2026-11-29): scheff-intake reads several mailboxes (channels
   C1). Deliveries from a mailbox other than `default` carry

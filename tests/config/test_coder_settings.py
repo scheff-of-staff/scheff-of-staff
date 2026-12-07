@@ -1,0 +1,68 @@
+"""The deploy renders the coding agent's settings (coder.json) from
+settings.yml. The service refuses unknown keys and an empty allowlist,
+so the template must produce exactly the keys it accepts, with the
+service's own defaults, and carry the repositories through unchanged.
+Rendered with Ansible itself, as the deploy does (docs/coding-agent.md)."""
+import json
+import pathlib
+import shutil
+import subprocess
+
+import pytest
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+TEMPLATE = ROOT / "ansible" / "roles" / "scheff_layout" / "templates" / "coder.json.j2"
+
+# The keys the service's loader knows (scheff-coder internal/config); an
+# unknown key is refused, so this list and the template move together.
+KEYS = {"repos", "model", "default_budget_usd", "budget_ceiling_usd", "default_time_limit_min",
+        "max_time_limit_min", "max_runs", "max_turns", "max_files_changed", "deny_paths"}
+
+needs_ansible = pytest.mark.skipif(shutil.which("ansible-playbook") is None, reason="ansible-playbook not installed")
+
+
+def render(tmp_path, **settings):
+    out = tmp_path / "coder.json"
+    play = tmp_path / "render.yml"
+    play.write_text(
+        "- hosts: localhost\n  gather_facts: false\n  tasks:\n"
+        f"    - ansible.builtin.template:\n        src: {TEMPLATE}\n        dest: {out}\n")
+    cmd = ["ansible-playbook", "-i", "localhost,", "-c", "local", str(play)]
+    if settings:
+        cmd += ["-e", json.dumps(settings)]
+    r = subprocess.run(cmd, capture_output=True, text=True, cwd=tmp_path,
+                       env={"PATH": "/usr/bin:/bin:" + str(pathlib.Path(shutil.which("ansible-playbook")).parent),
+                            "ANSIBLE_NOCOLOR": "1", "HOME": str(tmp_path)})
+    assert r.returncode == 0, r.stdout + r.stderr
+    return json.loads(out.read_text())
+
+
+@needs_ansible
+def test_defaults_match_the_service(tmp_path):
+    s = render(tmp_path)
+    assert set(s) == KEYS
+    assert s["repos"] == [], "no repositories until settings name them; the service then refuses to start and says so"
+    assert s["model"] == "coding-best"
+    assert (s["default_budget_usd"], s["budget_ceiling_usd"]) == (5, 10)
+    assert (s["default_time_limit_min"], s["max_time_limit_min"]) == (60, 120)
+    assert (s["max_runs"], s["max_turns"], s["max_files_changed"]) == (1, 200, 200)
+    assert s["deny_paths"] == [".github/**", "*.pem", "*.key", ".env*"]
+
+
+@needs_ansible
+def test_settings_carry_through(tmp_path):
+    repos = [{"name": "scheff-of-staff/scheff-reader", "base": "main", "check": ["make check"]},
+             {"name": "scheff-of-staff/scheff-of-staff", "base": "main", "check": ["make test", "make pii-scan"]}]
+    s = render(tmp_path, scheff_coder_repos=repos, scheff_coder_max_runs=2, scheff_coder_budget_ceiling_usd=20,
+               scheff_coder_deny_paths=[".github/**", "*.pem"], scheff_coder_model="claude-best")
+    assert s["repos"] == repos
+    assert s["max_runs"] == 2 and s["budget_ceiling_usd"] == 20
+    assert s["deny_paths"] == [".github/**", "*.pem"] and s["model"] == "claude-best"
+
+
+def test_the_example_settings_name_the_keys():
+    """The template's header shows the operator how to set the allowlist."""
+    text = TEMPLATE.read_text()
+    assert "scheff_coder_repos:" in text and "check:" in text
+    for key in KEYS:
+        assert f'"{key}"' in text, key

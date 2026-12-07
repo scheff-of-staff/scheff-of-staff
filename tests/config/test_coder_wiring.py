@@ -1,0 +1,143 @@
+"""The coding agent's wiring (docs/coding-agent.md, C1).
+
+Three containers under the `coding` profile: the service (vault,
+LiteLLM keys, GitHub), the sandbox (the only place model-written code
+runs) and the egress proxy (the sandbox's only way out). These tests pin
+the containment the design promises: the sandbox on an internal network
+alone, without the vault, read-only, without capabilities; the proxy on
+the internal network plus a bridge of its own; no Docker socket anywhere
+in the profile; the GitHub key in the service only.
+"""
+from __future__ import annotations
+
+import pathlib
+from typing import Any
+
+import pytest
+
+CODING = ("scheff-coder", "scheff-coder-sandbox", "scheff-coder-egress")
+
+
+@pytest.fixture(scope="module")
+def coding(compose_doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    services = compose_doc["services"]
+    for name in CODING:
+        assert name in services, f"compose has no {name} service"
+    return {name: services[name] for name in CODING}
+
+
+def _env(svc: dict[str, Any]) -> dict[str, str]:
+    env = svc.get("environment") or {}
+    if isinstance(env, list):
+        return dict(e.split("=", 1) for e in env)
+    return {k: str(v) for k, v in env.items()}
+
+
+def _mounts(svc: dict[str, Any]) -> list[str]:
+    return [m if isinstance(m, str) else m.get("source", "") for m in svc.get("volumes") or []]
+
+
+def test_the_profile_and_the_images(coding: dict[str, dict[str, Any]]) -> None:
+    for name, svc in coding.items():
+        assert svc.get("profiles") == ["coding"], name
+        assert svc["image"].startswith(f"ghcr.io/scheff-of-staff/{name}:${{CODER_IMAGE_TAG:-"), name
+        assert not svc.get("ports"), f"{name} must not publish a port"
+        assert str(svc.get("user")) == "1000:1000", name
+        assert svc.get("mem_limit"), name
+
+
+def test_the_networks(compose_doc: dict[str, Any], coding: dict[str, dict[str, Any]]) -> None:
+    nets = compose_doc["networks"]
+    assert nets["coder-net"].get("internal") is True, "coder-net must have no route out"
+    assert nets["coder-out"].get("internal") is not True, "the proxy's bridge is its way to the internet"
+    assert coding["scheff-coder-sandbox"]["networks"] == ["coder-net"], "the sandbox is on the internal network alone"
+    assert sorted(coding["scheff-coder-egress"]["networks"]) == ["coder-net", "coder-out"]
+    assert sorted(coding["scheff-coder"]["networks"]) == ["coder-net", "scheff-net"]
+    assert "coder-net" in compose_doc["services"]["litellm"]["networks"], "the sandbox calls models on LiteLLM"
+    for name, svc in compose_doc["services"].items():
+        if name not in CODING and name != "litellm":
+            assert "coder-net" not in (svc.get("networks") or []), f"{name} joins the coding network"
+        if name != "scheff-coder-egress":
+            assert "coder-out" not in (svc.get("networks") or []), f"{name} joins the proxy's bridge"
+
+
+def test_containment(coding: dict[str, dict[str, Any]]) -> None:
+    for name, svc in coding.items():
+        assert svc.get("read_only") is True, f"{name} is not read-only"
+        assert svc.get("cap_drop") == ["ALL"], f"{name} keeps capabilities"
+        assert "no-new-privileges:true" in (svc.get("security_opt") or []), name
+        for m in _mounts(svc):
+            assert "docker.sock" not in m, f"{name} mounts the Docker socket"
+    sandbox = coding["scheff-coder-sandbox"]
+    assert sandbox.get("pids_limit") and sandbox.get("cpus"), "the sandbox needs process and CPU limits"
+    for m in _mounts(sandbox):
+        assert "vault" not in m, f"the sandbox mounts the vault: {m}"
+    assert not any("vault" in m for m in _mounts(coding["scheff-coder-egress"]))
+
+
+def test_the_sandbox_reaches_the_world_only_through_the_proxy(coding: dict[str, dict[str, Any]]) -> None:
+    env = _env(coding["scheff-coder-sandbox"])
+    assert env["SANDBOX_PROXY"] == "http://scheff-coder-egress:3128"
+    assert env["SANDBOX_BASE_URL"] == "http://litellm:4000"
+    assert env["SANDBOX_NO_PROXY"] == "litellm,scheff-coder,localhost,127.0.0.1"
+    assert env["SANDBOX_SMALL_MODEL"] == "coding-fast"
+    assert env["SANDBOX_ENGINE_DIR"] == "/engine"
+    proxy = _env(coding["scheff-coder-egress"])
+    assert proxy["EGRESS_ALLOW"] == "${CODER_EGRESS_ALLOW}", "the allowlist comes from settings"
+    assert proxy["EGRESS_PORTS"] == "443"
+    assert "EGRESS_ALLOW_PRIVATE" not in proxy, "non-public addresses are refused in the stack"
+
+
+def test_credentials_stay_where_they_belong(compose_doc: dict[str, Any], coding: dict[str, dict[str, Any]]) -> None:
+    service = _env(coding["scheff-coder"])
+    assert service["CODER_GITHUB_APP_KEY"] == "${CODER_GITHUB_APP_KEY}"
+    assert service["CODER_LITELLM_KEY"] == "${LITELLM_MASTER_KEY}"
+    assert service["CODER_SANDBOX_TOKEN"] == "${CODER_SANDBOX_TOKEN}"
+    assert service["CODER_TOKEN"] == "${CODER_TOKEN}" and service["CODER_DASHBOARD_TOKEN"] == "${CODER_DASHBOARD_TOKEN}"
+    sandbox = _env(coding["scheff-coder-sandbox"])
+    assert sandbox["SANDBOX_TOKEN"] == "${CODER_SANDBOX_TOKEN}"
+    for name, svc in compose_doc["services"].items():
+        env = _env(svc)
+        if name != "scheff-coder":
+            assert "CODER_GITHUB_APP_KEY" not in str(env.values()), f"{name} gets the GitHub App key"
+            assert "CODER_TOKEN" not in str(env.values()) and "CODER_DASHBOARD_TOKEN" not in str(env.values()), f"{name} gets the service's tokens"
+        if name not in ("scheff-coder", "scheff-coder-sandbox"):
+            assert "CODER_SANDBOX_TOKEN" not in str(env.values()), f"{name} gets the sandbox token"
+    assert not any(k.startswith("GITHUB") or "LITELLM" in k for k in sandbox), "the sandbox holds no credential of its own"
+    assert not any("KEY" in k or "TOKEN" in k for k in _env(coding["scheff-coder-egress"]))
+
+
+def test_the_service_writes_the_vault_and_reads_its_settings(coding: dict[str, dict[str, Any]]) -> None:
+    mounts = _mounts(coding["scheff-coder"])
+    assert "../vault/ScheffVault:/vault/ScheffVault" in mounts
+    assert "../data/coder-config/coder.json:/config/coder.json:ro" in mounts, "the allowlist is mounted read-only"
+    env = _env(coding["scheff-coder"])
+    assert env["CODER_CONFIG"] == "/config/coder.json" and env["CODER_VAULT_PATH"] == "/vault/ScheffVault"
+    assert env["CODER_SANDBOX_URL"] == "http://scheff-coder-sandbox:8081"
+
+
+def test_the_deploy_renders_the_settings_and_the_data_dir(repo_root: pathlib.Path) -> None:
+    tasks = (repo_root / "ansible/roles/scheff_layout/tasks/main.yml").read_text()
+    assert "src: coder.json.j2" in tasks and "data/coder-config/coder.json" in tasks
+    defaults = (repo_root / "ansible/roles/scheff_layout/defaults/main.yml").read_text()
+    assert "\n  - coder\n" in defaults, "data/coder must be pre-created as uid 1000 for the sandbox's transcripts"
+    env = (repo_root / "ansible/roles/scheff_layout/templates/env.j2").read_text()
+    for key in ("CODER_IMAGE_TAG", "CODER_ENGINE_VERSION", "CODER_MAX_RUNS", "CODER_EGRESS_ALLOW", "CODER_GITHUB_APP_ID", "CODER_GITHUB_INSTALLATION_ID"):
+        assert f"\n{key}=" in env, f"env.j2 does not render {key}"
+
+
+def test_the_model_aliases_exist(repo_root: pathlib.Path) -> None:
+    import yaml
+    cfg = yaml.safe_load((repo_root / "config/litellm/config.yaml").read_text())
+    names = {m["model_name"] for m in cfg["model_list"]}
+    assert {"coding-best", "coding-fast"} <= names, "the engine names only these aliases"
+
+
+def test_make_targets(repo_root: pathlib.Path) -> None:
+    import re
+    mk = (repo_root / "Makefile").read_text()
+    for t in ("coding-up", "coding-logs", "coding-status"):
+        assert re.search(rf"^{t}:", mk, re.M), t
+    so = re.search(r"^SERVER_ONLY\s*:=\s*((?:.*\\\n)*.*)$", mk, re.M).group(1).replace("\\\n", " ").split()
+    assert {"coding-up", "coding-logs", "coding-status"} <= set(so), "the coding targets act on the stack: server only"
+    assert "--profile coding up -d --pull missing scheff-coder-egress scheff-coder-sandbox scheff-coder" in mk

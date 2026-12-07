@@ -152,11 +152,11 @@ pinned, was built before its image was rebuilt, or isn't running, with
 the make target that fixes it. Optional services you never started show
 as not running; that's fine.
 
-## Update a sibling-repo image (forager, scheff-runner, scheff-writer, scheff-reader, scheff-intake)
+## Update a sibling-repo image (forager, scheff-runner, scheff-writer, scheff-reader, scheff-intake, scheff-coder)
 
 1. Release it from that repo: bump `VERSION` in its Makefile through a pull request, then push the matching tag (`git tag vX.Y.Z && git push origin vX.Y.Z`). Its release workflow builds amd64 + arm64 and publishes to ghcr.io. (For an unreleased build, `make ship VERSION=x.y.z` there loads it straight onto the server instead.)
 2. Set `scheff_<name>_image_tag` (or the `env.j2` default) to the new tag, then `make deploy`.
-3. On the server: `make research-up`, `make writer-up`, `make reader-up` or `make intake-up`. They use `--pull missing`: the pinned tag is pulled from ghcr.io unless the server already has it.
+3. On the server: `make research-up`, `make writer-up`, `make reader-up`, `make intake-up` or `make coding-up`. They use `--pull missing`: the pinned tag is pulled from ghcr.io unless the server already has it.
 4. To roll back, set the previous tag, deploy, and run the same `-up` target (the old tag is still in the registry).
 
 ## Rotate a secret
@@ -412,6 +412,85 @@ API Key* stays greyed out while it's listed. Create a new one (it's
 shown once; an expiry about a year out is a fair choice), then on the
 server `make secrets-set NAME=SCHEFF_N8N_API_KEY` and paste it at the
 hidden prompt.
+
+## Coding agent
+
+The coding agent ([design](coding-agent.md); package
+[scheff-coder](https://github.com/scheff-of-staff/scheff-coder)) works
+an approved coding task in a sandbox and opens a draft pull request. It
+runs under the `coding` profile: three containers, off until you start
+them. Setting it up, once:
+
+1. **The GitHub App.** In the organisation's settings → Developer
+   settings → GitHub Apps → New GitHub App: a name, any homepage URL,
+   webhook off. Repository permissions: *Contents* read and write,
+   *Pull requests* read and write, *Metadata* read; nothing else. "Only
+   on this account". Create it and note the **App ID**. Under *Private
+   keys*, generate one: a `.pem` downloads. Then *Install App* on the
+   organisation, choosing **only the public repositories** the agent
+   may touch; the page's URL ends in the **installation id**.
+2. **The key, on the server:** `base64 -w0 app.pem | make secrets-set NAME=CODER_GITHUB_APP_KEY`
+   (copy the file to the server first, delete it after). The three
+   tokens: `make secrets-fill` generates what the `coding` profile
+   needs, or `make secrets-generate NAME=…` for `CODER_TOKEN`,
+   `CODER_DASHBOARD_TOKEN`, `CODER_SANDBOX_TOKEN`.
+3. **Settings** (`ansible/group_vars/control_plane/settings.yml` on the
+   controller): the App, and the repository allowlist with each
+   repository's base branch and the check commands the engine may run
+   and the sandbox runs last:
+
+   ```yaml
+   scheff_coder_github_app_id: "123456"
+   scheff_coder_github_installation_id: "78901234"
+   scheff_coder_repos:
+     - name: scheff-of-staff/scheff-reader
+       base: main
+       check: ["make check"]
+   ```
+
+   Optional: `scheff_coder_model` (`coding-best`),
+   `scheff_coder_default_budget_usd` / `_budget_ceiling_usd` (5 / 10),
+   `scheff_coder_default_time_limit_min` / `_max_time_limit_min`
+   (60 / 120), `scheff_coder_max_runs` (1), `scheff_coder_max_turns`
+   (200), `scheff_coder_max_files_changed` (200),
+   `scheff_coder_deny_paths`, `scheff_coder_egress_allow`,
+   `scheff_coder_engine_version`. Then `make deploy`.
+4. **The gateway.** The coding aliases are Anthropic models: the
+   `anthropic` credential must be set (`make litellm-credentials NAME=anthropic`),
+   and the deploy's new `config/litellm/config.yaml` needs
+   `make restart-litellm` once.
+5. **Start:** `make coding-up`. The first start installs the coding
+   engine into the sandbox's volume through the proxy (a few minutes;
+   `make coding-logs`). `make coding-status` shows the service's
+   `/healthz` (`runs` on, the sandbox's engine version and slots) and
+   the proxy's counts.
+
+**A task** (until the dashboard form, C2): drop a file in
+`04_Projects/` with `kind: coding`, `coding_status: proposed`, the
+repository, base, budget and time limit in the front matter and the
+prompt under `## Request` (the shape is in the
+[scheff-coder README](https://github.com/scheff-of-staff/scheff-coder#the-project-file)).
+Read it once more, then approve it: set `coding_status: approved` (the
+vault is the queue; the service scans it every minute), or
+`POST /approve` with the dashboard's token from inside the network.
+Follow it in `make coding-logs`; every state is a line in the file's
+`## Log`. When it ends, `04_Projects/<slug>/coding/summary.md` has the
+outcome, the checks and the engine's closing message, and GitHub has
+the draft pull request (`review`) or the pushed branch without one
+(`blocked: tests`, `budget`, `time`, `turns`). `blocked: unsafe` means
+a deny path or too large a diff: nothing was pushed; read the summary
+and make the change by hand if it is wanted. `failed` names the step in
+the Log; approve the project again to rerun it.
+
+**Allowlists.** A check that needs a host the proxy refuses shows up
+as a refusal in `make coding-status` (the hostname) and in the proxy's
+log; add it to `scheff_coder_egress_allow` and deploy. A repository
+not in `scheff_coder_repos` is refused at proposal time.
+
+**Rotate:** `make secrets-generate NAME=CODER_SANDBOX_TOKEN REPLACE=1`
+(or the other two) recreates the containers that use it. For the App's
+key, generate a new one in GitHub, `make secrets-set` it, then delete
+the old key in GitHub.
 
 ## Mail intake
 
