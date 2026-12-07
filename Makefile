@@ -1,4 +1,4 @@
-.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials litellm-env-login coder-spike deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch coding-up coding-logs coding-status pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
+.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials litellm-env-login coder-spike deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch coding-up coding-logs coding-status coder-app pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
 	secrets secrets-set secrets-generate secrets-render secrets-init secrets-fill secrets-recover secrets-import \
 	secrets-switch secrets-restore secrets-copy secrets-delete settings-init
 
@@ -57,6 +57,7 @@ help:
 	@echo "  make coding-up      [server]     Start the coding agent: service, sandbox, egress proxy (coding profile)"
 	@echo "  make coding-logs    [server]     Follow the coding agent's logs"
 	@echo "  make coding-status  [server]     The coding agent's health: runs on or off, the sandbox, the proxy's counts"
+	@echo "  make coder-app ORG=… [controller] The coding agent's GitHub App: two clicks in the browser; key to the store, ids to settings.yml"
 	@echo "  make vault-fill     [controller]  Before the switch: generate missing keys in the vault"
 	@echo "  make vault-edit     [controller]  Before the switch: edit the encrypted vault by hand"
 	@echo "  make vault-check    [controller]  Before the switch: every vault key against the catalog"
@@ -302,8 +303,14 @@ intake-check:
 intake-switch:
 	bash scripts/intake-switch.sh
 
+# On the controller (the browser is here): the coding agent's GitHub App
+# through GitHub's manifest flow. You click Create and Install; the key
+# goes to the server's store over SSH, the ids into settings.yml.
+coder-app:
+	@python3 scripts/coder_app.py --org "$(ORG)" $(if $(APP),--name "$(APP)") $(if $(REPLACE),--replace)
+
 # scheff-coder (image: see "Package images" above; docs/coding-agent.md).
-# Three containers. Set scheff_coder_repos and the GitHub App first
+# Three containers. Set scheff_coder_repos and run make coder-app first
 # (docs/operations.md, "Coding agent").
 coding-up:
 	$(COMPOSE) --profile coding up -d --pull missing scheff-coder-egress scheff-coder-sandbox scheff-coder

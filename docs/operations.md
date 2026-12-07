@@ -421,27 +421,28 @@ an approved coding task in a sandbox and opens a draft pull request. It
 runs under the `coding` profile: three containers, off until you start
 them. Setting it up, once:
 
-1. **The GitHub App.** In the organisation's settings → Developer
-   settings → GitHub Apps → New GitHub App: a name, any homepage URL,
-   webhook off. Repository permissions: *Contents* read and write,
-   *Pull requests* read and write, *Metadata* read; nothing else. "Only
-   on this account". Create it and note the **App ID**. Under *Private
-   keys*, generate one: a `.pem` downloads. Then *Install App* on the
-   organisation, choosing **only the public repositories** the agent
-   may touch; the page's URL ends in the **installation id**.
-2. **The key, on the server:** `base64 -w0 app.pem | make secrets-set NAME=CODER_GITHUB_APP_KEY`
-   (copy the file to the server first, delete it after). The three
-   tokens: `make secrets-fill` generates what the `coding` profile
-   needs, or `make secrets-generate NAME=…` for `CODER_TOKEN`,
-   `CODER_DASHBOARD_TOKEN`, `CODER_SANDBOX_TOKEN`.
+1. **Deploy** once with the coding agent in it (`make deploy`), so the
+   server's store knows its secrets. On the server, `make secrets-fill`
+   generates its three tokens.
+2. **The GitHub App:** on the controller, `make coder-app ORG=<your
+   organisation>`. Your browser opens on GitHub's *Create GitHub App*
+   page, prefilled: a name (`<org>-coder`; `APP=` picks another),
+   *Contents* and *Pull requests* read and write, *Metadata* read, no
+   webhook, installable only by the organisation. Click **Create**.
+   GitHub hands the App's id and private key back to the script on
+   127.0.0.1; the key goes straight into the server's store as
+   `CODER_GITHUB_APP_KEY` (over SSH, on stdin; never a file or the
+   screen), the id into `settings.yml`. The browser moves on to the
+   install page: choose **Only select repositories**, pick the public
+   ones the agent may work on, click **Install**. The installation id
+   goes into `settings.yml` too. An App already in `settings.yml` is
+   kept unless `REPLACE=1`.
 3. **Settings** (`ansible/group_vars/control_plane/settings.yml` on the
-   controller): the App, and the repository allowlist with each
-   repository's base branch and the check commands the engine may run
-   and the sandbox runs last:
+   controller): the repository allowlist, with each repository's base
+   branch and the check commands the engine may run and the sandbox
+   runs last:
 
    ```yaml
-   scheff_coder_github_app_id: "123456"
-   scheff_coder_github_installation_id: "78901234"
    scheff_coder_repos:
      - name: scheff-of-staff/scheff-reader
        base: main
@@ -489,8 +490,9 @@ not in `scheff_coder_repos` is refused at proposal time.
 
 **Rotate:** `make secrets-generate NAME=CODER_SANDBOX_TOKEN REPLACE=1`
 (or the other two) recreates the containers that use it. For the App's
-key, generate a new one in GitHub, `make secrets-set` it, then delete
-the old key in GitHub.
+key, the simplest is a new App: `make coder-app ORG=… REPLACE=1`, then
+delete the old App in the organisation's settings. GitHub has no API
+for a new key on an existing App.
 
 ## Mail intake
 
