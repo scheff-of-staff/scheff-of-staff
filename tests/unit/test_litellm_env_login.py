@@ -82,3 +82,63 @@ def test_make_target_runs_on_the_server():
     assert "litellm-env-login:" in mk
     server_only = mk[mk.index("SERVER_ONLY :="):mk.index(".PHONY: on-server")]
     assert "litellm-env-login" in server_only
+
+
+def run_program(el, action, users, monkeypatch, capsys):
+    """Runs the in-container program with LiteLLM's answers faked."""
+    import io
+    import urllib.request
+
+    answers = {"/user/list": {"users": users},
+               "/config/field/info": {"field_value": True, "source": "db"}}
+
+    class Resp(io.BytesIO):
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout=0):
+        path = req.full_url.replace("http://127.0.0.1:4000", "").split("?")[0]
+        return Resp(json.dumps(answers.get(path, {})).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setenv("LITELLM_MASTER_KEY", "test")
+    with pytest.raises(SystemExit):
+        exec(compile(el.program(action), "program", "exec"), {})
+    return json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+
+
+def test_program_lists_the_admins_it_counts(el, monkeypatch, capsys):
+    users = [
+        {"user_id": "default_user_id", "user_email": None, "user_role": "proxy_admin"},
+        {"user_id": "u-1", "user_email": "one@example.org", "user_role": "proxy_admin", "created_at": "2026-12-06T22:10:00Z"},
+        {"user_id": "u-2", "user_email": "", "user_role": "proxy_admin"},
+        {"user_id": "u-3", "user_email": "three@example.org", "user_role": "internal_user"},
+    ]
+    r = run_program(el, "status", users, monkeypatch, capsys)
+    assert r["admins"] == 1
+    assert r["admin_list"] == [{"id": "u-1", "email": "one@example.org", "created": "2026-12-06"}]
+
+
+def test_status_prints_each_counted_admin(el, capsys):
+    run, _ = fake({"ok": True, "disabled": True, "source": "db", "admins": 2,
+                   "admin_list": [{"id": "u-1", "email": "one@example.org", "created": "2026-12-06"},
+                                  {"id": "u-2", "email": "two@example.org", "created": ""}]})
+    assert el.apply("status", run) == 0
+    out = capsys.readouterr().out
+    assert "personal admin accounts: 2" in out
+    assert "u-1  one@example.org  created 2026-12-06" in out
+    assert "u-2  two@example.org" in out
+
+
+def test_printed_admin_fields_lose_control_characters(el, capsys):
+    run, _ = fake({"ok": True, "disabled": False, "admins": 1,
+                   "admin_list": [{"id": "u-1\x1b[2J", "email": "a@example.org\r\nfake line", "created": ""}]})
+    assert el.apply("status", run) == 0
+    out = capsys.readouterr().out
+    assert "\x1b" not in out and "\r" not in out
+    assert "fake line" in out.splitlines()[-1]

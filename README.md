@@ -268,7 +268,7 @@ on purpose.
 | `make intake-check` | **[server]** Per mailbox and route: how many messages match and how many intake hasn't handled yet (read-only, counts only) |
 | `make drift` | **[server]** Which running containers don't match what's pinned (after a deploy), and the target that fixes each |
 | `make litellm-upgrade` | **[server]** One-time, after the deploy that pins LiteLLM 1.108: dump and keep the 1.59 database, start LiteLLM on a fresh one (`ARGS=--rollback` undoes it); see [runbook](docs/runbook.md#litellm) |
-| `make litellm-env-login [ARGS=off\|on\|status]` | **[server]** LiteLLM's shared `admin` sign-in: `off` once you have your own admin account (refused otherwise), `on` if you're locked out, `status` (default). Stored in LiteLLM's database for this install |
+| `make litellm-env-login [ARGS=off\|on\|status]` | **[server]** LiteLLM's shared `admin` sign-in: `off` once you have your own admin account (refused otherwise), `on` if you're locked out, `status` (default; lists the admin accounts it counts). Stored in LiteLLM's database for this install |
 | `make litellm-credentials [NAME=openai\|anthropic]` | **[server]** Set a model-provider key in LiteLLM's credentials (`openai`, `anthropic`), which the models name: hidden prompt, or a pipe with `NAME=`; created, or updated (a rotation); never shown |
 | `make litellm-keys` | **[server]** Register the services' own LiteLLM keys (Open WebUI's) from `secrets.env`; the deploy and `secrets-set` do this too (`ARGS=--dry-run` only reports) |
 | `make pg-passwords` | **[server]** After rotating Postgres passwords: set each role's password to its value in `secrets.env` (`ARGS=--dry-run`, `ARGS=--check-litellm`); `secrets-generate` offers it; see [operations](docs/operations.md#rotate-a-secret) |
