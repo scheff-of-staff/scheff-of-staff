@@ -344,7 +344,7 @@ services:
   # reachable only on scheff-net (n8n → runner, runner → forager,
   # both → litellm).
   forager:
-    image: ghcr.io/scheff-of-staff/scheff-forager:${FORAGER_IMAGE_TAG:-0.5.1}
+    image: ghcr.io/scheff-of-staff/scheff-forager:${FORAGER_IMAGE_TAG:-0.5.2}
     container_name: scheff-forager
     profiles: ["research"]
     restart: unless-stopped
@@ -371,7 +371,7 @@ services:
     mem_limit: 384m
 
   scheff-runner:
-    image: ghcr.io/scheff-of-staff/scheff-runner:${RUNNER_IMAGE_TAG:-0.5.1}
+    image: ghcr.io/scheff-of-staff/scheff-runner:${RUNNER_IMAGE_TAG:-0.5.2}
     container_name: scheff-runner
     profiles: ["research"]
     restart: unless-stopped
