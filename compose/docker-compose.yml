@@ -371,7 +371,7 @@ services:
     mem_limit: 384m
 
   scheff-runner:
-    image: ghcr.io/scheff-of-staff/scheff-runner:${RUNNER_IMAGE_TAG:-0.5.0}
+    image: ghcr.io/scheff-of-staff/scheff-runner:${RUNNER_IMAGE_TAG:-0.5.1}
     container_name: scheff-runner
     profiles: ["research"]
     restart: unless-stopped
