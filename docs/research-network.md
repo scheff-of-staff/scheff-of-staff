@@ -1,6 +1,6 @@
 # Research agent network — design
 
-Status: **R0 + G0 + R1 + R2 + R3 + R4 + H0 shipped** (shaped and approved 2026-11-15). Repos: `scheff-forager` 0.5.1, `scheff-runner` 0.5.0 (with the H0 housekeeper). Validation is optional: runner-wide `RUNNER_VALIDATION=off` or per project `validate: false`. So are questions (R4): `RUNNER_QUESTIONS=off` or per project `questions: no`.
+Status: **R0 + G0 + R1 + R2 + R3 + R4 + H0 shipped** (shaped and approved 2026-11-15). Repos: `scheff-forager` 0.5.1, `scheff-runner` 0.5.1 (with the H0 housekeeper; 0.5.1 logs a paused run as `paused`). Validation is optional: runner-wide `RUNNER_VALIDATION=off` or per project `validate: false`. So are questions (R4): `RUNNER_QUESTIONS=off` or per project `questions: no`.
 Owner: the operator. This doc is the §9.1 plan-of-record for the research
 capability and the first two repo extractions. Mark it up before R0
 starts; it becomes stale the moment code contradicts it, so each
