@@ -7,7 +7,9 @@
 #   bash workflows/_loader/update.sh --check workflows/capture.json   # show the differences, change nothing
 #
 # Each file's live workflow is found by its webhook path (by exact name
-# for one without a webhook). It must be the only match, and its node
+# for one without a webhook; failing that, by identical node structure,
+# and applying then renames it to the file's name: older installs carry
+# names from before the "Scheff " prefix). It must be the only match, and its node
 # structure (node names, types, connections) must equal the file's;
 # otherwise nothing is changed and you re-import instead. Then every
 # node's parameters come from the file (credentials, ids and positions
@@ -91,11 +93,34 @@ const shape = (w) => JSON.stringify({
   } while (cursor);
 
   const want = paths(file);
-  const hits = want.length
-    ? all.filter((w) => want.some((p) => paths(w).includes(p)))
-    : all.filter((w) => w.name === file.name);
-  const by = want.length ? "webhook path " + want.join(",") : "name " + file.name;
-  if (hits.length === 0) { console.log("✗ no live workflow with " + by + " (import it with import.sh)"); process.exit(1); }
+  let hits, by, rename = false;
+  if (want.length) {
+    hits = all.filter((w) => want.some((p) => paths(w).includes(p)));
+    by = "webhook path " + want.join(",");
+  } else {
+    hits = all.filter((w) => w.name === file.name);
+    by = "name " + file.name;
+    if (hits.length === 0) {
+      // Older installs carry the names from before the "Scheff " prefix
+      // (live "Research Publish" for "Scheff Research Publish"). The node
+      // structure still identifies the workflow; applying renames it.
+      hits = all.filter((w) => paths(w).length === 0 && shape(w) === shape(file));
+      by = "name " + file.name + " or its node structure";
+      if (hits.length === 1) {
+        rename = true;
+        console.log("· found by node structure: " + hits[0].name + " (" + hits[0].id + "), named differently from the file");
+      }
+    }
+  }
+  if (hits.length === 0) {
+    console.log("✗ no live workflow with " + by + " (import it with import.sh)");
+    const unhooked = want.length ? [] : all.filter((w) => paths(w).length === 0);
+    if (unhooked.length) {
+      console.log("  live workflows without a webhook: " +
+        unhooked.map((w) => w.name + " (" + w.id + ", " + (w.active ? "active" : "inactive") + ")").join("; "));
+    }
+    process.exit(1);
+  }
   if (hits.length > 1) { console.log("✗ " + hits.length + " live workflows with " + by + " (" + hits.map((w) => w.id).join(", ") + "); retire the extra copy first"); process.exit(1); }
   const live = await api("GET", "/workflows/" + hits[0].id);
   if (shape(live) !== shape(file)) {
@@ -116,10 +141,14 @@ const shape = (w) => JSON.stringify({
     if (v !== undefined) settings[k] = v;
   }
   const settingsChanged = SETTINGS.some((k) => (file.settings || {})[k] !== undefined && (live.settings || {})[k] !== file.settings[k]);
-  if (changed.length === 0 && !settingsChanged) { console.log("· up to date: " + live.name + " (" + live.id + ")"); return; }
-  console.log((process.env.CHECK === "1" ? "would update " : "updating ") + live.name + " (" + live.id + "): " +
-    (changed.length ? changed.join(", ") : "") + (settingsChanged ? (changed.length ? "; " : "") + "settings" : ""));
+  if (changed.length === 0 && !settingsChanged && !rename) { console.log("· up to date: " + live.name + " (" + live.id + ")"); return; }
+  const what = [];
+  if (changed.length) what.push(changed.join(", "));
+  if (settingsChanged) what.push("settings");
+  if (rename) what.push("name");
+  console.log((process.env.CHECK === "1" ? "would update " : "updating ") + live.name + " (" + live.id + "): " + what.join("; "));
   if (process.env.CHECK === "1") {
+    if (rename) console.log("  would rename to " + file.name);
     for (const name of changed) {
       console.log("  " + name + ":  (- live, + file)");
       for (const l of lineDiff(live.nodes.find((n) => n.name === name).parameters, fileNodes.get(name).parameters)) console.log(l);
@@ -136,7 +165,7 @@ const shape = (w) => JSON.stringify({
   const wasActive = live.active;
   if (wasActive) await api("POST", "/workflows/" + live.id + "/deactivate");
   try {
-    await api("PUT", "/workflows/" + live.id, { name: live.name, nodes, connections: live.connections, settings, staticData: live.staticData || null });
+    await api("PUT", "/workflows/" + live.id, { name: rename ? file.name : live.name, nodes, connections: live.connections, settings, staticData: live.staticData || null });
   } finally {
     if (wasActive) await api("POST", "/workflows/" + live.id + "/activate");
   }
@@ -144,7 +173,7 @@ const shape = (w) => JSON.stringify({
   const stale = now.nodes.filter((n) => JSON.stringify(n.parameters) !== JSON.stringify(fileNodes.get(n.name).parameters)).map((n) => n.name);
   if (stale.length) { console.log("✗ still differs after update: " + stale.join(", ")); process.exit(1); }
   if (wasActive && !now.active) { console.log("✗ " + live.name + " did not re-activate"); process.exit(1); }
-  console.log("✓ updated: " + live.name + (wasActive ? " (active)" : " (inactive)"));
+  console.log("✓ updated: " + now.name + (wasActive ? " (active)" : " (inactive)"));
 })().catch((e) => { console.error("✗ " + e.message); process.exit(1); });
 ' < "$f"; then
         fail=1

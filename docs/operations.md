@@ -392,6 +392,15 @@ otherwise replaces each node's parameters in place, keeping its id and
 credentials, re-activating it if it was active. `import.sh` is only for
 new workflows: it would create a second copy of an existing one.
 
+A schedule whose name matches nothing is looked for by node structure
+instead: installs from before the "Scheff " prefix have, for example, a
+live "Research Publish" for the file's "Scheff Research Publish".
+`--check` then says "found by node structure" and "would rename to …";
+applying updates it and renames it to the file's name, so later runs
+find it by name. If nothing matches either way, the error lists the
+live workflows without a webhook, so you can tell a renamed one from
+one that was never imported.
+
 ## Mail intake
 
 - **Is it working?** `make intake-status` on the server: the last
