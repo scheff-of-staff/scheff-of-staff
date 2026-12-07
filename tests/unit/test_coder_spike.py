@@ -93,6 +93,25 @@ def test_finish_reads_spend_and_deletes_both_keys(cs, monkeypatch, capsys):
     assert out["spend_a"] == 0.0123 and out["spend_b"] == 0.0004
 
 
+def test_finish_asks_again_while_the_gateway_still_shows_no_spend(cs, monkeypatch, capsys):
+    """LiteLLM writes spend in batches: right after the last call a key can
+    read 0 (seen on the server, C0). The finish step asks again, with a
+    pause, before deleting the keys."""
+    import time
+    naps = []
+    monkeypatch.setattr(time, "sleep", lambda s: naps.append(s))
+    monkeypatch.setenv("KEY_A", "sk-aaa")
+    monkeypatch.setenv("KEY_B", "sk-bbb")
+    out, log = run_program(cs, "finish", {
+        "GET /key/info": [{"info": {"spend": 0.0195}}, {"info": {"spend": 0.0}},
+                          {"info": {"spend": 0.0195}}, {"info": {"spend": 0.0046}}],
+        "POST /key/delete": [{"deleted_keys": ["sk-aaa", "sk-bbb"]}],
+    }, monkeypatch, capsys)
+    assert len([r for r in log if r["path"] == "/key/info"]) == 4 and len(naps) == 1
+    assert out["spend_a"] == 0.0195 and out["spend_b"] == 0.0046 and out["spend_reads"] == 2
+    assert log[-1]["path"] == "/key/delete"
+
+
 def test_the_sandbox_is_unprivileged_with_no_vault_and_no_secret_in_argv(cs):
     argv = cs.docker_args()
     assert argv[:2] == ["docker", "run"] and "--rm" in argv
@@ -190,8 +209,8 @@ budget)
   echo '{"type":"assistant","message":{"model":"claude-best","content":[{"type":"tool_use","id":"t1","name":"Edit","input":{"file_path":"/w/a.txt","old_string":"","new_string":"a"}}]}}'
   echo '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"The file /w/a.txt has been updated successfully."}]}}'
   echo 'not json: engine warning line'
-  echo '{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"API Error: 400 Authentication Error, ExceededTokenBudget: Current spend for token: 0.004; Max Budget for Token: 0.0001"}]}}'
-  echo '{"type":"result","subtype":"success","is_error":true,"num_turns":2,"duration_ms":6300,"duration_api_ms":5000,"total_cost_usd":0.004,"stop_reason":"stop_sequence","api_error_status":400,"usage":{"input_tokens":3000,"output_tokens":40},"permission_denials":[],"errors":[],"result":"API Error: 400 Authentication Error, ExceededTokenBudget: Current spend for token: 0.004; Max Budget for Token: 0.0001"}'
+  printf '%s\n' '{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"API Error: 422 Budget has been exceeded! Key=coder-spike-b-20261207-125231 (sk-...X7vw) Current cost: 0.0046, Max budget: 0.0001\n\nIf other sessions work and this one keeps failing, start a new session."}]}}'
+  echo '{"type":"result","subtype":"success","is_error":true,"num_turns":2,"duration_ms":6300,"duration_api_ms":5000,"total_cost_usd":0.004,"stop_reason":"stop_sequence","api_error_status":422,"usage":{"input_tokens":3000,"output_tokens":40},"permission_denials":[],"errors":[],"result":"API Error: 422 Budget has been exceeded!"}'
   exit 1
   ;;
 esac
@@ -245,11 +264,12 @@ def test_the_runner_summarises_the_engine_stream_without_content(cs, tmp_path):
     assert al["models"] == ["claude-best"]
 
     bu = by["budget"]
-    # The gateway's refusal arrives as a message from the engine itself ("<synthetic>"),
+    # The gateway's refusal (LiteLLM: 422) arrives as a message from the engine itself ("<synthetic>"),
     # with the result still "success" but flagged; the result's errors list is empty.
     assert bu["exitCode"] == 1 and bu["result"]["subtype"] == "success" and bu["result"]["isError"] is True
-    assert bu["result"]["apiErrorStatus"] == 400 and bu["result"]["errors"] == []
-    assert bu["budgetHit"] and "ExceededTokenBudget" in bu["budgetHit"]["snippet"] and bu["budgetHit"]["type"] == "synthetic"
+    assert bu["result"]["apiErrorStatus"] == 422 and bu["result"]["errors"] == []
+    assert bu["budgetHit"] and "Budget has been exceeded" in bu["budgetHit"]["snippet"] and bu["budgetHit"]["type"] == "synthetic"
+    assert "\n" not in bu["budgetHit"]["snippet"]  # the gateway's two-line text, one report line
     assert len(bu["synthetic"]) == 1 and bu["models"] == ["claude-best"]
     assert bu["files"] == {"a.txt": True, "b.txt": False, "c.txt": False, "d.txt": False}
     assert bu["events"]["unparsed"] == 1

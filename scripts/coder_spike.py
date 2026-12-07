@@ -28,8 +28,9 @@ What runs where:
 2. docker run --rm: a node image on the stack network, read-only root,
    tmpfs home, uid 1000, no capabilities, no mounts. It installs the
    pinned engine and runs the cases; each prints one JSON summary.
-3. Inside the litellm container again: A's and B's spend, then both
-   keys deleted (also when step 2 failed).
+3. Inside the litellm container again: A's and B's spend (asked again
+   for up to half a minute: the gateway writes spend in batches), then
+   both keys deleted (also when step 2 failed).
 
 Prints metadata only: states, counts, cost, durations, the gateway's and
 the engine's error text. Never a key, never model output, never file
@@ -109,12 +110,18 @@ if ACTION == "create":
 if ACTION == "finish":
     a, b = os.environ.get("KEY_A", ""), os.environ.get("KEY_B", "")
     spend = {{}}
-    for name, key in (("a", a), ("b", b)):
-        st, body = call("GET", "/key/info?key=" + key)
-        info = body.get("info") if st == 200 and isinstance(body, dict) else None
-        spend[name] = (info or {{}}).get("spend") if info else None
+    # The gateway writes spend in batches (about every ten seconds), so a
+    # reading right after the last call can still say 0: ask again for a while.
+    for attempt in range(5):
+        for name, key in (("a", a), ("b", b)):
+            st, body = call("GET", "/key/info?key=" + key)
+            info = body.get("info") if st == 200 and isinstance(body, dict) else None
+            spend[name] = (info or {{}}).get("spend") if info else None
+        if all(spend.get(n) for n in ("a", "b")):
+            break
+        time.sleep(6)
     st, body = call("POST", "/key/delete", {{"keys": [k for k in (a, b) if k]}})
-    out(ok=True, spend_a=spend["a"], spend_b=spend["b"], deleted=(st == 200), delete_status=st)
+    out(ok=True, spend_a=spend["a"], spend_b=spend["b"], deleted=(st == 200), delete_status=st, spend_reads=attempt + 1)
 out(ok=False, error="unknown action")
 '''
 
@@ -184,7 +191,7 @@ function engineEnv(key, name) {
     SPIKE_CASE: name,
   };
 }
-function cut(s, n) { s = String(s == null ? "" : s); return s.length > n ? s.slice(0, n) + "…" : s; }
+function cut(s, n) { s = String(s == null ? "" : s).replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n) + "…" : s; }
 function toolInput(name, input) {
   input = input || {};
   if (name === "Bash") return cut(input.command, 80);
