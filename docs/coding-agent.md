@@ -38,9 +38,9 @@ only to files the agent made.
   page, the housekeeper's retention rule. No second way to do any of
   those.
 
-**Not goals** (for now): more than one run at a time; private
-repositories; the agent deploying anything; the agent merging; the
-agent writing to the vault beyond its project; a chat interface.
+**Not goals** (for now): private repositories; the agent deploying
+anything; the agent merging; the agent writing to the vault beyond its
+project; a chat interface.
 
 ## At a glance
 
@@ -122,7 +122,7 @@ written by the service) and, from phase C3, `questions.md`.
 | `approved` | queued | active |
 | `preparing` | key minted, sandbox cloning | active |
 | `working` | engine running (edits, tests) | active |
-| `awaiting-input` | the engine asked; `questions_open`, `awaiting_since` (C3) | active |
+| `awaiting-input` | the engine asked; workspace kept, slot released; `questions_open`, `awaiting_since` (C3) | active |
 | `pushing` | bundle received, checks passed, pushing and opening the PR | active |
 | `review` | draft PR open; the operator's turn | active |
 | `blocked` | stopped: `blocked_reason` is `budget`, `time`, `tests`, `unsafe`, `nothing` or `error`; the branch is pushed if there were commits | paused |
@@ -182,24 +182,32 @@ The contract goes into [contracts.md](contracts.md) when it is built.
    repository's required CI already runs. The dashboard links to the
    pull request.
 
-A question from the engine (C3) pauses the run at step 4: the sandbox
-keeps the workspace, the service writes `questions.md`, sets
-`awaiting-input`, and the dashboard's Questions page shows it beside
-research questions (same API shape as the runner's). The answer resumes
-the engine in the same workspace with the answer appended as data.
+A question from the engine (C3) pauses the run at step 4: the engine
+stops, the workspace is kept, the slot is released, the service writes
+`questions.md`, sets `awaiting-input`, and the dashboard's Questions
+page shows it beside research questions (same API shape as the
+runner's). The answer queues the project again; when a slot is free
+the engine resumes in the kept workspace with the answer appended as
+data. A waiting run never blocks another, the same as a paused
+research project.
 
 ## Limits
 
 - **Money:** the per-run LiteLLM key's `max_budget`. The gateway refuses
-  calls past it, so the limit holds whatever the engine does. The
-  sandbox sees the refusal, stops, and the run ends `blocked: budget`
-  with its commits pushed. Default budget 5 USD; the form and the file
-  can set it, up to a ceiling in the service's config.
+  calls past it, so the limit holds whatever the engine does. The check
+  is against spend recorded before the call, so a run can overshoot by
+  the cost of one call, no more (C0). The sandbox sees the refusal,
+  stops, and the run ends `blocked: budget` with its commits pushed.
+  Default budget 5 USD; the form and the file can set it, up to a
+  ceiling in the service's config.
 - **Time:** the service stops the run at `time_limit_min` (default 60);
   the sandbox has its own hard stop as a backstop. `blocked: time`.
 - **Turns:** the engine's maximum number of turns, from config, as a
   second guard against loops.
-- **One run at a time.** The sandbox has one slot; the service queues.
+- **Slots:** the sandbox works `max_runs` projects at once, a setting
+  (1 to start; 2 once the host shows it has the room); the service
+  queues the rest. A run waiting for an answer holds a workspace, not
+  a slot.
 - **Size:** the sandbox's workspace volume is capped (a few GB); the
   bundle has a maximum size; a diff larger than a configured number
   of files goes to `blocked: unsafe` for the operator to look at.
@@ -267,6 +275,40 @@ run's own budget. Its session transcripts land on the sandbox's data
 volume, kept 14 days and pruned by the service's housekeeping (the
 same rule as research state, §6 of the research design); they never
 reach the vault, logs or git.
+
+## The run's environment
+
+What the engine finds when it starts, all of it chosen by the service
+and the sandbox image, none of it by the repository it works on.
+
+- **Tools.** Bare mode's Bash, Edit and Read, with the allowlist from
+  the run's config: shell commands by prefix (the repository's test and
+  build commands, git for commits on its branch). No web fetch or
+  search, no sub-agents. *Open:* whether some runs need more.
+- **Toolchains.** The sandbox image carries what the repositories'
+  tests need (Go, Node, Python with their linters and test runners),
+  pinned and rebuilt on a schedule together with the engine's pinned
+  version. *Open:* one image or one per repository family.
+- **MCP servers.** None by default; bare mode loads none. Any the agent
+  should have is named explicitly by the service (`--mcp-config` with
+  `--strict-mcp-config`), and each is an egress and credential surface
+  to allowlist first. *Open:* which ones, if any, for C1.
+- **Instructions.** Bare mode reads no CLAUDE.md on its own. The
+  service gives the engine the repository's own guide by naming its
+  directory (`--add-dir`), and a coder prompt of its own
+  (`--append-system-prompt`) with the house rules: a branch, tests
+  first, the PII scan, no secrets, how to ask a question. That prompt
+  is versioned with the service, never in a target repository. Rules
+  that matter are enforced by the service and the sandbox (deny paths,
+  no push, the budget); the prompt explains them.
+- **Code.** A fresh clone of one public repository per run, at the base
+  branch, from the allowed list in settings (the organisation's public
+  repositories; never the private workspace). Commits stay in the
+  workspace until the bundle; nothing is kept between runs but the
+  vault project and, for a paused run, its workspace. *Open:* a change
+  across two repositories (hub and a package) as two linked tasks.
+- **Secrets.** None. The per-run LiteLLM key is the only credential in
+  the sandbox; the GitHub token never enters it.
 
 ## Networks
 
@@ -451,10 +493,11 @@ laptop, before any money was spent, established:
   `permission_denied` system event, an error tool result saying the
   command needs approval, and the result's `permission_denials` list.
   An allowed call carries `permission_decision: accept` from config.
-- A gateway refusal (HTTP 400) is retried twice with fewer beta
-  headers, then surfaces as an assistant message from the engine
+- A gateway refusal (a 4xx; the fake answered 400, LiteLLM itself
+  answers 422 `Budget has been exceeded`) is retried twice with fewer
+  beta headers, then surfaces as an assistant message from the engine
   itself (model `<synthetic>`) carrying the gateway's text; the result
-  is `success` with `is_error` true and `api_error_status` 400, its
+  is `success` with `is_error` true and `api_error_status` set, its
   `errors` list empty, exit code 1. The spike reads that message.
 - `--no-session-persistence` leaves no transcript on disk. The cost
   field for an alias the engine does not know is a guess (the engine
@@ -462,7 +505,37 @@ laptop, before any money was spent, established:
   record; the engine's own `--max-budget-usd` cap rests on that guess
   and is at most a second layer.
 
-Results from the server run go below.
+### Results (server, 2026-12-07)
+
+All three cases passed on the first run, for under three cents.
+
+| Case | Turns | Wall | Engine's cost estimate | What happened |
+|---|---|---|---|---|
+| ping | 1 | 0.8 s | $0.0077 | replied `PONG`, as asked |
+| allowlist | 4 | 8.9 s | $0.0173 | `hello.txt` created with Edit, `mkdir` ran, `touch` denied (event, error result, `permission_denials`), `sub/x.txt` absent |
+| budget | 2 | 2.8 s | $0.0059 | `a.txt` created; the second call refused, HTTP 422 `Budget has been exceeded`; exit 1 |
+
+Gateway spend: key A $0.0195 against the engine's $0.0250 estimate for
+the same two cases; key B read $0.0000 seconds after the gateway had
+refused a call citing $0.0046 of spend. Both keys deleted. No session
+files on disk; the engine logged `unrecognized_model` for the alias and
+worked regardless.
+
+What this settles for C1:
+
+- The three things the design leans on hold: headless streaming with
+  cost and turn counts through LiteLLM with a virtual key; the
+  allowlist enforced outside the model, visibly; the budget refused by
+  the gateway, visibly, one call past the limit.
+- The budget check uses spend recorded before each call, so a run can
+  overshoot by one call's cost. Ceilings are set with that in mind.
+- Spend read from `/key/info` lags the refusal by up to the gateway's
+  batch write (about ten seconds): read it after a pause (the spike
+  now asks again for up to half a minute). The engine's own estimate
+  was 28 % high here; the gateway's number is the one of record.
+- The gateway's refusal names the key alias and a masked key. The
+  spike prints it as metadata; the service's Log will carry only the
+  reason code (`blocked: budget`), never gateway text.
 
 ## Alternatives considered
 
@@ -474,7 +547,9 @@ Results from the server run go below.
   the natural next step once packages run on separate hosts (secrets
   S4). Not first: another machine to run, and the container plus
   internal network plus proxy is a real boundary for one operator's
-  own repositories.
+  own repositories. The door stays open: the service reaches the
+  sandbox by an address from settings, so a second VM or machine can
+  carry sandboxes later without a change of shape.
 - **A cloud sandbox.** Nothing runs at home, but prompts and code leave
   the operator's infrastructure, and the design would depend on that
   provider. Rejected for now.
@@ -506,6 +581,8 @@ Results from the server run go below.
 | 6 | GitHub access | **A GitHub App** on the public repositories: contents and pull requests only; hour-long installation tokens; key in the secrets store. |
 | 7 | Prompts | **Form or vault file, both become a project** in `proposed`; nothing runs before Approve in the dashboard. |
 | 8 | Limits | **A LiteLLM virtual key per run** with `max_budget`, plus a time limit and a turn limit; past any, stop and push what exists. |
+| 9 | Concurrency | **Slots from a setting** (1 to start). A run waiting for an answer keeps its workspace and releases its slot, like a paused research project. |
+| 10 | Growth | **One VM for now;** more capacity is another VM or machine carrying sandboxes, reached by an address from settings (the packages-on-separate-hosts plan). |
 
 Open for review: the egress allowlist's defaults; the ceiling on a
 run's budget; whether the sandbox image carries every toolchain the
