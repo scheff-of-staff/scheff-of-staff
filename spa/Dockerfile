@@ -17,14 +17,10 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 
-COPY main.go ./
-COPY vault/ ./vault/
-COPY render/ ./render/
-COPY webhook/ ./webhook/
-COPY llm/ ./llm/
-COPY qdrant/ ./qdrant/
-COPY static/ ./static/
-COPY templates/ ./templates/
+# All of spa/ (.dockerignore drops tests and the build files), so a new
+# package or source file can't be left out of the image: listing them
+# one by one missed R4's runner/ and questions.go. CI builds this image.
+COPY . ./
 
 # Strip symbols and disable CGO for a small static binary that runs on
 # any glibc-or-musl host.
