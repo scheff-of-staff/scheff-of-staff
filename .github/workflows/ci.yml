@@ -46,6 +46,10 @@ jobs:
         run: go test ./...
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+      - name: docker build
+        # The image the server builds (make build-spa). go build in the
+        # checkout can't tell if the Dockerfile leaves a source file out.
+        run: docker build -t scheff-spa:ci .
 
   stub-model:
     runs-on: ubuntu-24.04
