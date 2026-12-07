@@ -1,4 +1,4 @@
-.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials litellm-env-login coder-spike deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch coding-up coding-logs coding-status coder-app pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
+.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials litellm-env-login coder-spike deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch coding-up coding-logs coding-status coder-task coder-app pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
 	secrets secrets-set secrets-generate secrets-render secrets-init secrets-fill secrets-recover secrets-import \
 	secrets-switch secrets-restore secrets-copy secrets-delete settings-init
 
@@ -14,7 +14,7 @@ COMPOSE := docker compose -f compose/docker-compose.yml --env-file .env --env-fi
 SERVER_ONLY := up down logs ps restart restart-litellm build-spa backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials litellm-env-login coder-spike \
 	research-up research-logs writer-up writer-logs reader-up reader-logs \
 	intake-up intake-logs intake-status intake-poll intake-check intake-switch \
-	coding-up coding-logs coding-status \
+	coding-up coding-logs coding-status coder-task \
 	secrets secrets-set secrets-generate secrets-render secrets-init secrets-fill secrets-recover secrets-delete
 
 .PHONY: on-server
@@ -57,6 +57,7 @@ help:
 	@echo "  make coding-up      [server]     Start the coding agent: service, sandbox, egress proxy (coding profile)"
 	@echo "  make coding-logs    [server]     Follow the coding agent's logs"
 	@echo "  make coding-status  [server]     The coding agent's health: runs on or off, the sandbox, the proxy's counts"
+	@echo "  make coder-task     [server]     A coding task: title, request in your editor, approve to run (APPROVE=<slug> for one left proposed)"
 	@echo "  make coder-app ORG=… [controller] The coding agent's GitHub App: two clicks in the browser; key to the store, ids to settings.yml"
 	@echo "  make vault-fill     [controller]  Before the switch: generate missing keys in the vault"
 	@echo "  make vault-edit     [controller]  Before the switch: edit the encrypted vault by hand"
@@ -312,8 +313,11 @@ coder-app:
 # scheff-coder (image: see "Package images" above; docs/coding-agent.md).
 # Three containers. Set scheff_coder_repos and run make coder-app first
 # (docs/operations.md, "Coding agent").
+# Returns once all three answer their healthchecks (the first start
+# installs the coding engine: a few minutes), so coding-status right
+# after it is accurate.
 coding-up:
-	$(COMPOSE) --profile coding up -d --pull missing scheff-coder-egress scheff-coder-sandbox scheff-coder
+	$(COMPOSE) --profile coding up -d --pull missing scheff-coder-egress scheff-coder-sandbox scheff-coder --wait --wait-timeout 900
 
 coding-logs:
 	$(COMPOSE) --profile coding logs -f --tail=100 scheff-coder scheff-coder-sandbox scheff-coder-egress
@@ -323,6 +327,14 @@ coding-logs:
 coding-status:
 	$(COMPOSE) --profile coding exec scheff-coder wget -qO- http://127.0.0.1:8080/healthz; echo
 	$(COMPOSE) --profile coding exec scheff-coder-egress wget -qO- http://127.0.0.1:3128/healthz; echo
+
+# A coding task (scripts/coder_task.py): asks for a title, opens your
+# editor for the request, proposes it, asks before it runs. Optional:
+# TITLE REPO BASE BUDGET MINUTES SLUG FILE YES=1; APPROVE=<slug> approves
+# one left proposed. Values reach the script through the environment
+# ("$$TITLE"), so quotes and semicolons in them stay text.
+coder-task:
+	@python3 scripts/coder_task.py $(if $(TITLE),--title "$$TITLE") $(if $(REPO),--repo "$$REPO") $(if $(BASE),--base "$$BASE") $(if $(BUDGET),--budget "$$BUDGET") $(if $(MINUTES),--minutes "$$MINUTES") $(if $(SLUG),--slug "$$SLUG") $(if $(FILE),--file "$$FILE") $(if $(YES),--yes) $(if $(APPROVE),--approve "$$APPROVE")
 
 up:
 	$(COMPOSE) up -d

@@ -605,8 +605,10 @@ services:
     depends_on:
       litellm:
         condition: service_started
+      # Healthy = listening with the engine installed; the service checks
+      # it on every /healthz, and make coding-up waits for all three.
       scheff-coder-sandbox:
-        condition: service_started
+        condition: service_healthy
     environment:
       CODER_LISTEN: ":8080"
       CODER_TOKEN: ${CODER_TOKEN}
@@ -646,6 +648,13 @@ services:
     networks:
       - scheff-net
       - coder-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
     mem_limit: 256m
 
   scheff-coder-sandbox:
@@ -656,7 +665,7 @@ services:
     user: "1000:1000"
     depends_on:
       scheff-coder-egress:
-        condition: service_started
+        condition: service_healthy
       litellm:
         condition: service_started
     environment:
@@ -691,6 +700,16 @@ services:
     cpus: 2
     networks:
       - coder-net
+    healthcheck:
+      # The sandbox listens only once the engine is installed, which the
+      # first start does through the proxy: a few minutes. Its own
+      # Python; the image has neither curl nor wget.
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/healthz', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10m
+      start_interval: 5s
     mem_limit: 4g
 
   scheff-coder-egress:
@@ -710,6 +729,13 @@ services:
     networks:
       - coder-net
       - coder-out
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3128/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+      start_interval: 2s
     mem_limit: 64m
 
 # Ingress: `tailscale serve` on the host terminates TLS with valid

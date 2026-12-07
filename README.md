@@ -279,10 +279,11 @@ on purpose.
 | `make intake-status` | **[server]** Last intake poll: counts per label, totals, per-message errors |
 | `make intake-poll` | **[server]** Poll the mailbox now and wait for the result |
 | `make intake-check` | **[server]** Per mailbox and route: how many messages match and how many intake hasn't handled yet (read-only, counts only) |
-| `make coding-up` | **[server]** Start/upgrade the coding agent: service, sandbox, egress proxy (`coding` profile, no port) |
+| `make coding-up` | **[server]** Start/upgrade the coding agent: service, sandbox, egress proxy (`coding` profile, no port); returns once all three pass their healthchecks (up to 15 minutes; the first start installs the coding engine) |
 | `make coding-logs` | **[server]** Follow the coding agent's logs |
 | `make coder-app ORG=…` | **[controller]** Create the coding agent's GitHub App through GitHub's manifest flow: you click Create and Install; the private key goes to the server's store over SSH, the App and installation ids into `settings.yml` (`APP=` names it, `REPLACE=1` makes a new one) |
 | `make coding-status` | **[server]** The coding agent's health: runs on or off and why, the sandbox's engine and slots, the proxy's tunnel and refusal counts |
+| `make coder-task` | **[server]** A coding task: asks for a title, opens your editor for the request, proposes it to the service and asks before it runs. `TITLE=`, `REPO=`, `BASE=`, `BUDGET=` (USD), `MINUTES=`, `SLUG=`, `FILE=` (or piped stdin) skip a question; `YES=1` approves without asking; `APPROVE=<slug>` approves one left proposed |
 | `make drift` | **[server]** Which running containers don't match what's pinned (after a deploy), and the target that fixes each |
 | `make litellm-upgrade` | **[server]** One-time, after the deploy that pins LiteLLM 1.108: dump and keep the 1.59 database, start LiteLLM on a fresh one (`ARGS=--rollback` undoes it); see [runbook](docs/runbook.md#litellm) |
 | `make litellm-env-login [ARGS=off\|on\|status]` | **[server]** LiteLLM's shared `admin` sign-in: `off` once you have your own admin account (refused otherwise), `on` if you're locked out, `status` (default; lists the admin accounts it counts). Stored in LiteLLM's database for this install |

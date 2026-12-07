@@ -462,19 +462,28 @@ them. Setting it up, once:
    `make restart-litellm` once.
 5. **Start:** `make coding-up`. The first start installs the coding
    engine into the sandbox's volume through the proxy (a few minutes;
-   `make coding-logs`). `make coding-status` shows the service's
+   `make coding-logs`). It returns once the three containers pass their
+   healthchecks (the service starts only after the sandbox answers),
+   or fails after 15 minutes naming the one that didn't. `make coding-status` shows the service's
    `/healthz` (`runs` on, the sandbox's engine version and slots) and
    the proxy's counts.
 
-**A task** (until the dashboard form, C2): drop a file in
-`04_Projects/` with `kind: coding`, `coding_status: proposed`, the
-repository, base, budget and time limit in the front matter and the
-prompt under `## Request` (the shape is in the
-[scheff-coder README](https://github.com/scheff-of-staff/scheff-coder#the-project-file)).
-Read it once more, then approve it: set `coding_status: approved` (the
-vault is the queue; the service scans it every minute), or
-`POST /approve` with the dashboard's token from inside the network.
-Follow it in `make coding-logs`; every state is a line in the file's
+**A task** (until the dashboard form, C2): on the server,
+`make coder-task`. It asks for a title, opens your editor (`$VISUAL`,
+`$EDITOR`, nano or vi) for the request — what to change and how you'll
+know it's done, 20 to 4000 bytes — proposes it through the service
+(which checks the allowlist and the budget and time ceilings) and
+shows the slug, repository, base, budget and time limit. Answer `y` to
+let it run; anything else leaves it `proposed`, and
+`make coder-task APPROVE=<slug>` runs it later. `BUDGET=`, `MINUTES=`,
+`REPO=`, `BASE=`, `TITLE=`, `SLUG=` and `FILE=` (or a pipe) answer
+questions up front; `YES=1` approves without asking. The script reaches
+the service on the stack network with the dashboard's token in a
+header; neither the token nor the request is printed. A file dropped
+in `04_Projects/` in the
+[project file's shape](https://github.com/scheff-of-staff/scheff-coder#the-project-file)
+works too: set `coding_status: approved` in it to run it (the vault is
+the queue; the service scans it every minute). Follow it in `make coding-logs`; every state is a line in the file's
 `## Log`. When it ends, `04_Projects/<slug>/coding/summary.md` has the
 outcome, the checks and the engine's closing message, and GitHub has
 the draft pull request (`review`) or the pushed branch without one
