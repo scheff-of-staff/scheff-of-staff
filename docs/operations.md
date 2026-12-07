@@ -401,6 +401,16 @@ find it by name. If nothing matches either way, the error lists the
 live workflows without a webhook, so you can tell a renamed one from
 one that was never imported.
 
+`update.sh`, `retire.sh` and `activate.sh` use n8n's API with
+`SCHEFF_N8N_API_KEY`. n8n gives its API keys an expiry date; once it
+passes (or the key is deleted in n8n) they stop with *n8n refused
+SCHEFF_N8N_API_KEY (HTTP 401)*. In n8n (Settings → n8n API), delete the
+old key first: the free edition allows one key per user, so *Create an
+API Key* stays greyed out while it's listed. Create a new one (it's
+shown once; an expiry about a year out is a fair choice), then on the
+server `make secrets-set NAME=SCHEFF_N8N_API_KEY` and paste it at the
+hidden prompt.
+
 ## Mail intake
 
 - **Is it working?** `make intake-status` on the server: the last

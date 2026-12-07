@@ -89,6 +89,7 @@ function gmailLabels(w) {
 
 async function api(method, path) {
   const r = await fetch(base + "/api/v1" + path, { method, headers });
+  if (r.status === 401) throw new Error("n8n refused SCHEFF_N8N_API_KEY (HTTP 401): it has expired or was deleted in n8n. Create a new one in n8n (Settings → n8n API), then on the server: make secrets-set NAME=SCHEFF_N8N_API_KEY");
   if (!r.ok) throw new Error(method + " " + path + ": HTTP " + r.status);
   return r.json();
 }
