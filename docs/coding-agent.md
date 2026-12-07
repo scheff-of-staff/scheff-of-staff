@@ -249,6 +249,17 @@ stops, and what leaves. Phase C0 verifies the three things this leans
 on (headless streaming output with cost, the tool allowlist in
 headless mode, the gateway path) before anything else is built.
 
+The engine runs in its **bare mode**: no hooks from any settings
+file, no CLAUDE.md auto-discovery, no plugins, credentials strictly
+from the environment, and a fixed tool set of Bash, Edit and Read (no
+Write: a new file is an Edit with an empty old string; no web fetch or
+search, no sub-agents). Everything the run should know is given
+explicitly: the brief as an appended system prompt, the repository's
+own guide by naming its directory. This is not optional: without bare
+mode a headless run executes the hooks in the clone's own settings
+file, which in an untrusted repository is code execution on checkout,
+before the first tool call.
+
 The engine runs as its own unprivileged user in the sandbox, with
 only the workspace writable. The per-run key is in its environment;
 the engine can read it, and the worst it can do with it is spend the
@@ -396,6 +407,62 @@ lands.
 | **C2** dashboard | New coding task form, the Coding panel with Approve, the waiting-for-approval notice, `GET /tasks`. Operations and runbook pages. |
 | **C3** questions + housekeeping | Pause-and-ask through the Questions page; the daily reminder (the same n8n workflow or the coder service itself); transcript retention; `done` when the PR is merged or closed (polling); a follow-up prompt on the same branch. |
 | **C4** email | Approval and answers by email through channels C4. |
+
+## C0: the spike
+
+`make coder-spike` on the server (the stack up, LiteLLM with the
+`claude-best` and `claude-fast` aliases) checks the three things this
+design leans on, against the real gateway and model, and prints a
+metadata-only report. It spends a few cents.
+
+1. Inside the litellm container, where the master key is, it creates
+   two virtual keys for the `claude-best` alias only, expiring in two
+   hours: A with a 0.50 USD budget, B with 0.0001 USD.
+2. It runs a throwaway container on the stack network with the
+   constraints the sandbox will have: read-only root, tmpfs home, uid
+   1000, no capabilities, no mounts, nothing from the host. The
+   container installs the pinned engine and runs three cases, each a
+   headless run in a fresh directory:
+   - **ping** (key A, one turn): the plumbing and the cost fields;
+   - **allowlist** (key A, `Edit` and `Bash(mkdir *)` allowed): asked
+     to create a file, `mkdir`, then `touch`; the `touch` must be
+     denied, and the denial must show in the stream;
+   - **budget** (key B, `Edit` only): asked for four files one at a
+     time; the gateway must refuse after the first call, visibly.
+3. It reads both keys' spend from the gateway, deletes them, and
+   prints the report: exit codes, result states, turns, cost, tokens,
+   the tools called and denied, which files exist, the gateway's error
+   text. Never a key, never model output.
+
+The keys travel by environment variable, never on a command line; the
+engine gets only its case's key, the gateway address and the switches
+that stop telemetry and updates. The script is `scripts/coder_spike.py`;
+its tests run the in-container programs against fakes and the runner
+against a fake engine.
+
+A dry run of the real engine (2.1.337) against a fake gateway on a
+laptop, before any money was spent, established:
+
+- In bare mode the tool set is Bash, Edit and Read whatever `--tools`
+  says; `Write` is not there, and a new file is an Edit with an empty
+  old string. Without bare mode the engine offers 22 tools, among them
+  web fetch, web search and sub-agents.
+- A tool outside the allowlist is denied without a prompt: a
+  `permission_denied` system event, an error tool result saying the
+  command needs approval, and the result's `permission_denials` list.
+  An allowed call carries `permission_decision: accept` from config.
+- A gateway refusal (HTTP 400) is retried twice with fewer beta
+  headers, then surfaces as an assistant message from the engine
+  itself (model `<synthetic>`) carrying the gateway's text; the result
+  is `success` with `is_error` true and `api_error_status` 400, its
+  `errors` list empty, exit code 1. The spike reads that message.
+- `--no-session-persistence` leaves no transcript on disk. The cost
+  field for an alias the engine does not know is a guess (the engine
+  logs `unrecognized_model`), so the gateway's spend is the number of
+  record; the engine's own `--max-budget-usd` cap rests on that guess
+  and is at most a second layer.
+
+Results from the server run go below.
 
 ## Alternatives considered
 
