@@ -1,8 +1,8 @@
 # Coding agent (design)
 
-Status: **draft** for review. The eight design questions are decided
-(see [Decisions](#decisions)); nothing is built. Build phases are at
-the end ([Phases](#phases)).
+Status: C0 and C1 are **built and released** (scheff-coder 0.1.x); C2
+onward is design. The decisions are in [Decisions](#decisions) and the
+build phases at the end ([Phases](#phases)).
 
 A coding task is a project in the vault, like a research request. The
 operator writes a prompt, approves it in the dashboard, and goes away.
@@ -40,7 +40,10 @@ only to files the agent made.
 
 **Not goals** (for now): private repositories; the agent deploying
 anything; the agent merging; the agent writing to the vault beyond its
-project; a chat interface.
+project; talking to a run while it works (a run is unattended: it asks
+through Questions, C3; the conversation in [Shape](#shape-c6) comes
+before approval and only reads); an editor (VS Code stays the editor,
+and work moves between it and the stack by git).
 
 ## At a glance
 
@@ -143,9 +146,9 @@ The contract goes into [contracts.md](contracts.md) when it is built.
    file. A file dropped in the vault with `kind: coding` is picked up by
    the service's scan and listed the same way. Either way the state is
    `proposed`.
-2. **Approve.** The project page shows a *Coding* panel: repository,
-   base, prompt, budget, time limit, and an **Approve** button with a
-   confirmation. That calls `POST /approve` with the dashboard's token.
+2. **Approve.** The [coding page](#the-coding-page) shows the
+   repository, base, brief, budget, time limit, and an **Approve**
+   button with a confirmation. That calls `POST /approve` with the dashboard's token.
    Nothing starts without it. A prompt is the operator's instruction;
    approval is where they read it once more as the thing that will run.
 3. **Prepare.** The service creates a LiteLLM virtual key for the run
@@ -308,7 +311,9 @@ and the sandbox image, none of it by the repository it works on.
   first, the PII scan, no secrets, how to ask a question. That prompt
   is versioned with the service, never in a target repository. Rules
   that matter are enforced by the service and the sandbox (deny paths,
-  no push, the budget); the prompt explains them.
+  no push, the budget); the prompt explains them. From C5 the
+  operator's own notes and playbooks for the task travel with the run
+  ([Context](#context-c5)).
 - **Code.** A fresh clone of one public repository per run, at the base
   branch, from the allowed list in settings (the organisation's public
   repositories; never the private workspace). Commits stay in the
@@ -349,30 +354,134 @@ scheff-net (existing)      coder-net (internal: no route out)
 - LiteLLM joining `coder-net` does not widen LiteLLM: the sandbox
   speaks to it only with a budget-capped key for one model alias.
 
-## Dashboard
+## The coding page
 
-- **New coding task** form (repository, base branch, prompt, budget,
-  time limit) → `POST /propose`. Validation: repository in the
-  allowlist, base a plain branch name, prompt 20–4000 characters,
+A coding project is a task for a program, not a piece of writing, so it
+gets a page of its own in the dashboard instead of the writer: the same
+project file, Log and service API, a different interface. VS Code stays
+the editor. Work moves between the page and the operator's machine by
+git: a clone or a branch in, a draft pull request out.
+
+```
+Reader: tests for the newsletter store access            review · PR #9 ↗
+scheff-reader @ main · $1.07 of $3 · 5m40s · 46 turns
+┌ Brief ───────────────────────┐ ┌ Run │ Result │ Context │ Shape ───┐
+│ Add unit tests for …         │ │ ✓ make check (0.2 s)               │
+│ editable while proposed      │ │ refused: go test ×13, …            │
+│ [template ▾]                 │ │ summary · draft PR #9 ↗            │
+└──────────────────────────────┘ └────────────────────────────────────┘
+ [Approve]  [Stop]  [Follow up on this branch]   Work on it locally ▾
+```
+
+- **Header:** title, state badge, repository @ base, spend against the
+  budget (the gateway's figure), elapsed time, turns, the pull request.
+- **Brief:** the request. Editable only while `proposed`, in a plain
+  text area saved through the service (`POST /request`); read-only
+  from approval on, because it is the record of what ran. A template
+  ([Context](#context-c5)) can fill it.
+- **Run** (live while `working`): turns, spend, the tool calls the
+  engine was refused, the checks. Polled from `GET /tasks/{slug}` every
+  few seconds; metadata only, never the transcript.
+- **Result:** `summary.md` rendered (the engine's own words marked as
+  model output), the files changed, the pull request link, the reason
+  in `blocked`, the questions link in `awaiting-input`.
+- **Actions:** **Approve** (with confirmation) while `proposed`;
+  **Stop** while `working` (`POST /stop`); **Follow up on this branch**
+  in `review` or `blocked` (C3).
+- **Work on it locally:** for the repository, and for the agent's
+  branch once it is pushed: the commands to copy (`git clone
+  https://github.com/<repo>.git`, then `git switch coder/<slug>` or
+  `gh pr checkout <n>`) and an *Open in VS Code* link (VS Code's own
+  clone link, `vscode://vscode.git/clone?url=…`). The clone happens on
+  the operator's machine with the operator's own git; the page builds
+  the commands from the allowlist and the validated slug only, and no
+  credential of the stack is involved.
+- **Hand work back:** a task starts from any branch (`base`). Push work
+  in progress from VS Code to a branch and propose against it; the
+  draft pull request then targets that branch.
+- **Not on this page:** *Edit in writer* and *Rename slug*, which the
+  generic project page offers. The writer is for prose and could change
+  a request after it ran; a rename would cut the project from
+  `coder/<slug>` and its run. Both are hidden for `kind: coding`, the
+  first C2 change.
+
+Around the page:
+
+- **New coding task** form (repository, base branch, template, brief,
+  budget, time limit) → `POST /propose`. Validation: repository in the
+  allowlist, base a plain branch name, brief 20–4000 characters,
   budget within the ceiling.
-- **Coding panel** on the project page (like the research panel):
-  state badge, repository and branch, budget and spend, the time limit,
-  **Approve** (with confirmation) while `proposed`, the pull request
-  link in `review`, the reason in `blocked`, the questions link in
-  `awaiting-input`, and `summary.md` rendered when present.
 - **Dashboard notice:** "N coding tasks waiting for approval", and the
   existing "waiting for your answers" count includes coding questions.
 - **Questions page:** asks both the runner and the coder service, merges
   by `awaiting_since`, and posts answers to whichever owns the slug.
 - **Tokens:** the dashboard holds `CODER_DASHBOARD_TOKEN`, accepted on
-  `POST /propose`, `POST /approve`, `GET /questions`,
-  `GET /questions/{slug}`, `POST /answer`. Nothing else is reachable
-  from the dashboard. The sandbox has no inbound route from anywhere
-  but the service.
+  the routes marked *dashboard token* in the [Service API](#service-api).
+  Nothing else is reachable from the dashboard. The sandbox has no
+  inbound route from anywhere but the service.
 
 Later, through channels C4: approving and answering by email, replies
 only to the allowlisted original sender. The service's API is
 channel-neutral, like the runner's.
+
+## Context (C5)
+
+What a run should know beyond the brief and the repository: the
+operator's own Markdown, in a library in the vault, attached to tasks.
+
+```
+06_Reference/coding/
+  repos/<owner>--<name>.md   notes on one repository: attached to all its tasks
+  playbooks/<name>.md        how to do a kind of work: attached per task
+  templates/<name>.md        a brief to start from: fills the Brief, not sent
+```
+
+- **Repository notes** say what a CLAUDE.md would: conventions, the
+  commands that matter, where things are, what to leave alone. They
+  live outside the repository, so they can hold guidance a public
+  repository can't.
+- **Playbooks** describe a kind of work ("tests for an existing
+  package", "a new htmx view"). The operator picks them per task; the
+  Shape conversation can suggest one.
+- **Templates** are briefs with the parts to fill in, such as "Tests
+  only: … If a test shows a real bug, leave it out and describe it".
+- **Skills** are Markdown only to start: a playbook in a skill's shape
+  (a `SKILL.md`'s text). A skill's scripts would run code the command
+  allowlist doesn't name. *Open:* whether to allow that, and how (its
+  scripts in the repository's allow list by path).
+
+How they reach the engine: the service reads them (the one folder
+outside `04_Projects/` it reads, read-only) and sends them in the run
+spec (`context: [{name, text}]`); the sandbox never reads the vault.
+They are capped (32 KB in all), written outside the clone so they are
+never committed, named in the house rules as files to read first, and
+listed in the run's record with a hash of each, so a run says exactly
+what it was told. They are the operator's own text, so they are
+instructions; the repository's content stays data.
+
+## Shape (C6)
+
+A conversation before approval that turns an idea into a brief with
+the repository in view: "what in `internal/store` has no tests?",
+"where does the newsletter intake drop duplicates?", "suggest a first
+task".
+
+- It is a sandbox run of its own kind (`mode: shape`): a fresh clone,
+  the engine with Read, read-only git (`git grep`, `git log`,
+  `git show`) and the repository's allow list, so `go test -cover`
+  works; no Edit and no commits.
+- One conversation keeps one engine session in its workspace; each
+  message continues it. Replies show on the page as they come (polled,
+  like Run).
+- It has its own budget-capped key (a small default, 1 USD) and ends
+  after a quiet spell (15 minutes) or on **Done**. The workspace is
+  wiped; nothing is pushed.
+- It ends in a draft brief, and the playbooks it suggests, for the
+  operator to edit. Proposing it is the normal Propose and running it
+  the normal Approve: the brief the operator reads at Approve is the
+  gate, whatever the conversation was told by the repository's files.
+- *Open:* whether the conversation is kept in the project folder
+  (`coding/shape.md`) beside the brief it produced.
 
 ## Service API
 
@@ -381,6 +490,11 @@ channel-neutral, like the runner's.
 | `POST /propose` | dashboard token | validates, writes the project file (`proposed`) |
 | `POST /approve` `{"slug"}` | dashboard token | `proposed` → `approved`, queues it (409 otherwise) |
 | `GET /tasks` | dashboard token | every coding project with its state (for the dashboard's lists) |
+| `GET /tasks/{slug}` | dashboard token | one project's state, spend, turns, refused tool calls and checks: the Run tab (C2) |
+| `POST /request` `{"slug","prompt"}` | dashboard token | replaces the brief while `proposed` (409 otherwise) (C2) |
+| `POST /stop` `{"slug"}` | dashboard token | stops a working run; it ends `blocked` with what it has, reason `stopped` (new in C2) |
+| `GET /context` | dashboard token | the library's names by kind, for the pickers (C5) |
+| `POST /shape`, `POST /shape/{id}/say`, `GET /shape/{id}`, `POST /shape/{id}/done` | dashboard token | a Shape conversation: start, a message, the replies so far, end with a draft brief (C6) |
 | `GET /questions`, `GET /questions/{slug}`, `POST /answer` | dashboard token | as the runner's (C3) |
 | `GET /housekeeper` | dashboard token | retention state and last prune (C3) |
 | `GET /healthz` | none | version, running slug, queue depth, sandbox reachable |
@@ -408,6 +522,16 @@ state transition.
   `04_Projects/<slug>.md` (front matter and `## Log` only) and
   `04_Projects/<slug>/coding/`; its code refuses any other path, as the
   runner's does. The sandbox has no vault.
+- **Read scope (C5).** Outside `04_Projects/`, the service reads
+  `06_Reference/coding/` and nothing else; the context it sends with a
+  run is capped and recorded with a hash of each file.
+- **Shape only reads (C6).** A Shape run has no Edit and no commits and
+  a budget of its own; what it produces is a draft brief the operator
+  reads before proposing it.
+- **Work on it locally** builds its commands and link from the
+  allowlist and the validated slug only; no credential of the stack is
+  in them, and the clone runs on the operator's machine with the
+  operator's own git.
 - **No lasting credential near model-written code.** The sandbox holds
   one per-run LiteLLM key with a budget, deleted at the end. The GitHub
   App key never leaves the service; installation tokens live an hour
@@ -465,9 +589,11 @@ lands.
 |---|---|
 | **C0** spike | In a throwaway container: Claude Code headless through LiteLLM with a virtual key; streaming JSON output with cost; the tool allowlist holds in headless mode; `max_budget` refusal is visible in the stream. Write-up only; decides the engine flags and the gateway endpoint. |
 | **C1** service + sandbox | **Built 2026-12-07** (scheff-coder pull requests 1–4, hub pull request for the `coding` profile; released as 0.1.0; 0.1.1 fixes Go checks in the sandbox, allows mkdir and reads spend once settled). The `scheff-coder` repository; the three containers (service, sandbox, egress proxy), the internal network, the `coding` compose profile, the deploy's rendering of `coder.json`; `propose`/`approve` API; a run ends in a draft PR or `blocked`. Vault-file proposals only (no form yet). Integration tests with a fake gateway, a fake GitHub and a fake engine. |
-| **C2** dashboard | New coding task form, the Coding panel with Approve, the waiting-for-approval notice, `GET /tasks`. Operations and runbook pages. |
+| **C2** coding page | First: *Edit in writer* and *Rename slug* hidden for `kind: coding`. Then the [coding page](#the-coding-page): the brief (editable while proposed), Run and Result, Approve and Stop, *Work on it locally*; the New coding task form with a base branch; the waiting-for-approval notice; `GET /tasks`, `GET /tasks/{slug}`, `POST /request`, `POST /stop`. Operations and runbook pages. |
 | **C3** questions + housekeeping | Pause-and-ask through the Questions page; the daily reminder (the same n8n workflow or the coder service itself); transcript retention; `done` when the PR is merged or closed (polling); a follow-up prompt on the same branch. |
 | **C4** email | Approval and answers by email through channels C4. |
+| **C5** context | The library in `06_Reference/coding/` (repository notes, playbooks, templates; skills as Markdown); the pickers on the form and the page; context in the run spec, capped, recorded with hashes. |
+| **C6** shape | The Shape conversation: `mode: shape` runs on the sandbox, read-only tools, a key of its own, replies on the page, a draft brief at the end. |
 
 ## C0: the spike
 
@@ -602,8 +728,14 @@ What this settles for C1:
 | 8 | Limits | **A LiteLLM virtual key per run** with `max_budget`, plus a time limit and a turn limit; past any, stop and push what exists. |
 | 9 | Concurrency | **Slots from a setting** (1 to start). A run waiting for an answer keeps its workspace and releases its slot, like a paused research project. |
 | 10 | Growth | **One VM for now;** more capacity is another VM or machine carrying sandboxes, reached by an address from settings (the packages-on-separate-hosts plan). |
+| 11 | Interface | **A coding page in the dashboard, not the writer:** the same project file, Log and API. VS Code stays the editor; work moves by git (a clone or a branch in, a draft pull request out). |
+| 12 | Context | **The operator's Markdown in the vault** (repository notes, playbooks, templates), sent with the run and recorded; skills as Markdown only to start. |
+| 13 | Shaping a brief | **A read-only conversation before approval,** on the sandbox with its own small budget, ending in a draft brief. A run itself stays unattended. |
 
-Open for review: the egress allowlist's defaults; the ceiling on a
+Open for review: a *Fork* button on the page, for a repository outside
+the organisation (fork it in, then add it to the allowlist); skills with
+scripts (C5); keeping a Shape conversation (C6); the egress allowlist's
+defaults; the ceiling on a
 run's budget; whether the sandbox image carries every toolchain the
 repositories need (Go, Node, Python) or one image per repository
 family; the name `coding-best` for the model alias.
