@@ -6,6 +6,7 @@
        - name: your-org/your-repo
          base: main
          check: ["make check"]
+         allow: ["go test", "go build"]   # optional: more commands it may run
    Budgets are USD, time limits minutes; max_runs is 1 to 4. #}
 {
   "repos": {{ (scheff_coder_repos | default([])) | to_json }},

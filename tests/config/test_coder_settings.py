@@ -66,3 +66,14 @@ def test_the_example_settings_name_the_keys():
     assert "scheff_coder_repos:" in text and "check:" in text
     for key in KEYS:
         assert f'"{key}"' in text, key
+
+
+@needs_ansible
+def test_an_allow_list_carries_through(tmp_path):
+    """scheff-coder 0.1.2 takes repos[].allow: more commands the engine may
+    run while it works. The template passes the repositories through, so
+    the list reaches the service exactly as settings wrote it."""
+    repos = [{"name": "scheff-of-staff/scheff-reader", "base": "main", "check": ["make check"],
+              "allow": ["go test", "go build", "go vet"]}]
+    s = render(tmp_path, scheff_coder_repos=repos)
+    assert s["repos"] == repos

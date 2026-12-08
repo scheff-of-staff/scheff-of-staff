@@ -290,9 +290,12 @@ What the engine finds when it starts, all of it chosen by the service
 and the sandbox image, none of it by the repository it works on.
 
 - **Tools.** Bare mode's Bash, Edit and Read, with the allowlist from
-  the run's config: shell commands by prefix (the repository's test and
-  build commands, git for commits on its branch). No web fetch or
-  search, no sub-agents. *Open:* whether some runs need more.
+  the run's config: shell commands by prefix (the repository's check
+  commands and, from 0.1.2, its `allow` list such as `go test`;
+  `mkdir`; git for commits on its branch). No web fetch or search, no
+  sub-agents. The house rules name every command, so a run doesn't
+  discover the allowlist by trial: the first test-writing run had 19 of
+  46 tool calls refused before they did.
 - **Toolchains.** The sandbox image carries what the repositories'
   tests need (Go, Node, Python with their linters and test runners),
   pinned and rebuilt on a schedule together with the engine's pinned
