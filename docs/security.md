@@ -285,8 +285,12 @@ the egress proxy.
   files: `blocked: unsafe`, nothing pushed.
 - **Repository content is untrusted.** The engine's instruction says
   so; the tool allowlist (`Edit`, `Read`, the repository's own check
-  commands, `mkdir`, `git add|commit|status|diff|log|show|rm|mv`), the proxy's
-  allowlist and the deny paths are enforced outside the model.
+  commands and its `allow` list, `mkdir`,
+  `git add|commit|status|diff|log|show|rm|mv`), the proxy's allowlist
+  and the deny paths are enforced outside the model. An `allow` entry is
+  the operator's setting, one line without `*`, never `git`; it adds no
+  power the check command doesn't already give (both run code the
+  engine wrote), and the sandbox is what contains that code.
 - **`main` is out of reach twice:** the service pushes only
   `coder/<slug>`, never force, and every repository protects `main`
   with a required pull request and CI. Pull requests are drafts.

@@ -439,14 +439,19 @@ them. Setting it up, once:
    kept unless `REPLACE=1`.
 3. **Settings** (`ansible/group_vars/control_plane/settings.yml` on the
    controller): the repository allowlist, with each repository's base
-   branch and the check commands the engine may run and the sandbox
-   runs last:
+   branch, the check commands the engine may run and the sandbox runs
+   last (the gate), and optionally an `allow` list: more commands the
+   engine may run while it works, each by prefix, such as `go test` for
+   one package's tests (one line each, no `*`, never `git`; never the
+   gate). Without them a run can only test through the check command,
+   and spends turns on refused focused runs:
 
    ```yaml
    scheff_coder_repos:
      - name: scheff-of-staff/scheff-reader
        base: main
        check: ["make check"]
+       allow: ["go test", "go build", "go vet"]
    ```
 
    Optional: `scheff_coder_model` (`coding-best`),
