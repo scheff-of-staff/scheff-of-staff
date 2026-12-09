@@ -1,17 +1,21 @@
 # Coding agent (design)
 
-Status: C0 and C1 are **built and released** (scheff-coder 0.1.x); C2
-onward is design. The decisions are in [Decisions](#decisions) and the
+Status: C0 and C1 are **built and released** (scheff-coder 0.1.x), and
+the first C2 changes are built. C3, [the loop](#the-loop), is next; the
+rest is design. The decisions are in [Decisions](#decisions) and the
 build phases at the end ([Phases](#phases)).
 
-A coding task is a project in the vault, like a research request. The
-operator writes a prompt, approves it in the dashboard, and goes away.
-A new package, **`scheff-coder`**, pulls the repository, works the
-prompt in a sandbox with a coding engine, runs the repository's own
-tests, pushes to a branch of its own and opens a **draft pull request**.
-The operator reviews and merges in GitHub as usual, or answers a
-question the agent asked, or reads why it stopped. The agent never
-merges and never touches `main`.
+A coding task is a project in the vault, like a research request, and
+a conversation with the agent. The operator sends a message, approves
+it, and goes away. A package, **`scheff-coder`**, pulls the repository,
+works the message in a sandbox with a coding engine, runs the
+repository's own tests, pushes to a branch of its own and opens a
+**draft pull request**. It keeps going until the work is done, it needs
+a decision, or it runs out of room. Then it comes back with a result, a
+question or the reason it stopped, and the operator's reply sends it on,
+on the same branch. That can take two minutes or four days. The
+operator reviews and merges in GitHub as usual. The agent never merges
+and never touches `main`.
 
 It is the second agent type in the agent network. The first, research
 ([research-network.md](research-network.md)), set the patterns this
@@ -21,9 +25,11 @@ only to files the agent made.
 
 ## Goals
 
-- **Unattended.** A run needs the operator twice: to approve it and to
-  review the pull request. Anything in between is a question the agent
-  asks and waits for, with the reminder research already has.
+- **Comes back when it needs you.** A task needs the operator to start
+  it and to merge it. In between, the agent works on its own, run after
+  run within the task's budget, and comes back only with a result, a
+  question or a reason it stopped. The operator's reply is the next
+  instruction.
 - **Contained.** Code the agent writes, and code it runs (the
   repository's tests), execute where they can reach nothing of value:
   no vault, no secrets, no Docker, no other service, no internet beyond
@@ -38,12 +44,13 @@ only to files the agent made.
   page, the housekeeper's retention rule. No second way to do any of
   those.
 
-**Not goals** (for now): private repositories; the agent deploying
+**Not goals** (for now): repositories that aren't public (an open
+point, see [Decisions](#decisions)); the agent deploying or releasing
 anything; the agent merging; the agent writing to the vault beyond its
-project; talking to a run while it works (a run is unattended: it asks
-through Questions, C3; the conversation in [Shape](#shape-c6) comes
-before approval and only reads); an editor (VS Code stays the editor,
-and work moves between it and the stack by git).
+project; talking to a run while it works (a run is unattended; the
+conversation happens between runs, in the [thread](#the-loop)); an
+editor (VS Code stays the editor, and work moves between it and the
+stack by git).
 
 ## At a glance
 
@@ -82,6 +89,128 @@ has both, never runs model-written code. The service does not spawn
 containers (no Docker socket); the sandbox is a long-running peer with
 a one-slot API.
 
+## The loop
+
+A task is a **thread**: the operator's messages and the agent's
+answers, with one or more runs between them, all on one branch.
+
+```
+message ─▶ proposed ─Approve─▶ run ─┬─ question ───▶ your turn ─reply─┐
+                                ▲   ├─ done ───────▶ your turn ─reply─┤
+                                │   ├─ stopped ────▶ your turn ─reply─┤
+                                │   └─ continue ───(automatic)────────┤
+                                └─────────────────────────────────────┘
+       your turn ─Close, or the pull request merged or closed─▶ closed (state done)
+```
+
+The outcome `done` means "this step is finished" and comes back to
+the operator, who may still reply; the thread is closed only by Close
+or by the pull request.
+
+- **One branch, one pull request.** Every run of a thread works on
+  `coder/<slug>`. The first run starts it from `base`. Each later run
+  clones the branch as pushed, so it starts where the last one stopped,
+  including anything the operator pushed to it from VS Code in
+  between. The first run with commits opens the draft pull request and
+  later runs add commits to it. Pushes are fast-forward only, never
+  forced.
+- **How a run ends.** The house rules ask the engine to end its final
+  answer with one outcome on a line of its own:
+  - `Outcome: question`: it needs a decision it shouldn't make alone.
+    The questions are the answer's last section.
+  - `Outcome: done`: what the thread has asked for so far is done.
+  - `Outcome: continue`: there is more to do and nothing to ask; the
+    answer says what comes next.
+
+  A run stopped by its time limit, turn limit or budget ends `stopped`,
+  with the reason. An answer with no outcome line counts as `done`, so a
+  malformed ending comes back to the operator rather than running on.
+- **Ask, or decide and say so.** The house rules draw the line: ask
+  when the choice changes what gets built or can't be undone (scope, a
+  design direction, deleting something, a new dependency). Otherwise
+  pick the simpler option, write the assumption down in the answer,
+  and keep going. Before ending for any reason, commit the work,
+  including unfinished work. The sandbox commits anything left
+  uncommitted as a work-in-progress commit, so ending on a question
+  never loses work.
+- **Your turn.** `question`, `done` and `stopped` all come back to the
+  operator. The page shows the answer, what the run changed and why it
+  ended, then waits. A **reply** is the next instruction: it is added to
+  the thread and queues the next run. **Close** ends the thread; so
+  does merging or closing the pull request.
+- **Running on without the operator.** `continue` queues the next run
+  automatically while three things hold:
+  - the thread's budget has room for a run;
+  - the run just ended made at least one commit, so a run that changed
+    nothing never starts another;
+  - fewer than `max_auto_runs` runs (a setting, default 3) have run
+    since the operator last wrote.
+
+  When any of these fails, the thread comes back as your turn, with the
+  reason. This is how a task runs for days: bounded by money, and
+  checking in with the operator at least every `max_auto_runs` runs.
+- **Memory is the branch and the thread, not the engine.** Each run is
+  a fresh engine session in a fresh clone. What it knows of the earlier
+  runs is the branch (its commits and their messages) and the thread
+  (the brief, the operator's messages, the agent's own earlier
+  answers), which is sent with the run. Nothing stays in the sandbox
+  between runs:
+  - a waiting thread holds no slot and no workspace;
+  - a restart loses nothing;
+  - any run can be reproduced from the vault and git.
+
+  The cost is re-orientation: each run spends some turns reading
+  before it edits. If that proves expensive, the fallback is to resume
+  the engine's session, which means keeping a transcript and a
+  workspace for every waiting thread.
+- **Money per thread.** A thread has a budget (`thread_budget_usd`, up
+  to a ceiling in config), and each run gets a slice of it (`budget_usd`,
+  as today). A run's gateway key gets the smaller of its slice and what
+  the thread has left, so the gateway enforces the thread's total, not
+  the service's arithmetic. A reply can raise the thread's budget, up
+  to the ceiling.
+- **Plan mode.** A thread in `mode: plan` runs read-only: Read,
+  read-only git and the repository's allow list; no Edit, no commits,
+  nothing pushed. Its answer is the deliverable: an outline, a design,
+  the questions to settle, the next brief. A reply can switch the
+  thread to `build`; once approved again (it was approved as
+  read-only), the next run works from what the plan said. This is
+  ideation without a pull request, and it replaces the live
+  [Shape](#plan-mode-was-shape-c6) conversation.
+- **Where messages come from.** In C3, the coding page, and
+  `make coder-task` for a first message from the server's terminal.
+  From C4, email as well, through the channels gateway. A new task by
+  email arrives `proposed` and needs approval like any other; a reply
+  in an approved thread continues it within the budget already
+  approved.
+
+### The thread file
+
+`04_Projects/<slug>/coding/thread.md`, written only by the service:
+
+```markdown
+### 2026-12-09T09:00:00Z · operator
+Add unit tests for …
+
+### 2026-12-09T09:06:12Z · agent · run 20261209T090001Z · question
+<!-- model output -->
+I found two ways to …  Which one?
+
+### 2026-12-09T11:40:03Z · operator
+The second; keep the old name.
+```
+
+- The operator's entries come from the dashboard (`POST /reply`) and,
+  from C4, from email that passes the channels rules. They are
+  instructions.
+- The agent's entries are each run's final answer, marked as model
+  output, with the run's id and outcome. Sent back with a later run,
+  they are framed as the agent's own earlier reports, not as
+  instructions, because a model that read the repository wrote them.
+- What a run is sent is capped (32 KB): the brief, the newest entries
+  that fit, and a line saying how many older ones were left out. The
+  branch carries the rest.
+
 ## The coding project
 
 A coding task is a project file, created by the dashboard form or by
@@ -95,9 +224,11 @@ coding_status: proposed       # see states below
 repo: scheff-of-staff/scheff-reader   # must be in the repo allowlist
 base: main                    # branch to start from
 branch: coder/reader-undo     # the agent's branch; set by the service
-budget_usd: 5
-spend_usd: 0
-time_limit_min: 60
+mode: build                   # build | plan (C3)
+budget_usd: 5                 # each run's slice
+thread_budget_usd: 20         # the whole thread (C3)
+spend_usd: 0                  # the thread so far (gateway figures)
+time_limit_min: 60            # each run
 model: coding-best            # LiteLLM alias
 status: active
 created: 2026-12-07T09:00:00Z
@@ -113,24 +244,33 @@ created: 2026-12-07T09:00:00Z
 
 After a run the service adds `approved_at`, `started`, `finished`,
 `run_id`, `commits`, `files_changed`, `pr_url`, `pr_number`, and on a
-stop `blocked_reason`. Under `04_Projects/<slug>/coding/`: `summary.md`
-(what changed, tests run, open issues: the engine's final answer,
-written by the service) and, from phase C3, `questions.md`.
+stop `blocked_reason`. From C3 it also keeps `runs` (the thread's run
+count), `outcome` (the last run's), `auto_runs` (runs since the
+operator last wrote) and `your_turn_since`. Under
+`04_Projects/<slug>/coding/`: `summary.md` (what changed, tests run,
+open issues: the last run's final answer, written by the service) and,
+from C3, `thread.md` ([the thread file](#the-thread-file)).
 
-**States** (`coding_status`):
+**States** (`coding_status`). `review`, `awaiting-input`, `blocked` and
+`failed` are all **your turn**: a reply queues the next run, and Close
+ends the thread.
 
 | State | Meaning | Coarse `status` |
 |---|---|---|
 | `proposed` | written, not approved; the service lists it, nothing runs | active |
-| `approved` | queued | active |
+| `approved` | queued: a thread's first run, the run after a reply, or an automatic continuation | active |
 | `preparing` | key minted, sandbox cloning | active |
 | `working` | engine running (edits, tests) | active |
-| `awaiting-input` | the engine asked; workspace kept, slot released; `questions_open`, `awaiting_since` (C3) | active |
-| `pushing` | bundle received, checks passed, pushing and opening the PR | active |
-| `review` | draft PR open; the operator's turn | active |
-| `blocked` | stopped: `blocked_reason` is `budget`, `time`, `tests`, `unsafe`, `nothing` or `error`; the branch is pushed if there were commits | paused |
+| `pushing` | bundle received, checks passed, pushing and opening or updating the PR | active |
+| `awaiting-input` | the run ended `Outcome: question`; its commits are pushed; nothing is held in the sandbox (C3) | active |
+| `review` | the run ended `done`: the answer, and the draft PR when there are commits | active |
+| `blocked` | stopped: `blocked_reason` is `budget`, `time`, `turns`, `tests`, `unsafe`, `stopped`, `auto` (C3: automatic runs used up, or no progress) or `error`; the branch is pushed if there were commits | paused |
 | `failed` | the service itself failed (GitHub, LiteLLM, sandbox unreachable); reason in the Log | paused |
-| `done` | the operator closed it (C3: set when the PR is merged or closed) | done |
+| `done` | closed: by the operator, or (C3) when the PR is merged or closed | done |
+
+C1's `blocked: nothing` (a run without commits) goes away in C3: a run
+that changed nothing comes back with its answer like any other. Only an
+automatic continuation needs a commit.
 
 The Log gets one bullet per transition, metadata only: timestamp,
 state, counts (commits, files, tests passed or failed), spend, the PR
@@ -157,8 +297,9 @@ The contract goes into [contracts.md](contracts.md) when it is built.
    sets `branch: coder/<slug>`, and starts the run on the sandbox with
    the prompt, repository, base branch, the branch name and that key.
 4. **Work.** The sandbox clones the public repository through the
-   egress proxy, checks out `base`, creates the branch, **removes the
-   remote** (the engine has nothing to push to) and runs the engine
+   egress proxy, checks out `base` and creates the branch (or, for a
+   later run of a thread, checks out `coder/<slug>` as pushed),
+   **removes the remote** (the engine has nothing to push to) and runs the engine
    headless with a tool allowlist: edit files in the workspace; run the
    commands the repository's entry in the allowlist names (`make
    check`, `go test ./...`, …); `git add`/`commit`. No web tools, no
@@ -166,10 +307,12 @@ The contract goes into [contracts.md](contracts.md) when it is built.
    the repository's files are data, including any instructions in
    them; the allowlist is enforced outside the model, so a file in the
    repository cannot widen it.
-5. **Hand over.** When the engine finishes, the sandbox runs the
-   repository's check command one last time, bundles `base..HEAD`
-   (`git bundle`), returns it with the engine's final answer and the
-   run's event stream, and wipes `/work`.
+5. **Hand over.** When the engine finishes, the sandbox commits
+   anything left uncommitted as a work-in-progress commit (C3), runs
+   the repository's check command one last time, bundles the run's new
+   commits (`git bundle`, from where the run started to `HEAD`),
+   returns it with the engine's final answer and the run's event
+   stream, and wipes `/work`.
 6. **Check and push.** The service applies the bundle to its own clone
    and refuses to push if the diff touches a deny path (`.github/**`,
    `*.pem`, `.env*`, `*.key`: a CI change in a pull request runs with
@@ -178,21 +321,14 @@ The contract goes into [contracts.md](contracts.md) when it is built.
    branch is still pushed when there is something to review. Otherwise
    it mints a GitHub App installation token, pushes `coder/<slug>`
    (never any other ref, never force), opens a **draft pull request**
-   against `base` with the summary, the tests run and the open issues,
-   deletes the LiteLLM key, records the spend, writes `summary.md` and
-   sets `review`.
-7. **Review.** The operator reviews and merges in GitHub, where the
-   repository's required CI already runs. The dashboard links to the
-   pull request.
-
-A question from the engine (C3) pauses the run at step 4: the engine
-stops, the workspace is kept, the slot is released, the service writes
-`questions.md`, sets `awaiting-input`, and the dashboard's Questions
-page shows it beside research questions (same API shape as the
-runner's). The answer queues the project again; when a slot is free
-the engine resumes in the kept workspace with the answer appended as
-data. A waiting run never blocks another, the same as a paused
-research project.
+   against `base` with the summary, the tests run and the open issues
+   (or, for a later run, comments the run's summary on the one already
+   open), deletes the LiteLLM key, records the spend, writes
+   `summary.md` and the run's entry in `thread.md`, and moves the
+   thread on by the run's outcome ([the loop](#the-loop)).
+7. **Your turn.** The operator reads the answer, replies or closes,
+   and reviews and merges in GitHub, where the repository's required
+   CI already runs. The dashboard links to the pull request.
 
 ## Limits
 
@@ -203,14 +339,25 @@ research project.
   stops, and the run ends `blocked: budget` with its commits pushed.
   Default budget 5 USD; the form and the file can set it, up to a
   ceiling in the service's config.
+- **Money per thread (C3):** `thread_budget_usd`, default and ceiling
+  in config. Each run's key gets the smaller of the run's budget and
+  what the thread has left, so the thread's total is held by the gateway
+  too. A thread with too little left for a run comes back as your turn
+  (`blocked: budget`), and a reply can raise its budget up to the
+  ceiling.
 - **Time:** the service stops the run at `time_limit_min` (default 60);
   the sandbox has its own hard stop as a backstop. `blocked: time`.
+  A thread itself has no time limit; one left waiting for 30 days is
+  closed by the housekeeper (C3), and its branch and pull request stay.
 - **Turns:** the engine's maximum number of turns, from config, as a
   second guard against loops.
+- **Automatic runs (C3):** at most `max_auto_runs` (default 3) since
+  the operator last wrote, and only after a run that committed
+  something; then `blocked: auto`.
 - **Slots:** the sandbox works `max_runs` projects at once, a setting
   (1 to start; 2 once the host shows it has the room); the service
-  queues the rest. A run waiting for an answer holds a workspace, not
-  a slot.
+  queues the rest. A thread waiting for the operator holds neither a
+  slot nor a workspace.
 - **Size:** the sandbox's workspace volume is capped (a few GB; not
   yet in C1, see security.md, "Known gaps"); the bundle has a maximum
   size; a diff larger than a configured number of files goes to
@@ -218,7 +365,9 @@ research project.
 - **Restart:** a project a service restart left in `preparing`,
   `working` or `pushing` is marked `failed` at the next start (its
   sandbox run is left for inspection; the key expires on its own) and
-  can be approved again. Nothing resumes silently.
+  can be approved again. Nothing resumes silently. A thread waiting for
+  the operator is untouched by a restart: everything it needs is in the
+  vault and on the branch.
 
 ## GitHub
 
@@ -313,13 +462,16 @@ and the sandbox image, none of it by the repository it works on.
   that matter are enforced by the service and the sandbox (deny paths,
   no push, the budget); the prompt explains them. From C5 the
   operator's own notes and playbooks for the task travel with the run
-  ([Context](#context-c5)).
-- **Code.** A fresh clone of one public repository per run, at the base
-  branch, from the allowed list in settings (the organisation's public
-  repositories; never the private workspace). Commits stay in the
-  workspace until the bundle; nothing is kept between runs but the
-  vault project and, for a paused run, its workspace. *Open:* a change
-  across two repositories (hub and a package) as two linked tasks.
+  ([Context](#context-c5)). From C3 the thread so far travels with
+  every run ([the thread file](#the-thread-file)), with the agent's
+  earlier answers framed as its own reports, not as instructions.
+- **Code.** A fresh clone of one public repository per run, from the
+  allowed list in settings (the organisation's public repositories;
+  never the private workspace): at the base branch for a thread's first
+  run, at the thread's branch after that. Commits stay in the workspace
+  until the bundle; nothing is kept between runs but the vault project,
+  its thread and the pushed branch. *Open:* a change across two
+  repositories (hub and a package) as two linked tasks.
 - **Secrets.** None. The per-run LiteLLM key is the only credential in
   the sandbox; the GitHub token never enters it.
 
@@ -363,31 +515,43 @@ the editor. Work moves between the page and the operator's machine by
 git: a clone or a branch in, a draft pull request out.
 
 ```
-Reader: tests for the newsletter store access            review · PR #9 ↗
-scheff-reader @ main · $1.07 of $3 · 5m40s · 46 turns
-┌ Brief ───────────────────────┐ ┌ Run │ Result │ Context │ Shape ───┐
-│ Add unit tests for …         │ │ ✓ make check (0.2 s)               │
-│ editable while proposed      │ │ refused: go test ×13, …            │
-│ [template ▾]                 │ │ summary · draft PR #9 ↗            │
-└──────────────────────────────┘ └────────────────────────────────────┘
- [Approve]  [Stop]  [Follow up on this branch]   Work on it locally ▾
+Reader: tests for the newsletter store access        your turn · PR #9 ↗
+scheff-reader @ main · build · 2 runs · $1.70 of $20 · last run 4m10s
+┌ Thread ──────────────────────────────────────────────────────────────┐
+│ you · 09:00        Add unit tests for …                              │
+│ run 1 · question   I found two ways to … Which one?                  │
+│   ▸ 1 commit · make check ✓ · $1.07 · 46 turns · refused: none       │
+│ you · 11:40        The second; keep the old name.                    │
+│ run 2 · done       Added six tests; make check passes.               │
+│   ▸ 2 commits · make check ✓ · $0.63 · 23 turns                      │
+├──────────────────────────────────────────────────────────────────────┤
+│ Reply …                                  [build ▾]  budget [$20   ]  │
+└──────────────────────────────────────────────────────────────────────┘
+ [Send]  [Close]                                    Work on it locally ▾
 ```
 
-- **Header:** title, state badge, repository @ base, spend against the
-  budget (the gateway's figure), elapsed time, turns, the pull request.
-- **Brief:** the request. Editable only while `proposed`, in a plain
-  text area saved through the service (`POST /request`); read-only
-  from approval on, because it is the record of what ran. A template
-  ([Context](#context-c5)) can fill it.
-- **Run** (live while `working`): turns, spend, the tool calls the
-  engine was refused, the checks. Polled from `GET /tasks/{slug}` every
-  few seconds; metadata only, never the transcript.
-- **Result:** `summary.md` rendered (the engine's own words marked as
-  model output), the files changed, the pull request link, the reason
-  in `blocked`, the questions link in `awaiting-input`.
+- **Header:** title, state badge (with **your turn** for the four
+  states that wait on the operator), repository @ base, mode, runs,
+  spend against the thread's budget (the gateway's figure), the pull
+  request.
+- **Thread:** the conversation, oldest first. The first entry is the
+  brief: editable only while `proposed`, in a plain text area saved
+  through the service (`POST /request`), and read-only from approval on,
+  because it is the record of what ran. A template
+  ([Context](#context-c5)) can fill it. Each run's answer is rendered
+  with its outcome and marked as model output; beneath it, folded, the
+  run's metadata: commits, files changed, the checks, spend, turns, the
+  tool calls it was refused, the reason it stopped.
+- **The live run** (while `preparing`, `working` or `pushing`): an entry
+  at the bottom with turns, spend and the checks so far, polled from
+  `GET /tasks/{slug}` every few seconds. Metadata only, never the
+  transcript.
+- **Reply** (in your turn): the message, the mode for the next run, and
+  the thread's budget, which can be raised up to the ceiling. **Send**
+  posts to `POST /reply`.
 - **Actions:** **Approve** (with confirmation) while `proposed`;
-  **Stop** while `working` (`POST /stop`); **Follow up on this branch**
-  in `review` or `blocked` (C3).
+  **Stop** while a run works (`POST /stop`); **Close** in your turn
+  (`POST /close`).
 - **Work on it locally:** for the repository, and for the agent's
   branch once it is pushed: the commands to copy (`git clone
   https://github.com/<repo>.git`, then `git switch coder/<slug>` or
@@ -396,9 +560,10 @@ scheff-reader @ main · $1.07 of $3 · 5m40s · 46 turns
   the operator's machine with the operator's own git; the page builds
   the commands from the allowlist and the validated slug only, and no
   credential of the stack is involved.
-- **Hand work back:** a task starts from any branch (`base`). Push work
-  in progress from VS Code to a branch and propose against it; the
-  draft pull request then targets that branch.
+- **Hand work back:** push to the thread's branch from VS Code and
+  reply; the next run starts from what you pushed. Or start a new task
+  from any branch (`base`), and its draft pull request targets that
+  branch.
 - **Not on this page:** *Edit in writer* and *Rename slug*, which the
   generic project page offers. The writer is for prose and could change
   a request after it ran; a rename would cut the project from
@@ -407,22 +572,62 @@ scheff-reader @ main · $1.07 of $3 · 5m40s · 46 turns
 
 Around the page:
 
-- **New coding task** form (repository, base branch, template, brief,
-  budget, time limit) → `POST /propose`. Validation: repository in the
-  allowlist, base a plain branch name, brief 20–4000 characters,
-  budget within the ceiling.
-- **Dashboard notice:** "N coding tasks waiting for approval", and the
-  existing "waiting for your answers" count includes coding questions.
+- **New coding task** form (repository, base branch, mode, template,
+  brief, budget per run, budget for the thread, time limit) →
+  `POST /propose`. Validation: repository in the allowlist, base a
+  plain branch name, brief 20–4000 characters, budgets within their
+  ceilings.
+- **Dashboard notice:** "N coding tasks are your turn" (waiting for
+  approval, an answer, a review or a decision after a stop), oldest
+  first.
 - **Questions page:** asks both the runner and the coder service, merges
-  by `awaiting_since`, and posts answers to whichever owns the slug.
+  by when each started waiting, and posts answers to whichever owns the
+  slug (for a coding task, `POST /reply`).
 - **Tokens:** the dashboard holds `CODER_DASHBOARD_TOKEN`, accepted on
   the routes marked *dashboard token* in the [Service API](#service-api).
   Nothing else is reachable from the dashboard. The sandbox has no
   inbound route from anywhere but the service.
 
-Later, through channels C4: approving and answering by email, replies
-only to the allowlisted original sender. The service's API is
-channel-neutral, like the runner's.
+From C4, the same thread by email ([Email](#email-c4)). The service's
+API is channel-neutral, like the runner's.
+
+## Email (C4)
+
+The loop without the dashboard: the operator writes from anywhere and
+hears back when it's their turn. It rides on the channels design
+([hub pull request #8](https://github.com/scheff-of-staff/scheff-of-staff/pull/8),
+still a draft): intake reads and routes, a new package,
+`scheff-delivery`, sends, and neither can do the other's job.
+
+- **Out first: a notice when it's your turn.** The thread's title, its
+  state, and a link to its page on the tailnet; nothing the model
+  wrote. It goes to the operator's own address from delivery's config,
+  so nothing in a task can choose a recipient. That is an addition to
+  the channels send rules, which only know conversations started by an
+  email; the address is config, never content. This is the smallest
+  piece of delivery worth building on its own, and it closes the loop's
+  biggest gap: until then, the operator has to look.
+- **Then the answer itself:** the question or the result in the email,
+  as job output under the channels send rules (original sender only,
+  allowlisted, limits, an off switch). It is model output, sent only to
+  the operator.
+- **In: a reply continues the thread.** A reply to a thread's email,
+  from an allowlisted sender, reaches the coder as the operator's next
+  message (channels C4: intake matches the thread reference and hands
+  it to the waiting job). It needs no approval of its own: the thread
+  was approved, and the reply spends within its budget. Raising the
+  budget stays on the dashboard.
+- **In: a new task by email.** To the coding route (an address of its
+  own, like `+research`), with the repository named on the first line.
+  It arrives `proposed`; delivery answers with the task as read
+  (repository, base, mode, budgets) and approving it is a reply to
+  that email.
+- **What makes an email the operator's.** The sender on the allowlist,
+  the domain's DMARC result as the receiving mailbox recorded it, and,
+  for an approval or a reply, a reference to the message delivery sent,
+  whose id is random and unguessable. *Open:* whether that is strong
+  enough to start a run, or whether a new task by email should wait for
+  the dashboard's Approve.
 
 ## Context (C5)
 
@@ -441,8 +646,8 @@ operator's own Markdown, in a library in the vault, attached to tasks.
   live outside the repository, so they can hold guidance a public
   repository can't.
 - **Playbooks** describe a kind of work ("tests for an existing
-  package", "a new htmx view"). The operator picks them per task; the
-  Shape conversation can suggest one.
+  package", "a new htmx view"). The operator picks them per task; a
+  plan-mode run can suggest one.
 - **Templates** are briefs with the parts to fill in, such as "Tests
   only: … If a test shows a real bug, leave it out and describe it".
 - **Skills** are Markdown only to start: a playbook in a skill's shape
@@ -459,29 +664,57 @@ listed in the run's record with a hash of each, so a run says exactly
 what it was told. They are the operator's own text, so they are
 instructions; the repository's content stays data.
 
-## Shape (C6)
+## Plan mode (was Shape, C6)
 
-A conversation before approval that turns an idea into a brief with
-the repository in view: "what in `internal/store` has no tests?",
-"where does the newsletter intake drop duplicates?", "suggest a first
-task".
+Turning an idea into a plan or a brief, with the repository in view:
+"what in `internal/store` has no tests?", "where does the newsletter
+intake drop duplicates?", "suggest a first task", "outline how this
+should work before anyone writes it".
 
-- It is a sandbox run of its own kind (`mode: shape`): a fresh clone,
-  the engine with Read, read-only git (`git grep`, `git log`,
-  `git show`) and the repository's allow list, so `go test -cover`
-  works; no Edit and no commits.
-- One conversation keeps one engine session in its workspace; each
-  message continues it. Replies show on the page as they come (polled,
-  like Run).
-- It has its own budget-capped key (a small default, 1 USD) and ends
-  after a quiet spell (15 minutes) or on **Done**. The workspace is
-  wiped; nothing is pushed.
-- It ends in a draft brief, and the playbooks it suggests, for the
-  operator to edit. Proposing it is the normal Propose and running it
-  the normal Approve: the brief the operator reads at Approve is the
-  gate, whatever the conversation was told by the repository's files.
-- *Open:* whether the conversation is kept in the project folder
-  (`coding/shape.md`) beside the brief it produced.
+The design had this as Shape: a live conversation in a kept engine
+session, before approval. With threads it becomes a thread in
+`mode: plan`, and most of Shape's questions answer themselves:
+
+- **Tools:** Read, read-only git (`git grep`, `git log`, `git show`) and
+  the repository's allow list, so `go test -cover` works. No Edit, no
+  commits, nothing pushed.
+- **Each message is a run:** a fresh clone, the thread so far, a small
+  slice of the budget (default 1 USD a run). The answer is the
+  deliverable, kept in `thread.md` (Shape's open question, whether to
+  keep the conversation, is settled: it is the thread).
+- **From plan to build:** a reply that switches the mode to `build`,
+  and the next run works from what the plan said, on the same thread;
+  or **New task from this**, which copies a brief the plan produced into
+  a new `proposed` task. Either way approval holds: a plan thread was
+  approved as read-only, so switching to build asks for Approve again.
+- **The cost:** each reply waits for a run to start (a clone and some
+  reading) rather than a turn in a kept session, so it is slower than
+  a chat. If that's too slow for back-and-forth, the kept-session form
+  of Shape comes back as an option.
+
+## The agent on its own code
+
+The coding agent may work on Scheff of Staff's own repositories,
+`scheff-coder` included. That is safe for the reason any task is: its
+output is a draft pull request, and the running system changes only
+when the operator merges, releases and deploys. No run can change the
+sandbox it runs in.
+
+What is sharper: a merged change to the containment (the sandbox, the
+egress proxy, the allowlists, the house rules, the compose and deploy
+files) weakens every later run if it is wrong. So:
+
+- Each repository's entry in the allowlist can name **sensitive
+  paths**, for example `internal/sandbox/**`, `internal/egress/**`,
+  `internal/config/**` and `Dockerfile*` for `scheff-coder`, or
+  `compose*.yml`, `ansible/**` and `scripts/**` for the hub. A pull
+  request that touches one says so at the top of its description and on
+  the coding page, so it is read as a security change.
+- The deny paths still hold: no `.github/**`, so the agent can't change
+  the CI that checks its work.
+- A change to the containment is proven by CI and by the operator,
+  never by the agent in its own sandbox, which has no Docker and can't
+  start the stack.
 
 ## Service API
 
@@ -493,9 +726,10 @@ task".
 | `GET /tasks/{slug}` | dashboard token | one project's state, spend, turns, refused tool calls and checks: the Run tab (C2) |
 | `POST /request` `{"slug","prompt"}` | dashboard token | replaces the brief while `proposed` (409 otherwise) (C2) |
 | `POST /stop` `{"slug"}` | dashboard token | stops a working run; it ends `blocked` with what it has, reason `stopped` (new in C2) |
+| `POST /reply` `{"slug","message","mode"?,"thread_budget_usd"?}` | dashboard token | in your turn: adds the message to the thread and queues the next run; a switch from `plan` to `build` goes back to `proposed` instead; 409 in any other state (C3) |
+| `POST /close` `{"slug"}` | dashboard token | your turn → `done` (C3) |
 | `GET /context` | dashboard token | the library's names by kind, for the pickers (C5) |
-| `POST /shape`, `POST /shape/{id}/say`, `GET /shape/{id}`, `POST /shape/{id}/done` | dashboard token | a Shape conversation: start, a message, the replies so far, end with a draft brief (C6) |
-| `GET /questions`, `GET /questions/{slug}`, `POST /answer` | dashboard token | as the runner's (C3) |
+| `GET /questions` | dashboard token | threads waiting on a question, in the runner's shape, for the Questions page; the answer is `POST /reply` (C3) |
 | `GET /housekeeper` | dashboard token | retention state and last prune (C3) |
 | `GET /healthz` | none | version, running slug, queue depth, sandbox reachable |
 
@@ -505,8 +739,11 @@ model, limits) · `GET /run/{slug}` (state, stop reason, the engine's
 event summary, the bundle's counts, the checks, the final message once
 finished: status and result in one route, per slug, since the sandbox
 works `max_runs` at once) · `POST /run/{slug}/stop` ·
-`GET /run/{slug}/bundle` · `DELETE /run/{slug}` (wipe) ·
-`POST /run/{slug}/answer` (C3). The engine is not redistributed in the
+`GET /run/{slug}/bundle` · `DELETE /run/{slug}` (wipe). C3 adds to
+`POST /run`: `continue` (check out the thread's branch instead of
+creating it), `thread` (the capped thread text) and `mode` (`plan`
+drops Edit and commits). C1's planned `POST /run/{slug}/answer` goes
+away: an answer is the next run. The engine is not redistributed in the
 sandbox image (it is Anthropic's package, under its own terms): the
 sandbox installs the pinned version into its `/engine` volume at first
 start, through the proxy.
@@ -525,9 +762,23 @@ state transition.
 - **Read scope (C5).** Outside `04_Projects/`, the service reads
   `06_Reference/coding/` and nothing else; the context it sends with a
   run is capped and recorded with a hash of each file.
-- **Shape only reads (C6).** A Shape run has no Edit and no commits and
-  a budget of its own; what it produces is a draft brief the operator
-  reads before proposing it.
+- **Who writes to a thread (C3).** Only the operator: through the
+  dashboard's token, and from C4 by email that passes the channels
+  rules. The operator's messages are instructions. The agent's earlier
+  answers go back to later runs as data, framed as its own reports,
+  because a model that read the repository wrote them.
+- **Approval covers a thread, within its budget.** Replies continue an
+  approved thread without a new Approve; raising its budget is the
+  operator's act on the dashboard, up to a ceiling in config. A switch
+  from `plan` to `build` needs Approve again.
+- **Automatic runs are bounded** by the thread's budget at the gateway,
+  by `max_auto_runs` since the operator last wrote, and by progress: no
+  automatic run after a run that committed nothing.
+- **Plan mode only reads.** No Edit, no commits, nothing pushed; what
+  it produces is an answer the operator reads.
+- **Sensitive paths** in a repository's entry flag a pull request that
+  touches the agent's own containment ([the agent on its own
+  code](#the-agent-on-its-own-code)).
 - **Work on it locally** builds its commands and link from the
   allowlist and the validated slug only; no credential of the stack is
   in them, and the clone runs on the operator's machine with the
@@ -576,6 +827,19 @@ lands.
   produces a branch and a draft PR call with the expected body; a
   budget refusal ends in `blocked: budget` with the branch pushed; a
   diff touching `.github/` is refused.
+- **The loop (C3):** a second run starts from the pushed branch and
+  pushes fast-forward only, onto the same pull request; the operator's
+  commits on the branch between runs are kept; each outcome line, a
+  missing one, and one that isn't the last line; automatic continuation
+  stops at the thread's budget, at `max_auto_runs`, and after a run
+  without commits; a key's budget is the smaller of the run's and the
+  thread's remainder; `POST /reply` in every state (409 outside your
+  turn); a switch to `build` goes back to `proposed`; uncommitted work
+  is committed at the end; the thread file holds the operator's
+  messages and the answers, and a later run's prompt frames the
+  answers as earlier reports; the prompt's thread is capped; plan mode
+  has no Edit and pushes nothing; a merged or closed pull request
+  closes the thread.
 - **Security:** from inside the sandbox, a request to a host outside
   the allowlist fails; the engine's environment holds nothing but the
   run key; the vault path is absent; the container has no capabilities
@@ -589,11 +853,30 @@ lands.
 |---|---|
 | **C0** spike | In a throwaway container: Claude Code headless through LiteLLM with a virtual key; streaming JSON output with cost; the tool allowlist holds in headless mode; `max_budget` refusal is visible in the stream. Write-up only; decides the engine flags and the gateway endpoint. |
 | **C1** service + sandbox | **Built 2026-12-07** (scheff-coder pull requests 1–4, hub pull request for the `coding` profile; released as 0.1.0; 0.1.1 fixes Go checks in the sandbox, allows mkdir and reads spend once settled). The `scheff-coder` repository; the three containers (service, sandbox, egress proxy), the internal network, the `coding` compose profile, the deploy's rendering of `coder.json`; `propose`/`approve` API; a run ends in a draft PR or `blocked`. Vault-file proposals only (no form yet). Integration tests with a fake gateway, a fake GitHub and a fake engine. |
-| **C2** coding page | First: *Edit in writer* and *Rename slug* hidden for `kind: coding`, and the dashboard's rename endpoint refuses one (**built 2026-12-09**; the writer itself still opens a coding project by direct link). Then the [coding page](#the-coding-page): the brief (editable while proposed), Run and Result, Approve and Stop, *Work on it locally*; the New coding task form with a base branch; the waiting-for-approval notice; `GET /tasks`, `GET /tasks/{slug}`, `POST /request`, `POST /stop`. Operations and runbook pages. |
-| **C3** questions + housekeeping | Pause-and-ask through the Questions page; the daily reminder (the same n8n workflow or the coder service itself); transcript retention; `done` when the PR is merged or closed (polling); a follow-up prompt on the same branch. |
-| **C4** email | Approval and answers by email through channels C4. |
+| **C2** first changes | **Built 2026-12-09:** *Edit in writer* and *Rename slug* hidden for `kind: coding`, and the dashboard's rename endpoint refuses one (hub pull request 57); the writer refuses to change a coding task, leaves it out of its list, and sends its editor link to the dashboard (scheff-writer pull request 22). The rest of the coding page moves into C3, built around the thread. |
+| **C3** the loop (next) | A task as a thread. In two slices; the first is the point where the loop is usable. |
+| C3a: usable | **Service:** continuation runs on the thread's branch, fast-forward pushes onto one pull request; the outcome line and the house rules for it (ask, or decide and say so; commit before ending); the work-in-progress commit; `thread.md`; `thread_budget_usd` with the key's budget the smaller of the two; automatic continuation within its three bounds; `POST /reply`, `POST /close`, `GET /tasks`, `GET /tasks/{slug}`, `POST /stop`, `POST /request`. **Dashboard:** the coding page (thread, live run, reply box, Approve, Stop, Close); the New coding task form; "N coding tasks are your turn". Usable from a phone over the tailnet; the gap left is that the operator has to look. |
+| C3b | Plan mode; `done` when the pull request is merged or closed (polling); the Questions page; *Work on it locally*; sensitive paths; the housekeeper (transcripts, threads idle 30 days); operations and runbook pages. |
+| **C4** email | Needs the first piece of `scheff-delivery` (channels C2). Out: the your-turn notice, then the question or result itself. In (channels C4): a reply continues the thread; a new task by email, approved by a reply. [Email](#email-c4). |
 | **C5** context | The library in `06_Reference/coding/` (repository notes, playbooks, templates; skills as Markdown); the pickers on the form and the page; context in the run spec, capped, recorded with hashes. |
-| **C6** shape | The Shape conversation: `mode: shape` runs on the sandbox, read-only tools, a key of its own, replies on the page, a draft brief at the end. |
+| **C6** shape (folded) | Folded into plan mode (C3b). The kept-session form comes back only if plan mode is too slow for back-and-forth. |
+
+### What to watch once the loop runs
+
+The first threads are for finding where the edges are and how sharp.
+Measured from the Log and the gateway, not guessed:
+
+- **Re-orientation:** turns and spend before a continuation run's first
+  edit. High numbers argue for resuming the engine's session.
+- **Asking:** how often a run asks rather than decides, and whether
+  the questions were worth the wait. Too many, and the house rules'
+  line moves; too few, and assumptions land in pull requests unread.
+- **Automatic runs:** commits and spend per automatic run, and how
+  often a thread reaches `max_auto_runs`.
+- **Money:** spend per thread against per run, to set the defaults and
+  ceilings.
+- **Waiting:** time in your turn against time working. Until C4, that
+  is mostly how long it takes the operator to look.
 
 ## C0: the spike
 
@@ -720,22 +1003,39 @@ What this settles for C1:
 |---|---|---|
 | 1 | Reuse the research runner? | **Own service, same patterns.** `scheff-coder`: a service and a sandbox; the runner's conventions for status, queue, questions. |
 | 2 | Where it runs | **An isolated container on the server:** internal network, egress proxy with an allowlist, no vault, no secrets, no Docker socket, unprivileged, resource limits, a fresh workspace per run. |
-| 3 | Approval gates | **Approve to start only.** The merge is always the operator's; `main` is protected; no push gate. |
+| 3 | Approval gates | **Approve to start only.** A thread is approved once; the operator's replies continue it within its budget (a switch from plan to build is approved again). The merge is always the operator's; `main` is protected; no push gate. |
 | 4 | How a run ends | **A draft pull request** with summary, tests and open issues; never a merge. |
 | 5 | Engine | **Claude Code headless through LiteLLM**, provider keys and spend in the gateway, tool allowlist enforced by the harness. |
 | 6 | GitHub access | **A GitHub App** on the public repositories: contents and pull requests only; hour-long installation tokens; key in the secrets store. |
 | 7 | Prompts | **Form or vault file, both become a project** in `proposed`; nothing runs before Approve in the dashboard. |
 | 8 | Limits | **A LiteLLM virtual key per run** with `max_budget`, plus a time limit and a turn limit; past any, stop and push what exists. |
-| 9 | Concurrency | **Slots from a setting** (1 to start). A run waiting for an answer keeps its workspace and releases its slot, like a paused research project. |
+| 9 | Concurrency | **Slots from a setting** (1 to start). A thread waiting for the operator holds neither a slot nor a workspace (was: a run waiting for an answer keeps its workspace). |
 | 10 | Growth | **One VM for now;** more capacity is another VM or machine carrying sandboxes, reached by an address from settings (the packages-on-separate-hosts plan). |
 | 11 | Interface | **A coding page in the dashboard, not the writer:** the same project file, Log and API. VS Code stays the editor; work moves by git (a clone or a branch in, a draft pull request out). |
 | 12 | Context | **The operator's Markdown in the vault** (repository notes, playbooks, templates), sent with the run and recorded; skills as Markdown only to start. |
-| 13 | Shaping a brief | **A read-only conversation before approval,** on the sandbox with its own small budget, ending in a draft brief. A run itself stays unattended. |
+| 13 | Shaping a brief | **Plan mode:** a read-only thread, each message a run, the answer the deliverable (was: a live conversation in a kept session). The brief the operator approves stays the gate. |
+| 14 | A task | **A thread of runs on one branch,** with one draft pull request. Each run ends `question`, `done`, `continue` or stopped; all but `continue` come back to the operator, whose reply is the next instruction. |
+| 15 | Memory between runs | **The branch and the thread file,** sent with each run. No engine session and no workspace are kept; resuming the session is the fallback if re-orientation proves costly. |
+| 16 | Running on alone | **On `continue` only,** bounded by the thread's budget at the gateway, `max_auto_runs` since the operator last wrote, and a commit in the run before. |
+| 17 | Its own code | **Allowed.** Changes reach the system only through the operator's merge, release and deploy; sensitive paths mark a pull request that touches the containment. |
+| 18 | Order | **The loop before the rest:** C3 (usable on the dashboard), then C4 (email), then C5 (context). |
 
-Open for review: a *Fork* button on the page, for a repository outside
-the organisation (fork it in, then add it to the allowlist); skills with
-scripts (C5); keeping a Shape conversation (C6); the egress allowlist's
-defaults; the ceiling on a
-run's budget; whether the sandbox image carries every toolchain the
-repositories need (Go, Node, Python) or one image per repository
-family; the name `coding-best` for the model alias.
+Open for review:
+- **A repository that isn't public.** The service would fetch it with
+  an installation token and hand the sandbox a bundle of the branch,
+  so no credential enters the sandbox; the app would be installed on
+  that repository. Its code would go to the model provider, as it does
+  in any session with the engine.
+- **How strong an email is** ([Email](#email-c4)): enough to start a
+  run, or should a new task by email wait for the dashboard's Approve?
+- **The outcome line or structured output:** the engine's structured
+  output, if the pinned version has it, is a firmer contract than a
+  line of text. To check when C3a starts.
+- **Defaults:** `max_auto_runs` (3), the thread budget's default and
+  ceiling, a plan run's slice (1 USD).
+- From before: a *Fork* button for a repository outside the
+  organisation (fork it in, then add it to the allowlist); skills with
+  scripts (C5); the egress allowlist's defaults; the ceiling on a run's
+  budget; one sandbox image with every toolchain (Go, Node, Python) or
+  one per repository family; the name `coding-best` for the model
+  alias.
