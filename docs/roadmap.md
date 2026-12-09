@@ -20,11 +20,14 @@ Open an issue to discuss an item before starting on it.
     connecting a mailbox (S3).
 
   Design: [secrets.md](secrets.md) (accepted; S1–S2c built).
-- **Coding agent.** A coding task is a project: write a prompt, approve
-  it, and a sandboxed agent works it in the repository, runs its tests
-  and opens a draft pull request for you to review and merge. It never
-  merges and never touches `main`. Design: [coding-agent.md](coding-agent.md)
-  (draft).
+- **Coding agent.** A coding task is a conversation: send a message,
+  approve it, and a sandboxed agent works it in the repository on a
+  branch of its own, runs its tests and opens a draft pull request. It
+  keeps going until it is done or needs you, then comes back with a
+  result or a question; your reply sends it on. It never merges and
+  never touches `main`. Built: the service and sandbox (C1). Next: the
+  loop on the dashboard (C3), then email (C4). Design:
+  [coding-agent.md](coding-agent.md).
 - **Lists that update in place, pages that fit a phone.** Every list
   action changes its own row or section without reloading the page,
   and every page fits a phone screen. Done for the dashboard, the
