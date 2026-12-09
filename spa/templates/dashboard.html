@@ -132,6 +132,16 @@
         }
         .questions-waiting a { color: var(--color-accent-hover); font-weight: 600; text-decoration: none; }
         .questions-waiting a:hover { text-decoration: underline; }
+        /* Coding tasks waiting on the operator (C3a): the same dot, then
+           one line per task, oldest first. */
+        .coding-waiting { margin: var(--space-4) 0 0; }
+        .coding-waiting p { margin: 0; font-weight: 600; color: var(--color-accent-hover); }
+        .coding-waiting ul { list-style: none; margin: var(--space-1) 0 0; padding: 0 0 0 calc(0.5rem + var(--space-2)); }
+        .coding-waiting li { margin: var(--space-1) 0; overflow-wrap: anywhere; }
+        .coding-waiting li a { color: var(--color-primary); font-weight: 600; text-decoration: none; }
+        .coding-waiting li a:hover { color: var(--color-accent-hover); text-decoration: underline; }
+        .coding-waiting li span { font-family: var(--font-mono); font-size: 0.78rem; color: var(--color-text-muted); margin-left: var(--space-2); }
+        @media (max-width: 600px) { .coding-waiting li a { display: inline-block; padding: 8px 0; } }
 
         /* Section heading — small caps, quiet. */
         h2.section {
@@ -333,6 +343,15 @@
             <div id="dash-refresh-result" aria-live="polite"></div>
             {{if .QuestionsWaiting}}
             <p class="questions-waiting"><a href="/questions">{{.QuestionsWaiting}} research project{{if ne .QuestionsWaiting 1}}s{{end}} waiting for your answers&nbsp;→</a></p>
+            {{end}}
+            {{if .CodingWaiting}}
+            <div class="coding-waiting">
+                <p class="questions-waiting">{{len .CodingWaiting}} coding task{{if ne (len .CodingWaiting) 1}}s are{{else}} is{{end}} your turn</p>
+                <ul>
+                    {{range .CodingWaiting}}<li><a href="/project?slug={{.Slug}}">{{if .Title}}{{.Title}}{{else}}{{.Slug}}{{end}}</a><span>{{.What}}{{if .Since}} · since {{.Since}}{{end}}</span></li>
+                    {{end}}
+                </ul>
+            </div>
             {{end}}
         </section>
         {{/* After a regenerate, fetch this page again and swap in the

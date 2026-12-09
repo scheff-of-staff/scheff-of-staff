@@ -57,6 +57,12 @@ own checks, and the service pushes `coder/<slug>` and opens a **draft
 pull request**. Never `main`, never a merge. Budget, time, tools and
 network are limited outside the model.
 
+A task is a thread: you propose it on the dashboard (*Projects → New
+coding task*) and approve it on its page; it works run after run until
+it has a question, a result or a reason it stopped, and your reply on
+the same page sends it on, on the same branch. The dashboard says when
+a task is your turn.
+
 - Design and security model: [docs/coding-agent.md](docs/coding-agent.md)
 - Setting it up: [docs/operations.md, "Coding agent"](docs/operations.md#coding-agent)
 

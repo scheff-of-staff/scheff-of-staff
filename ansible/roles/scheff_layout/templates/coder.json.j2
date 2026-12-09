@@ -7,7 +7,12 @@
          base: main
          check: ["make check"]
          allow: ["go test", "go build"]   # optional: more commands it may run
-   Budgets are USD, time limits minutes; max_runs is 1 to 4. #}
+   Budgets are USD, time limits minutes; max_runs is 1 to 4.
+   A thread (scheff-coder 0.2.0) has a budget of its own; these render
+   only when set, so an older image pinned in settings still starts:
+     scheff_coder_default_thread_budget_usd: 15   # "default_thread_budget_usd"
+     scheff_coder_thread_budget_ceiling_usd: 40   # "thread_budget_ceiling_usd"
+     scheff_coder_max_auto_runs: 3                # "max_auto_runs" #}
 {
   "repos": {{ (scheff_coder_repos | default([])) | to_json }},
   "model": {{ (scheff_coder_model | default('coding-best')) | to_json }},
@@ -19,4 +24,14 @@
   "max_turns": {{ scheff_coder_max_turns | default(200) | int }},
   "max_files_changed": {{ scheff_coder_max_files_changed | default(200) | int }},
   "deny_paths": {{ (scheff_coder_deny_paths | default(['.github/**', '*.pem', '*.key', '.env*'])) | to_json }}
+{%- if scheff_coder_default_thread_budget_usd is defined %},
+  "default_thread_budget_usd": {{ scheff_coder_default_thread_budget_usd }}
+{%- endif %}
+{%- if scheff_coder_thread_budget_ceiling_usd is defined %},
+  "thread_budget_ceiling_usd": {{ scheff_coder_thread_budget_ceiling_usd }}
+{%- endif %}
+{%- if scheff_coder_max_auto_runs is defined %},
+  "max_auto_runs": {{ scheff_coder_max_auto_runs | int }}
+{%- endif %}
+
 }

@@ -23,6 +23,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/scheff-of-staff/scheff-of-staff/spa/coder"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/llm"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/qdrant"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/render"
@@ -148,6 +149,15 @@ func main() {
 	} else {
 		log.Print("warn: RUNNER_ANSWER_TOKEN not set; the Questions page can't reach the research runner")
 	}
+	// C3a: the coding page talks to scheff-coder with the dashboard's
+	// token, never the service's own. The repository names feed the New
+	// coding task form; the service checks its allowlist either way.
+	if tok := os.Getenv("CODER_DASHBOARD_TOKEN"); tok != "" {
+		app.coder = coder.New(envOr("SCHEFF_CODER_URL", "http://scheff-coder:8080"), tok)
+		app.coderRepos = coderRepos(os.Getenv("SCHEFF_CODER_REPOS"))
+	} else {
+		log.Print("warn: CODER_DASHBOARD_TOKEN not set; coding tasks show as plain projects and New coding task is off")
+	}
 	mux := app.routes()
 
 	srv := &http.Server{
@@ -194,6 +204,22 @@ type app struct {
 	// runner is the questions client for scheff-runner (R4), holding the
 	// answer-only token. nil when RUNNER_ANSWER_TOKEN isn't set.
 	runner *runner.Client
+	// coder is scheff-coder's client with the dashboard's token (C3a);
+	// nil when CODER_DASHBOARD_TOKEN isn't set. coderRepos are the
+	// allowlist's names for the New coding task form.
+	coder      *coder.Client
+	coderRepos []string
+}
+
+// coderRepos reads SCHEFF_CODER_REPOS: owner/name, comma-separated.
+func coderRepos(s string) []string {
+	var out []string
+	for _, r := range strings.Split(s, ",") {
+		if r = strings.TrimSpace(r); validRepoName.MatchString(r) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 func newApp(vaultPath, n8nBase, captureTok, briefTok, resolveTok, updateTok, projectUpdateTok, projectRenameTok,
@@ -255,6 +281,7 @@ func (a *app) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/update-project", a.handleUpdateProject)
 	mux.HandleFunc("POST /api/rename-project", a.handleRenameProject)
 	mux.HandleFunc("GET /api/attachment", a.handleAttachment)
+	a.codingRoutes(mux)
 
 	return mux
 }
@@ -295,6 +322,10 @@ type pageData struct {
 	// answers (research_status: awaiting-input); the dashboard links
 	// them to /questions.
 	QuestionsWaiting int
+
+	// CodingWaiting lists coding tasks waiting on the operator (C3a),
+	// oldest first, read from the vault.
+	CodingWaiting []codingWaiting
 
 	// HousekeeperLine is the runner housekeeper's last run, in words
 	// (H0); empty when it's off or the runner isn't reachable.
@@ -369,6 +400,7 @@ func (a *app) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		data.LatestBriefPath = brief.RelPath
 	}
 	data.QuestionsWaiting = a.countAwaiting()
+	data.CodingWaiting = a.codingWaitingList()
 	data.HousekeeperLine = a.housekeeperSummary(r)
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -515,6 +547,10 @@ func (a *app) handleProject(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Printf("load project %q: %v", slug, err)
 		http.Error(w, "project not found", http.StatusNotFound)
+		return
+	}
+	if a.coder != nil && isCodingProject(body.FrontMatter) {
+		a.renderCodingPage(w, r, slug, body)
 		return
 	}
 	html, err := render.MarkdownForArticle(body.Markdown, slug)
@@ -757,7 +793,9 @@ func (a *app) handleProjectsIndex(w http.ResponseWriter, r *http.Request) {
 	data := struct {
 		Active, Paused, Done, Archived []vault.ProjectMeta
 		ResearchEnabled                bool
-	}{active, paused, done, archived, a.forwarder.ResearchCreateToken != ""}
+		CodingEnabled                  bool
+		CodingRepos                    []string
+	}{active, paused, done, archived, a.forwarder.ResearchCreateToken != "", a.coder != nil, a.coderRepos}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	if err := a.templates.ExecuteTemplate(w, "projects.html", data); err != nil {
