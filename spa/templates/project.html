@@ -660,6 +660,9 @@
             </section>
             {{end}}
             <div class="markdown-body">{{.HTML}}</div>
+            {{if .Coding}}
+            <p class="writing-mode-link">This is a coding task: its request is the record of what ran, and its name is tied to the agent's branch (<code>coder/{{.Slug}}</code>), so it isn't edited in the writer or renamed. Its work is reviewed in the pull request.</p>
+            {{else}}
             {{if writerURL}}<p class="writing-mode-link"><a href="{{writerURL}}/article?slug={{.Slug}}" title="Edit this project's body in the writer: Markdown editor with live preview, Transform, writing-assistant chat, sources and revision history.">✎ Edit in writer ↗</a></p>{{end}}
             <details class="rename-slug" title="Rename this project's slug. Atomically renames the file, its revisions dir, and rewrites project references in every capture.">
                 <summary>Rename slug</summary>
@@ -678,6 +681,7 @@
                     <p class="hint">Renames the project file, its revisions directory, and rewrites <code>project_resolved</code> / <code>project_suggestion_slug</code> in every capture that references the current slug. Redirects to the new URL on success.</p>
                 </form>
             </details>
+            {{end}}
         </section>
 
         {{/* The project's status badge and select. A change swaps this

@@ -541,6 +541,9 @@ func (a *app) handleProject(w http.ResponseWriter, r *http.Request) {
 		// template renders the research panel (state, level, budget,
 		// directive, seeds) above the body when set.
 		Research *vault.ResearchInfo
+		// Coding marks a kind: coding project: no writer link and no
+		// rename (docs/coding-agent.md, "The coding page").
+		Coding bool
 	}{
 		Slug:     slug,
 		Title:    body.Title,
@@ -550,6 +553,7 @@ func (a *app) handleProject(w http.ResponseWriter, r *http.Request) {
 		Parked:   toListViews(buckets.Parked),
 		Done:     toListViews(buckets.Done),
 		Research: vault.ResearchFromFrontMatter(body.FrontMatter),
+		Coding:   isCodingProject(body.FrontMatter),
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -1267,6 +1271,12 @@ func (a *app) handleUpdateProject(w http.ResponseWriter, r *http.Request) {
 	}, "status-result")
 }
 
+// isCodingProject reports a kind: coding project: a task for the coding
+// agent, whose request is the record of what ran and whose slug names
+// the agent's branch (coder/<slug>). It is neither edited in the writer
+// nor renamed (docs/coding-agent.md, "The coding page").
+func isCodingProject(fm map[string]any) bool { return vault.ProjectKind(fm) == "coding" }
+
 // handleArticleRedirect sends the old /article?slug=… editor URL to the
 // same piece in scheff-writer, so bookmarks keep working. The slug is
 // validated before it goes into the Location header.
@@ -1314,6 +1324,12 @@ func (a *app) handleRenameProject(w http.ResponseWriter, r *http.Request) {
 	}
 	if oldSlug == newSlug {
 		writeFragmentError(w, "New slug is the same as the current slug.")
+		return
+	}
+	// The page hides Rename slug for a coding task; the endpoint refuses
+	// it too, so a hand-made request can't cut a project from its branch.
+	if body, err := a.scanner.LoadProject(oldSlug); err == nil && isCodingProject(body.FrontMatter) {
+		writeFragmentError(w, "A coding task can't be renamed: its name is tied to the agent's branch (coder/"+oldSlug+") and its run.")
 		return
 	}
 

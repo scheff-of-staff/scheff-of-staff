@@ -183,6 +183,9 @@
                 Project bodies are edited in the writer: <strong>✎ Edit in writer ↗</strong> on the project page opens it. Your edits replace the body <em>above</em> the literal <code>## Log</code> heading. The Log section — where the system auto-appends a bullet for every linked capture — is preserved verbatim on save.
             </p>
             <p>
+                Coding tasks are the exception. Their request is the record of what the coding agent ran, and their name is tied to its branch (<code>coder/&lt;slug&gt;</code>), so their page has no <strong>Edit in writer</strong> link and no <strong>Rename slug</strong>; the dashboard refuses a rename of one. Their work is reviewed in the pull request.
+            </p>
+            <p>
                 Don't write <code>## Log</code> as a sub-heading inside your editable body; the workflow will split on the first occurrence and the rest will end up in the preserved-log half.
             </p>
         </section>
