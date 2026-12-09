@@ -460,7 +460,11 @@ them. Setting it up, once:
    (60 / 120), `scheff_coder_max_runs` (1), `scheff_coder_max_turns`
    (200), `scheff_coder_max_files_changed` (200),
    `scheff_coder_deny_paths`, `scheff_coder_egress_allow`,
-   `scheff_coder_engine_version`. Then `make deploy`.
+   `scheff_coder_engine_version`; for a thread (all its runs together),
+   `scheff_coder_default_thread_budget_usd` /
+   `_thread_budget_ceiling_usd` (the service's defaults when unset) and
+   `scheff_coder_max_auto_runs` (3: runs it starts on its own, in a row,
+   before it comes back to you). Then `make deploy`.
 4. **The gateway.** The coding aliases are Anthropic models: the
    `anthropic` credential must be set (`make litellm-credentials NAME=anthropic`),
    and the deploy's new `config/litellm/config.yaml` needs
@@ -473,8 +477,33 @@ them. Setting it up, once:
    `/healthz` (`runs` on, the sandbox's engine version and slots) and
    the proxy's counts.
 
-**A task** (until the dashboard form, C2): on the server,
-`make coder-task`. It asks for a title, opens your editor (`$VISUAL`,
+**A task, on the dashboard.** *Projects → New coding task*: a title,
+the repository (from the allowlist), the base branch, the brief (what
+to change and how you'll know it's done, 20 to 4000 characters), the
+budget per run and for the whole thread, and the time per run. Propose
+leaves it `proposed` and links to its page. The coding page is where
+the task lives:
+
+- **Proposed:** the brief is editable (Save); **Approve** (with a
+  confirmation) saves an edited brief first, then queues the run;
+  **Drop** closes it unrun.
+- **Running:** the thread so far and, at the bottom, the live run:
+  elapsed time, turns, tool calls, refused calls, updated every few
+  seconds. **Stop** ends the run as at a limit (`blocked: stopped`,
+  its commits pushed).
+- **Your turn** (a question, a result, a stop, a failure): each run's
+  answer, marked as model output, with its outcome, commits, checks and
+  spend beneath. **Send** a reply to queue the next run on the same
+  branch, optionally with a larger thread budget; **Close** ends the
+  thread. The draft pull request is linked in the header once the first
+  run ends `done` with its checks passing.
+
+The dashboard says how many coding tasks are your turn, oldest first.
+If the service isn't up (`make coding-up`), the page says so and shows
+the vault's copy of the brief. Without `CODER_DASHBOARD_TOKEN` in
+`secrets.env` the page and the form are off.
+
+**A task, from the server:** `make coder-task`. It asks for a title, opens your editor (`$VISUAL`,
 `$EDITOR`, nano or vi) for the request — what to change and how you'll
 know it's done, 20 to 4000 bytes — proposes it through the service
 (which checks the allowlist and the budget and time ceilings) and

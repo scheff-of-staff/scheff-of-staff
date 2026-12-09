@@ -1,8 +1,9 @@
 # Coding agent (design)
 
-Status: C0 and C1 are **built and released** (scheff-coder 0.1.x), and
-the first C2 changes are built. C3, [the loop](#the-loop), is next; the
-rest is design. The decisions are in [Decisions](#decisions) and the
+Status: C0 and C1 are **built and released** (scheff-coder 0.1.x), the
+first C2 changes are built, and C3a, the usable half of
+[the loop](#the-loop), is built (scheff-coder 0.2.0 and the dashboard's
+coding page). C3b is next; the rest is design. The decisions are in [Decisions](#decisions) and the
 build phases at the end ([Phases](#phases)).
 
 A coding task is a project in the vault, like a research request, and
@@ -111,8 +112,9 @@ or by the pull request.
   `coder/<slug>`. The first run starts it from `base`. Each later run
   clones the branch as pushed, so it starts where the last one stopped,
   including anything the operator pushed to it from VS Code in
-  between. The first run with commits opens the draft pull request and
-  later runs add commits to it. Pushes are fast-forward only, never
+  between. The first run that ends `done` with its checks passing opens
+  the draft pull request; later runs add commits to it and comment
+  their answer on it. Pushes are fast-forward only, never
   forced.
 - **How a run ends.** The house rules ask the engine to end its final
   answer with one outcome on a line of its own:
@@ -585,7 +587,10 @@ Around the page:
   slug (for a coding task, `POST /reply`).
 - **Tokens:** the dashboard holds `CODER_DASHBOARD_TOKEN`, accepted on
   the routes marked *dashboard token* in the [Service API](#service-api).
-  Nothing else is reachable from the dashboard. The sandbox has no
+  Nothing else is reachable from the dashboard. Its POST routes for the
+  page refuse cross-site requests, and the page's Content Security
+  Policy lets nothing in model output load or run (no outside images,
+  no scripts but the dashboard's own). The sandbox has no
   inbound route from anywhere but the service.
 
 From C4, the same thread by email ([Email](#email-c4)). The service's
@@ -855,7 +860,7 @@ lands.
 | **C1** service + sandbox | **Built 2026-12-07** (scheff-coder pull requests 1–4, hub pull request for the `coding` profile; released as 0.1.0; 0.1.1 fixes Go checks in the sandbox, allows mkdir and reads spend once settled). The `scheff-coder` repository; the three containers (service, sandbox, egress proxy), the internal network, the `coding` compose profile, the deploy's rendering of `coder.json`; `propose`/`approve` API; a run ends in a draft PR or `blocked`. Vault-file proposals only (no form yet). Integration tests with a fake gateway, a fake GitHub and a fake engine. |
 | **C2** first changes | **Built 2026-12-09:** *Edit in writer* and *Rename slug* hidden for `kind: coding`, and the dashboard's rename endpoint refuses one (hub pull request 57); the writer refuses to change a coding task, leaves it out of its list, and sends its editor link to the dashboard (scheff-writer pull request 22). The rest of the coding page moves into C3, built around the thread. |
 | **C3** the loop (next) | A task as a thread. In two slices; the first is the point where the loop is usable. |
-| C3a: usable | **Service:** continuation runs on the thread's branch, fast-forward pushes onto one pull request; the outcome line and the house rules for it (ask, or decide and say so; commit before ending); the work-in-progress commit; `thread.md`; `thread_budget_usd` with the key's budget the smaller of the two; automatic continuation within its three bounds; `POST /reply`, `POST /close`, `GET /tasks`, `GET /tasks/{slug}`, `POST /stop`, `POST /request`. **Dashboard:** the coding page (thread, live run, reply box, Approve, Stop, Close); the New coding task form; "N coding tasks are your turn". Usable from a phone over the tailnet; the gap left is that the operator has to look. |
+| C3a: usable | **Built 2026-12-09:** scheff-coder pull requests 8–12, released as 0.2.0; the dashboard's coding page and form (hub pull request for the coding page). Not yet: the reply's mode (plan mode is C3b), *Work on it locally*. **Service:** continuation runs on the thread's branch, fast-forward pushes onto one pull request; the outcome line and the house rules for it (ask, or decide and say so; commit before ending); the work-in-progress commit; `thread.md`; `thread_budget_usd` with the key's budget the smaller of the two; automatic continuation within its three bounds; `POST /reply`, `POST /close`, `GET /tasks`, `GET /tasks/{slug}`, `POST /stop`, `POST /request`. **Dashboard:** the coding page (thread, live run, reply box, Approve, Stop, Close); the New coding task form; "N coding tasks are your turn". Usable from a phone over the tailnet; the gap left is that the operator has to look. |
 | C3b | Plan mode; `done` when the pull request is merged or closed (polling); the Questions page; *Work on it locally*; sensitive paths; the housekeeper (transcripts, threads idle 30 days); operations and runbook pages. |
 | **C4** email | Needs the first piece of `scheff-delivery` (channels C2). Out: the your-turn notice, then the question or result itself. In (channels C4): a reply continues the thread; a new task by email, approved by a reply. [Email](#email-c4). |
 | **C5** context | The library in `06_Reference/coding/` (repository notes, playbooks, templates; skills as Markdown); the pickers on the form and the page; context in the run spec, capped, recorded with hashes. |

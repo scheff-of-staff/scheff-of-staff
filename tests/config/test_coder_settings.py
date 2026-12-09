@@ -60,11 +60,26 @@ def test_settings_carry_through(tmp_path):
     assert s["deny_paths"] == [".github/**", "*.pem"] and s["model"] == "claude-best"
 
 
+# The thread's settings (scheff-coder 0.2.0). Rendered only when set, so
+# an older image pinned in settings still starts (it refuses keys it
+# doesn't know); the service's own defaults apply otherwise.
+THREAD_KEYS = {"default_thread_budget_usd", "thread_budget_ceiling_usd", "max_auto_runs"}
+
+
+@needs_ansible
+def test_thread_settings_render_only_when_set(tmp_path):
+    assert not set(render(tmp_path)) & THREAD_KEYS
+    s = render(tmp_path, scheff_coder_default_thread_budget_usd=15, scheff_coder_thread_budget_ceiling_usd=40,
+               scheff_coder_max_auto_runs=2)
+    assert set(s) == KEYS | THREAD_KEYS
+    assert (s["default_thread_budget_usd"], s["thread_budget_ceiling_usd"], s["max_auto_runs"]) == (15, 40, 2)
+
+
 def test_the_example_settings_name_the_keys():
     """The template's header shows the operator how to set the allowlist."""
     text = TEMPLATE.read_text()
     assert "scheff_coder_repos:" in text and "check:" in text
-    for key in KEYS:
+    for key in KEYS | THREAD_KEYS:
         assert f'"{key}"' in text, key
 
 

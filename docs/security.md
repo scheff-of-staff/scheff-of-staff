@@ -271,14 +271,29 @@ the egress proxy.
 - **The engine cannot push.** The clone's remote is removed before the
   engine starts; results leave as a git bundle the service applies onto
   a fresh clone of the base and inspects.
-- **Nothing starts without approval.** A proposal (form, later;
-  `make coder-task` or a vault file, now) is `proposed`; only
-  `approved` runs, and the approval is the operator's: `make coder-task`
-  asks before it approves (`YES=1` skips the question) and, without a
-  terminal, leaves the task proposed. The script runs on the server
+- **Nothing starts without approval.** A proposal (the dashboard's
+  form, `make coder-task` or a vault file) is `proposed`; only
+  `approved` runs, and the approval is the operator's: Approve on the
+  coding page (with a confirmation), or `make coder-task`, which asks
+  before it approves (`YES=1` skips the question) and, without a
+  terminal, leaves the task proposed. A reply queues the next run of a
+  thread the operator already approved; runs the agent starts on its
+  own stop after `max_auto_runs` in a row and within the thread's
+  budget. The script runs on the server
   only, reads `CODER_DASHBOARD_TOKEN` from `secrets.env` (0600) and sends
   it in a header to the service's address on `scheff-net`, never on a
   command line; the service still publishes no port.
+- **The coding page.** The dashboard holds `CODER_DASHBOARD_TOKEN`
+  (never the service's own token or the App's key) and calls the
+  service server-side; the browser never sees the token. Its POST
+  routes refuse cross-site requests (Go's cross-origin protection), so
+  a page elsewhere cannot approve, reply or close through the
+  operator's browser. The thread shows model output rendered from
+  Markdown with raw HTML escaped and unsafe links dropped, under a
+  Content Security Policy for that page (`default-src 'self'`, no
+  outside images, no scripts but the dashboard's own): a run's answer
+  cannot load a URL that carries repository content out, or run
+  anything. Errors name the step, never the service's answer body.
 - **Deny paths.** The service refuses to push a diff touching
   `.github/**`, `*.pem`, `*.key` or `.env*` (a pull request's CI runs
   with the repository's secrets), or more than `max_files_changed`

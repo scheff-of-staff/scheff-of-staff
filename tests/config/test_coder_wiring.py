@@ -100,7 +100,10 @@ def test_credentials_stay_where_they_belong(compose_doc: dict[str, Any], coding:
         env = _env(svc)
         if name != "scheff-coder":
             assert "CODER_GITHUB_APP_KEY" not in str(env.values()), f"{name} gets the GitHub App key"
-            assert "CODER_TOKEN" not in str(env.values()) and "CODER_DASHBOARD_TOKEN" not in str(env.values()), f"{name} gets the service's tokens"
+            assert "CODER_TOKEN" not in str(env.values()), f"{name} gets the service's own token"
+        if name not in ("scheff-coder", "spa"):
+            # The dashboard holds its own token since the coding page (C3a).
+            assert "CODER_DASHBOARD_TOKEN" not in str(env.values()), f"{name} gets the dashboard's token"
         if name not in ("scheff-coder", "scheff-coder-sandbox"):
             assert "CODER_SANDBOX_TOKEN" not in str(env.values()), f"{name} gets the sandbox token"
     assert not any(k.startswith("GITHUB") or "LITELLM" in k for k in sandbox), "the sandbox holds no credential of its own"
@@ -122,8 +125,32 @@ def test_the_deploy_renders_the_settings_and_the_data_dir(repo_root: pathlib.Pat
     defaults = (repo_root / "ansible/roles/scheff_layout/defaults/main.yml").read_text()
     assert "\n  - coder\n" in defaults, "data/coder must be pre-created as uid 1000 for the sandbox's transcripts"
     env = (repo_root / "ansible/roles/scheff_layout/templates/env.j2").read_text()
-    for key in ("CODER_IMAGE_TAG", "CODER_ENGINE_VERSION", "CODER_MAX_RUNS", "CODER_EGRESS_ALLOW", "CODER_GITHUB_APP_ID", "CODER_GITHUB_INSTALLATION_ID"):
+    for key in ("CODER_IMAGE_TAG", "CODER_ENGINE_VERSION", "CODER_MAX_RUNS", "CODER_EGRESS_ALLOW", "CODER_GITHUB_APP_ID",
+                "CODER_GITHUB_INSTALLATION_ID", "CODER_REPOS"):
         assert f"\n{key}=" in env, f"env.j2 does not render {key}"
+
+
+def test_the_dashboard_reaches_the_service(compose_doc: dict[str, Any], coding: dict[str, dict[str, Any]]) -> None:
+    """The coding page (C3a) talks to the service with the dashboard's
+    token: list, propose, approve, reply, stop, close. The token is
+    optional (the page is off without it) and the SPA stays outside the
+    coding profile, so the dashboard works with the profile down."""
+    spa = compose_doc["services"]["spa"]
+    env = _env(spa)
+    assert env["SCHEFF_CODER_URL"] == "http://scheff-coder:8080"
+    assert env["CODER_DASHBOARD_TOKEN"] == "${CODER_DASHBOARD_TOKEN:-}", "unset means the coding page is off, not an error"
+    assert env["SCHEFF_CODER_REPOS"] == "${CODER_REPOS:-}", "the new-task form offers the allowlisted repositories"
+    assert not spa.get("profiles"), "the dashboard runs without the coding profile"
+    assert "scheff-net" in spa["networks"] and "scheff-net" in coding["scheff-coder"]["networks"]
+
+
+def test_the_images_are_the_loop(repo_root: pathlib.Path, coding: dict[str, dict[str, Any]]) -> None:
+    """The coding page calls the thread API (reply, close, stop, one task
+    with its thread), which scheff-coder has from 0.2.0."""
+    for name, svc in coding.items():
+        assert svc["image"].endswith(":${CODER_IMAGE_TAG:-0.2.0}"), name
+    env = (repo_root / "ansible/roles/scheff_layout/templates/env.j2").read_text()
+    assert "CODER_IMAGE_TAG={{ scheff_coder_image_tag | default('0.2.0') }}" in env
 
 
 def test_the_model_aliases_exist(repo_root: pathlib.Path) -> None:

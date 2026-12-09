@@ -325,6 +325,15 @@ services:
       # answering; everything else works.
       SCHEFF_RUNNER_URL: "http://scheff-runner:8080"
       RUNNER_ANSWER_TOKEN: ${RUNNER_ANSWER_TOKEN}
+      # C3a coding page: a coding task's thread, the reply box, and the
+      # new-task form, through the coding service with the dashboard's
+      # own token (never the service's). Unset: project pages show the
+      # vault copy and the form is hidden. With the coding profile down
+      # the page says the service isn't answering.
+      SCHEFF_CODER_URL: "http://scheff-coder:8080"
+      CODER_DASHBOARD_TOKEN: ${CODER_DASHBOARD_TOKEN:-}
+      # The allowlisted repositories, for the new-task form's picker.
+      SCHEFF_CODER_REPOS: ${CODER_REPOS:-}
       # Vector store URL (RAG Layer 1). Internal docker DNS; no auth.
       SCHEFF_QDRANT_URL: "http://qdrant:6333"
       # LiteLLM on the same docker network: the SPA embeds semantic-
@@ -596,7 +605,7 @@ services:
   # reaches LiteLLM, the service and the proxy, nothing else in the
   # stack and nothing outside. No container here has the Docker socket.
   scheff-coder:
-    image: ghcr.io/scheff-of-staff/scheff-coder:${CODER_IMAGE_TAG:-0.1.2}
+    image: ghcr.io/scheff-of-staff/scheff-coder:${CODER_IMAGE_TAG:-0.2.0}
     container_name: scheff-coder
     profiles: ["coding"]
     restart: unless-stopped
@@ -658,7 +667,7 @@ services:
     mem_limit: 256m
 
   scheff-coder-sandbox:
-    image: ghcr.io/scheff-of-staff/scheff-coder-sandbox:${CODER_IMAGE_TAG:-0.1.2}
+    image: ghcr.io/scheff-of-staff/scheff-coder-sandbox:${CODER_IMAGE_TAG:-0.2.0}
     container_name: scheff-coder-sandbox
     profiles: ["coding"]
     restart: unless-stopped
@@ -713,7 +722,7 @@ services:
     mem_limit: 4g
 
   scheff-coder-egress:
-    image: ghcr.io/scheff-of-staff/scheff-coder-egress:${CODER_IMAGE_TAG:-0.1.2}
+    image: ghcr.io/scheff-of-staff/scheff-coder-egress:${CODER_IMAGE_TAG:-0.2.0}
     container_name: scheff-coder-egress
     profiles: ["coding"]
     restart: unless-stopped
