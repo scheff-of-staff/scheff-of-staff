@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{.Title}} — Scheff of Staff</title>
+    <link rel="icon" href="/static/favicon.png">
+    <link rel="stylesheet" href="/static/tokens.css">
+    <style>
+        body {
+            font-family: var(--font-sans);
+            background: var(--color-page-bg);
+            color: var(--color-text-main);
+            margin: 0;
+            min-height: 100vh;
+            line-height: 1.55;
+        }
+        header.site {
+            background: var(--color-nav-bg);
+            color: var(--color-nav-text);
+            padding: var(--space-4) var(--space-6);
+            display: flex;
+            align-items: center;
+            gap: var(--space-4);
+        }
+        header.site img.logo { width: 36px; height: 36px; display: block; }
+        header.site h1 { font-size: 1.125rem; font-weight: var(--font-weight-heading); margin: 0; letter-spacing: 0.01em; }
+        header.site nav { margin-left: auto; display: flex; gap: var(--space-4); font-size: 0.9rem; }
+        header.site nav a { color: var(--color-nav-text); text-decoration: none; opacity: 0.85; }
+        header.site nav a:hover { opacity: 1; text-decoration: underline; }
+        header.site nav a.current { opacity: 1; border-bottom: 2px solid var(--color-accent); padding-bottom: 2px; }
+
+        main { max-width: var(--layout-max-content); margin: 0 auto; padding: var(--space-8) var(--space-6) var(--space-12); }
+        .breadcrumb { font-size: 0.9rem; color: var(--color-text-muted); margin: 0 0 var(--space-4); }
+        .breadcrumb a { color: var(--color-accent-hover); text-decoration: none; }
+        .breadcrumb a:hover { text-decoration: underline; }
+        .project-slug { font-family: var(--font-mono); font-size: 0.85rem; }
+
+        section.card {
+            background: var(--color-card-bg);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-md);
+            padding: var(--space-6) var(--space-8);
+            box-shadow: var(--shadow-card);
+        }
+        .card-header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: var(--space-3); }
+        .card-header h2 {
+            font-family: var(--font-display);
+            font-size: 1.8rem;
+            font-weight: 500;
+            line-height: 1.15;
+            letter-spacing: -0.015em;
+            color: var(--color-primary);
+            margin: 0;
+            text-wrap: balance;
+        }
+
+        /* The task's state, top right. On the operator's turn it takes the
+           accent outline (the page's one orange fill is the Send button). */
+        .coding-state {
+            font-size: 0.8rem;
+            padding: 0.2em 0.75em;
+            border-radius: var(--radius-full);
+            border: 1px solid var(--color-border);
+            background: var(--color-bg-base);
+            color: var(--color-text-muted);
+            white-space: nowrap;
+        }
+        .coding-state.yours { border-color: var(--color-accent); color: var(--color-accent-hover); font-weight: 600; }
+        .coding-state.running { border-color: #2563eb; color: #2563eb; }
+
+        /* Where the work is: repository, runs, money, pull request. */
+        .coding-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--space-1) var(--space-4);
+            margin: var(--space-3) 0 0;
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            color: var(--color-text-muted);
+        }
+        .coding-meta a { color: var(--color-primary); text-decoration: none; }
+        .coding-meta a:hover { color: var(--color-accent-hover); text-decoration: underline; }
+        .coding-meta .pr { font-weight: 600; }
+        .coding-note {
+            margin: var(--space-4) 0 0;
+            padding: var(--space-2) var(--space-3);
+            border-radius: var(--radius-sm);
+            background: var(--color-bg-sec);
+            color: var(--color-primary);
+            font-size: 0.9rem;
+        }
+
+        /* The thread: one rule down the left, a node per entry. The node
+           carries the entry's voice and outcome (navy for the operator,
+           green done, amber a question, blue going on, grey stopped);
+           the last node pulses while a run works. Nodes are state, not
+           decoration: read down the rule and the thread's history shows. */
+        ol.thread { list-style: none; margin: var(--space-8) 0 0; padding: 0; position: relative; }
+        ol.thread::before {
+            content: "";
+            position: absolute;
+            left: 5px; top: 0.6em; bottom: var(--space-6);
+            width: 1px;
+            background: var(--color-border);
+        }
+        ol.thread > li { position: relative; padding: 0 0 var(--space-6) var(--space-8); min-width: 0; }
+        ol.thread > li::before {
+            content: "";
+            position: absolute;
+            left: 0; top: 0.35em;
+            width: 11px; height: 11px;
+            box-sizing: border-box;
+            border-radius: var(--radius-full);
+            border: 2px solid var(--color-text-muted);
+            background: var(--color-bg-base);
+        }
+        ol.thread > li.operator::before { border-color: var(--color-primary); background: var(--color-primary); }
+        ol.thread > li.done::before { border-color: #16a34a; background: #16a34a; }
+        ol.thread > li.question::before { border-color: #d97706; background: #d97706; }
+        ol.thread > li.continue::before { border-color: #2563eb; background: #2563eb; }
+        ol.thread > li.stopped::before { border-color: var(--color-text-muted); background: var(--color-text-muted); }
+
+        .entry-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            gap: var(--space-1) var(--space-3);
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            color: var(--color-text-muted);
+        }
+        .entry-head .who { color: var(--color-primary); font-weight: 600; }
+        /* The outcome's colour is on its node; the word stays navy, since
+           the state greens and ambers are too light for small text. */
+        .entry-head .outcome { font-weight: 600; color: var(--color-primary); }
+        .entry-head .model { margin-left: auto; }
+        .entry-body { margin-top: var(--space-2); max-width: 72ch; overflow-wrap: anywhere; }
+        li.operator .entry-body {
+            background: var(--color-bg-sec);
+            border-radius: var(--radius-sm);
+            padding: var(--space-2) var(--space-4);
+        }
+        .entry-body > :first-child { margin-top: 0; }
+        .entry-body > :last-child { margin-bottom: 0; }
+        .entry-body p { margin: var(--space-2) 0; }
+        .entry-body h1, .entry-body h2, .entry-body h3, .entry-body h4 {
+            font-size: 1rem;
+            font-weight: 600;
+            color: var(--color-primary);
+            margin: var(--space-4) 0 var(--space-1);
+        }
+        .entry-body ul, .entry-body ol { padding-left: 1.4em; margin: var(--space-2) 0; }
+        .entry-body li { margin: var(--space-1) 0; }
+        .entry-body a { color: var(--color-primary); }
+        .entry-body code { font-family: var(--font-mono); font-size: 0.85em; background: var(--color-bg-sec); padding: 0.05em 0.3em; border-radius: var(--radius-sm); }
+        .entry-body pre { background: var(--color-bg-sec); padding: var(--space-3); border-radius: var(--radius-sm); overflow-x: auto; font-size: 0.85rem; }
+        .entry-body pre code { background: none; padding: 0; }
+        .entry-meta { margin: var(--space-2) 0 0; font-family: var(--font-mono); font-size: 0.78rem; color: var(--color-text-muted); }
+
+        /* The run under way: the thread's last node. */
+        ol.thread > li.live::before { border-color: #2563eb; background: #2563eb; }
+        ol.thread > li.live::after {
+            content: "";
+            position: absolute;
+            left: 0; top: 0.35em;
+            width: 11px; height: 11px;
+            border-radius: var(--radius-full);
+            border: 2px solid #2563eb;
+            box-sizing: border-box;
+            animation: coding-ping 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+        }
+        ol.thread > li.live.queued::before { background: var(--color-bg-base); }
+        ol.thread > li.live.queued::after { animation: none; display: none; }
+        @keyframes coding-ping {
+            from { transform: scale(1); opacity: 0.7; }
+            to   { transform: scale(2.4); opacity: 0; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            ol.thread > li.live::after { animation: none; display: none; }
+        }
+        .live-line { font-size: 0.95rem; color: var(--color-text-main); }
+        .live-line strong { color: #2563eb; font-weight: 600; }
+        .live-numbers { font-family: var(--font-mono); font-size: 0.8rem; color: var(--color-text-muted); }
+        .live-tools { display: block; margin-top: var(--space-1); font-family: var(--font-mono); font-size: 0.78rem; color: var(--color-text-muted); }
+
+        /* Forms and buttons: the DESIGN.md vocabulary. */
+        .coding-form { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; }
+        .coding-form label.field { font-weight: 600; color: var(--color-primary); font-size: 0.95rem; }
+        .coding-form textarea, .coding-form input[type="text"] {
+            font: inherit;
+            color: var(--color-text-main);
+            background: var(--color-bg-base);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            padding: var(--space-2) var(--space-3);
+        }
+        .coding-form textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 6.5rem; }
+        .coding-form textarea:focus, .coding-form input:focus { outline: none; border-color: var(--color-primary); }
+        .coding-form textarea:focus-visible, .coding-form input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+        .coding-form textarea::placeholder, .coding-form input::placeholder { color: var(--color-text-muted); }
+        .reply-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+        .reply-budget { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 0.85rem; color: var(--color-text-muted); }
+        .reply-budget input { width: 5.5rem; font-family: var(--font-mono); }
+        .reply-spent { font-family: var(--font-mono); font-size: 0.8rem; color: var(--color-text-muted); }
+        .reply-row .send { margin-left: auto; }
+        .coding-hint { margin: 0; font-size: 0.85rem; color: var(--color-text-muted); }
+
+        .coding-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-4) 0 0; }
+        .coding-actions form { display: inline; margin: 0; }
+        .coding-reply-wrap { margin-top: var(--space-2); padding-top: var(--space-6); border-top: 1px solid var(--color-border); }
+        button.primary, button.secondary {
+            font: inherit;
+            font-size: 0.9rem;
+            padding: var(--space-2) var(--space-4);
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            transition: background-color 150ms ease, border-color 150ms ease;
+        }
+        button.primary { background: var(--color-accent); border: 1px solid var(--color-accent); color: #fff; font-weight: 600; }
+        button.primary:hover { background: var(--color-accent-hover); border-color: var(--color-accent-hover); }
+        button.secondary { background: var(--color-bg-base); border: 1px solid var(--color-border); color: var(--color-text-main); }
+        button.secondary:hover { background: var(--color-bg-sec); }
+        button:active { transform: translateY(1px); }
+        button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+        button:disabled, button[disabled] { opacity: 0.55; cursor: progress; }
+        .htmx-request button[type="submit"] { opacity: 0.55; cursor: progress; }
+
+        .coding-result:empty { display: none; }
+        .form-result { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); font-size: 0.9rem; }
+        .form-result.ok { background: var(--color-bg-sec); color: var(--color-primary); }
+        .form-result.err { background: var(--color-bg-base); color: var(--color-accent-hover); border: 1px solid var(--color-accent); }
+        .coding-error { margin: var(--space-4) 0; }
+        .markdown-body { margin-top: var(--space-4); }
+
+        @media (max-width: 600px) {
+            main { padding: var(--space-6) var(--space-4); }
+            .card-header h2 { font-size: 1.5rem; }
+            ol.thread > li { padding-left: var(--space-6); }
+            li.operator .entry-body { padding: var(--space-2) var(--space-3); }
+            .entry-head .model { margin-left: 0; }
+            .reply-row .send { margin-left: 0; flex: 1 1 100%; }
+            .reply-row .send button { width: 100%; }
+        }
+    </style>
+    <link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+    <header class="site">
+        <img class="logo" src="/static/logo.png" alt="">
+        <h1>Scheff of Staff</h1>
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="/inbox">Inbox</a>
+            <a href="/reading">Reading</a>
+            <a href="/projects" class="current">Projects</a>
+            <a href="/search">Search</a>
+            <a href="/help">Help</a>
+            {{if openWebUIURL}}<a href="{{openWebUIURL}}" class="nav-external" title="Open the sibling OpenWebUI chat surface">Chat ↗</a>{{end}}
+            {{if writerURL}}<a href="{{writerURL}}/" class="nav-external" title="Open the writer: long-form pieces, Transform, chat and sources">Writer ↗</a>{{end}}
+        </nav>
+    </header>
+    <main>
+        <p class="breadcrumb"><a href="/projects">Projects</a> / coding task <span class="project-slug">{{.Slug}}</span></p>
+        {{if .Error}}
+        <section class="card" aria-label="Coding task">
+            <div class="card-header"><h2>{{.Title}}</h2></div>
+            <div class="form-result err coding-error" role="status">{{.Error}} Below is the vault's copy of the task; its thread and actions come back when the service answers.</div>
+            <div class="markdown-body">{{.FallbackHTML}}</div>
+        </section>
+        {{else}}
+        {{template "coding-task" .}}
+        {{end}}
+    </main>
+    <script src="/static/htmx.min.js"></script>
+</body>
+</html>
+
+{{/* One coding task: header, thread, the run under way, and the actions
+     of its state. Every action answers with this block (swapped in
+     place); the live node's poll answers it too once the run ends. */}}
+{{define "coding-task"}}
+<section class="card coding" id="coding-task" aria-label="Coding task">
+    <div class="card-header">
+        <h2>{{.Title}}</h2>
+        <span class="coding-state{{if .YourTurn}} yours{{end}}{{if .Running}} running{{end}}">{{.StateLabel}}</span>
+    </div>
+    <p class="coding-meta">
+        <span>{{if .RepoURL}}<a href="{{.RepoURL}}" target="_blank" rel="noopener noreferrer">{{.Repo}}</a>{{else}}{{.Repo}}{{end}} @ {{.Base}}</span>
+        <span>{{.Runs}} run{{if ne .Runs 1}}s{{end}}</span>
+        <span title="What the thread's runs have spent (the gateway's figure), against the thread's budget.">{{.SpendLine}}</span>
+        {{if .PRURL}}<a class="pr" href="{{.PRURL}}" target="_blank" rel="noopener noreferrer">draft PR #{{.PRNumber}} ↗</a>{{end}}
+    </p>
+    {{if .Note}}<p class="coding-note" role="status">{{.Note}}</p>{{end}}
+
+    {{if .Proposed}}
+    <form class="coding-form" hx-post="/api/coding/request" hx-target="#coding-task" hx-swap="outerHTML" hx-disabled-elt="find button">
+        <input type="hidden" name="slug" value="{{.Slug}}">
+        <label class="field" for="coding-brief">Brief</label>
+        <textarea id="coding-brief" name="prompt" required minlength="20" maxlength="4000" rows="8">{{.Brief}}</textarea>
+        <p class="coding-hint">You can change it until you approve it. From then on it is the record of what ran.</p>
+        <div class="coding-actions"><button type="submit" class="secondary">Save the brief</button></div>
+    </form>
+    <span class="coding-result" aria-live="polite"></span>
+    <div class="coding-actions">
+        <form hx-post="/api/coding/approve" hx-target="#coding-task" hx-swap="outerHTML" hx-include="#coding-brief" hx-disabled-elt="find button"
+              hx-confirm="Approve and start? The agent works on {{.Repo}} from {{.Base}}, up to ${{.RunBudgetText}} a run and ${{.BudgetText}} for the whole thread.">
+            <input type="hidden" name="slug" value="{{.Slug}}">
+            <input type="hidden" name="prompt_was" value="{{.Brief}}">
+            <button type="submit" class="primary">Approve and start</button>
+        </form>
+        <span class="coding-result" aria-live="polite"></span>
+        <form hx-post="/api/coding/close" hx-target="#coding-task" hx-swap="outerHTML" hx-disabled-elt="find button"
+              hx-confirm="Drop this proposal? Nothing has run.">
+            <input type="hidden" name="slug" value="{{.Slug}}">
+            <button type="submit" class="secondary">Drop it</button>
+        </form>
+        <span class="coding-result" aria-live="polite"></span>
+    </div>
+    {{else}}
+    <ol class="thread" aria-label="Thread">
+        {{range .Entries}}
+        <li class="{{.Who}}{{if .Outcome}} {{.Outcome}}{{end}}">
+            <div class="entry-head">
+                <span class="who">{{.Label}}</span>
+                {{if .OutcomeText}}<span class="outcome {{.Outcome}}">{{.OutcomeText}}</span>{{end}}
+                {{if .When}}<span>{{.When}}</span>{{end}}
+                {{if eq .Who "agent"}}<span class="model" title="Written by the coding agent: model output. Read it as a report; the pull request is the work.">model output</span>{{end}}
+            </div>
+            <div class="entry-body">{{.HTML}}</div>
+            {{if .Meta}}<p class="entry-meta">{{.Meta}}</p>{{end}}
+        </li>
+        {{end}}
+        {{if .Live}}{{template "coding-live" .Live}}{{end}}
+    </ol>
+
+    {{if eq .State "preparing" "working"}}
+    <div class="coding-actions">
+        <form hx-post="/api/coding/stop" hx-target="#coding-task" hx-swap="outerHTML" hx-disabled-elt="find button"
+              hx-confirm="Stop this run? What it has done so far is committed and comes back to you.">
+            <input type="hidden" name="slug" value="{{.Slug}}">
+            <button type="submit" class="secondary">Stop the run</button>
+        </form>
+        <span class="coding-result" aria-live="polite"></span>
+    </div>
+    {{end}}
+
+    {{if .YourTurn}}
+    <div class="coding-reply-wrap">
+        <form class="coding-form" hx-post="/api/coding/reply" hx-target="#coding-task" hx-swap="outerHTML" hx-disabled-elt="find button">
+            <input type="hidden" name="slug" value="{{.Slug}}">
+            <label class="field" for="coding-reply">Your reply</label>
+            <textarea id="coding-reply" name="message" required maxlength="4000" rows="4" placeholder="{{.ReplyHint}}"></textarea>
+            <div class="reply-row">
+                <label class="reply-budget">Thread budget, $
+                    <input type="text" name="thread_budget_usd" inputmode="decimal" autocomplete="off" placeholder="{{.BudgetText}}"
+                           title="Leave empty to keep it. A higher figure lets the thread go on; the service holds it to its ceiling.">
+                </label>
+                <span class="reply-spent">${{printf "%.2f" .Spend}} spent</span>
+                <span class="send"><button type="submit" class="primary">Send</button></span>
+            </div>
+        </form>
+        <span class="coding-result" aria-live="polite"></span>
+        <div class="coding-actions">
+            <form hx-post="/api/coding/close" hx-target="#coding-task" hx-swap="outerHTML" hx-disabled-elt="find button"
+                  hx-confirm="Close this thread? The branch and the pull request stay; merge or close the pull request on GitHub.">
+                <input type="hidden" name="slug" value="{{.Slug}}">
+                <button type="submit" class="secondary">Close the thread</button>
+            </form>
+            <span class="coding-result" aria-live="polite"></span>
+        </div>
+    </div>
+    {{end}}
+
+    {{if .Closed}}<p class="coding-hint">Closed. The branch and the pull request stay on GitHub.</p>{{end}}
+    {{end}}
+</section>
+{{end}}
+
+{{/* The run under way, as the thread's last node. It fetches itself
+     every few seconds; when the run has ended the answer is the whole
+     task block instead (see handleCodingLive), and the polling stops. */}}
+{{define "coding-live"}}
+<li id="coding-live" class="live{{if .Queued}} queued{{end}}" role="status" aria-live="polite"
+    hx-get="/coding/live?slug={{.Slug}}" hx-trigger="every 4s" hx-swap="outerHTML">
+    <div class="entry-head"><span class="who">now</span></div>
+    <div class="entry-body">
+        {{if .Error}}
+        <span class="live-line">{{.Error}} Trying again…</span>
+        {{else if .Queued}}
+        <span class="live-line"><strong>queued</strong> · the run starts when a slot is free</span>
+        {{else if .Hint}}
+        <span class="live-line"><strong>{{.State}}</strong> · {{.Hint}}</span>
+        {{else}}
+        <span class="live-line"><strong>{{.State}}</strong> <span class="live-numbers">· {{.Elapsed}} · {{.Turns}} turns · {{.Calls}} tool calls{{if .Denied}} · {{.Denied}} refused{{end}}{{if .Errors}} · {{.Errors}} failed{{end}}</span></span>
+        {{if .Tools}}<span class="live-tools">{{.Tools}}</span>{{end}}
+        {{end}}
+    </div>
+</li>
+{{end}}

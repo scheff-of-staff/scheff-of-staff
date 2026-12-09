@@ -313,6 +313,24 @@ type ProjectMeta struct {
 
 	// Level: brief|standard|deep. Empty unless Kind is "research".
 	Level string
+
+	// CodingStatus is a kind: coding project's state
+	// (docs/coding-agent.md); YourTurnSince is when its last run came
+	// back to the operator. Created is the project's creation time.
+	CodingStatus  string
+	YourTurnSince string
+	Created       string
+}
+
+// CodingWaitsOnOperator reports whether a coding task waits on the
+// operator: for approval (proposed) or on their turn after a run
+// (review, awaiting-input, blocked, failed).
+func CodingWaitsOnOperator(status string) bool {
+	switch status {
+	case "proposed", "review", "awaiting-input", "blocked", "failed":
+		return true
+	}
+	return false
 }
 
 // CaptureProject reads project_resolved from a capture's front
@@ -383,6 +401,9 @@ func (s *Scanner) ListProjects() ([]ProjectMeta, error) {
 			Kind:           ProjectKind(it.FrontMatter),
 			ResearchStatus: ResearchStatus(it.FrontMatter),
 			Level:          ResearchLevel(it.FrontMatter),
+			CodingStatus:   CodingStatus(it.FrontMatter),
+			YourTurnSince:  fmTime(it.FrontMatter, "your_turn_since"),
+			Created:        fmTime(it.FrontMatter, "created"),
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Slug < out[j].Slug })
@@ -534,6 +555,26 @@ func ProjectKind(fm map[string]any) string { return fmString(fm, "kind") }
 // ResearchStatus returns `research_status` or "" when absent. See
 // docs/research-network.md §4.1 for the machine.
 func ResearchStatus(fm map[string]any) string { return fmString(fm, "research_status") }
+
+// CodingStatus returns `coding_status` for a kind: coding project, or "".
+func CodingStatus(fm map[string]any) string {
+	if ProjectKind(fm) != "coding" {
+		return ""
+	}
+	return fmString(fm, "coding_status")
+}
+
+// fmTime reads a timestamp key as RFC 3339, whether the parser handed
+// it over as a string or a time; "" otherwise.
+func fmTime(fm map[string]any, key string) string {
+	switch v := fm[key].(type) {
+	case string:
+		return strings.TrimSpace(v)
+	case time.Time:
+		return v.UTC().Format(time.RFC3339)
+	}
+	return ""
+}
 
 // ResearchLevel returns `level` (brief|standard|deep) or "".
 func ResearchLevel(fm map[string]any) string { return fmString(fm, "level") }
