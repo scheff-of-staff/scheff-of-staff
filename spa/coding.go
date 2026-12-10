@@ -51,6 +51,10 @@ var (
 
 const codingOffNote = "The coding service isn't set up here (CODER_DASHBOARD_TOKEN and SCHEFF_CODER_URL; see docs/operations.md)."
 
+// codingNoReposNote: the deploy rendered an empty allowlist, so there is
+// nothing a task could work on; the form gives way to this.
+const codingNoReposNote = "No repositories on the coding allowlist yet: add one to scheff_coder_repos in settings and deploy (docs/operations.md, \"Coding agent\")."
+
 // codingRunning: a run is queued or under way, so the page polls.
 func codingRunning(s string) bool {
 	switch s {
@@ -478,6 +482,10 @@ func positive(s string, integer bool) (float64, bool) {
 func (a *app) handleCodingPropose(w http.ResponseWriter, r *http.Request) {
 	if a.coder == nil {
 		writeFragmentError(w, codingOffNote)
+		return
+	}
+	if len(a.coderRepos) == 0 {
+		writeFragmentError(w, codingNoReposNote)
 		return
 	}
 	if err := r.ParseForm(); err != nil {

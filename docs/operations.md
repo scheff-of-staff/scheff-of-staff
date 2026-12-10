@@ -529,7 +529,11 @@ the Log; approve the project again to rerun it.
 **Allowlists.** A check that needs a host the proxy refuses shows up
 as a refusal in `make coding-status` (the hostname) and in the proxy's
 log; add it to `scheff_coder_egress_allow` and deploy. A repository
-not in `scheff_coder_repos` is refused at proposal time.
+not in `scheff_coder_repos` is refused at proposal time. To take every
+repository off, set `scheff_coder_repos: []`, deploy, `make build-spa`
+and stop the coding containers (the service refuses to start without a
+repository): the dashboard's *New coding task* then says the allowlist
+is empty instead of offering a form.
 
 **Rotate:** `make secrets-generate NAME=CODER_SANDBOX_TOKEN REPLACE=1`
 (or the other two) recreates the containers that use it. For the App's

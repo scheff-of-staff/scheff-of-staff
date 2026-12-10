@@ -795,7 +795,8 @@ func (a *app) handleProjectsIndex(w http.ResponseWriter, r *http.Request) {
 		ResearchEnabled                bool
 		CodingEnabled                  bool
 		CodingRepos                    []string
-	}{active, paused, done, archived, a.forwarder.ResearchCreateToken != "", a.coder != nil, a.coderRepos}
+		CodingNoRepos                  string
+	}{active, paused, done, archived, a.forwarder.ResearchCreateToken != "", a.coder != nil, a.coderRepos, codingNoReposNote}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	if err := a.templates.ExecuteTemplate(w, "projects.html", data); err != nil {
