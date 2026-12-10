@@ -269,9 +269,9 @@ on purpose.
 
 | Target | What it does |
 |---|---|
-| `make deploy` | **[controller]** Ansible-sync code and config to the server and write `secrets.env` there from the store; no password |
+| `make deploy` | **[controller]** Ansible-sync code and config to the server, write `secrets.env` there from the store, and rebuild the SPA if it changed; no password |
 | `make settings-init` | **[controller]** The deploy's settings (sudo user, timezone, tailnet, host name, SSH key) in the gitignored `settings.yml`; asks only for what's missing |
-| `make build-spa` | **[server]** Rebuild + recreate the SPA after a `spa/` change |
+| `make build-spa` | **[server]** Rebuild + recreate the SPA after a `spa/` change (`make deploy` runs it) |
 | `make restart-litellm` | **[server]** Reload LiteLLM after a `config/litellm` change |
 | `make research-up` | **[server]** Start/upgrade forager + scheff-runner (`research` profile) |
 | `make research-logs` | **[server]** Follow forager + runner logs |

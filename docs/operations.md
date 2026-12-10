@@ -114,8 +114,11 @@ with rsync `--delete`: a file removed from the repo is removed from
 the host. Keep nothing host-only in those folders: settings belong in
 `.env` (rendered from `env.j2` and your `settings.yml`), secrets in
 `secrets.env` (rendered from the secrets store), data in `data/` and
-`vault/`, none of which are synced. It does not restart containers:
-follow with `make build-spa`, `make up` or the relevant `-up` target.
+`vault/`, none of which are synced. It rebuilds the dashboard (SPA)
+from the synced `spa/` and recreates its container when the image or
+its settings changed (`make build-spa`; a no-op otherwise). It restarts
+no other container: follow with `make up` or the relevant `-up`
+target.
 
 It also installs the pinned `scheff-secrets` release to
 `/usr/local/bin` (only if its SHA-256 matches the one in
@@ -530,8 +533,8 @@ the Log; approve the project again to rerun it.
 as a refusal in `make coding-status` (the hostname) and in the proxy's
 log; add it to `scheff_coder_egress_allow` and deploy. A repository
 not in `scheff_coder_repos` is refused at proposal time. To take every
-repository off, set `scheff_coder_repos: []`, deploy, `make build-spa`
-and stop the coding containers (the service refuses to start without a
+repository off, set `scheff_coder_repos: []`, deploy, and stop the
+coding containers (the service refuses to start without a
 repository): the dashboard's *New coding task* then says the allowlist
 is empty instead of offering a form.
 

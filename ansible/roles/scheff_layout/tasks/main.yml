@@ -301,6 +301,19 @@
     state: started
   when: scheff_layout_start_stack
 
+# The dashboard (SPA) is built here from the synced spa/, not pulled, so
+# the deploy rebuilds it: from cache, a no-op when spa/ didn't change.
+# Compose then recreates the container only when the image or its
+# settings (.env, secrets.env, compose) changed; otherwise it leaves it
+# running. Other services keep their own -up targets.
+- name: Rebuild and recreate the dashboard (SPA) when it changed
+  ansible.builtin.command:
+    cmd: make build-spa
+    chdir: "{{ scheff_root }}"
+  register: scheff_layout_spa
+  changed_when: "(scheff_layout_spa.stdout ~ scheff_layout_spa.stderr) is search('scheff-spa +Started')"
+  when: scheff_layout_start_stack
+
 # Register the services' own LiteLLM keys (today Open WebUI's), which the
 # vault generates. Idempotent: a key LiteLLM already knows is left alone;
 # a new value (first deploy, a rotation) replaces the old one under the
