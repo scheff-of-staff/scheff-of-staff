@@ -1,7 +1,8 @@
 {# The coding agent's settings (docs/coding-agent.md; scheff-coder README,
    "Configuration"): the repository allowlist and the limits, from
-   settings.yml. The service refuses unknown keys and an empty allowlist,
-   so scheff_coder_repos must be set before `make coding-up`:
+   settings.yml. The service refuses unknown keys; an empty allowlist
+   (0.3.0+) starts and refuses every proposal. `make coder-repo` adds an
+   entry; by hand:
      scheff_coder_repos:
        - name: your-org/your-repo
          base: main

@@ -1,6 +1,6 @@
 """The deploy renders the coding agent's settings (coder.json) from
-settings.yml. The service refuses unknown keys and an empty allowlist,
-so the template must produce exactly the keys it accepts, with the
+settings.yml. The service refuses unknown keys (an empty allowlist
+starts and refuses every proposal), so the template must produce exactly the keys it accepts, with the
 service's own defaults, and carry the repositories through unchanged.
 Rendered with Ansible itself, as the deploy does (docs/coding-agent.md)."""
 import json
@@ -41,7 +41,7 @@ def render(tmp_path, **settings):
 def test_defaults_match_the_service(tmp_path):
     s = render(tmp_path)
     assert set(s) == KEYS
-    assert s["repos"] == [], "no repositories until settings name them; the service then refuses to start and says so"
+    assert s["repos"] == [], "no repositories until settings name them; the service then refuses every proposal"
     assert s["model"] == "coding-best"
     assert (s["default_budget_usd"], s["budget_ceiling_usd"]) == (5, 10)
     assert (s["default_time_limit_min"], s["max_time_limit_min"]) == (60, 120)

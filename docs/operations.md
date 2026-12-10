@@ -436,10 +436,23 @@ them. Setting it up, once:
    127.0.0.1; the key goes straight into the server's store as
    `CODER_GITHUB_APP_KEY` (over SSH, on stdin; never a file or the
    screen), the id into `settings.yml`. The browser moves on to the
-   install page: choose **Only select repositories**, pick the public
-   ones the agent may work on, click **Install**. The installation id
-   goes into `settings.yml` too. An App already in `settings.yml` is
-   kept unless `REPLACE=1`.
+   install page: choose **Only select repositories**, pick the ones the
+   agent may work on, click **Install**. The installation id goes into
+   `settings.yml` too. An App already in `settings.yml` is kept unless
+   `REPLACE=1`.
+
+   **Another owner** (an organisation of your own, private repositories
+   too) uses the same App: on the controller, `make coder-install
+   ORG=<owner>`. GitHub installs an App outside the organisation that
+   owns it only once the App is public; if it isn't, the script stops
+   and says where to switch it (the App's *Advanced → Make public*,
+   once). Public makes it installable, not usable: a token needs the
+   key only the service holds, and the service works only on your
+   allowlist. The browser opens the App's install page: choose the
+   owner and its repositories, click **Install** (the page after it may
+   not load; that's expected). The script waits for the installation
+   and records it in `settings.yml` (`scheff_coder_github_installations`,
+   owner to id); `INSTALLATION=<id>` records one you looked up.
 3. **Settings** (`ansible/group_vars/control_plane/settings.yml` on the
    controller): the repository allowlist, with each repository's base
    branch, the check commands the engine may run and the sandbox runs
@@ -447,7 +460,15 @@ them. Setting it up, once:
    engine may run while it works, each by prefix, such as `go test` for
    one package's tests (one line each, no `*`, never `git`; never the
    gate). Without them a run can only test through the check command,
-   and spends turns on refused focused runs:
+   and spends turns on refused focused runs. On the controller,
+   `make coder-repo NAME=<owner>/<name> CHECK="make check"` (`BASE=`,
+   `ALLOW="go test,go vet"`) writes the entry and readies the
+   repository: it creates it if it doesn't exist (private, a first
+   commit on `main`), protects the base branch if nothing does yet
+   (pull request required, administrators included, no force push; a
+   private repository's protection needs GitHub Team, and without it
+   nothing is added), and gives the App's installation access to it.
+   By hand:
 
    ```yaml
    scheff_coder_repos:
@@ -533,10 +554,12 @@ the Log; approve the project again to rerun it.
 as a refusal in `make coding-status` (the hostname) and in the proxy's
 log; add it to `scheff_coder_egress_allow` and deploy. A repository
 not in `scheff_coder_repos` is refused at proposal time. To take every
-repository off, set `scheff_coder_repos: []`, deploy, and on the
-server `make coding-down` (the service refuses to start without a
-repository): the dashboard's *New coding task* then says the allowlist
-is empty instead of offering a form.
+repository off, set `scheff_coder_repos: []` and deploy: the service
+starts and refuses every proposal, and the dashboard's *New coding
+task* says the allowlist is empty instead of offering a form. To stop
+the agent itself, on the server `make coding-down`: its three
+containers stop, the rest of the stack keeps running, and they stay
+stopped across reboots until `make coding-up`.
 
 **Rotate:** `make secrets-generate NAME=CODER_SANDBOX_TOKEN REPLACE=1`
 (or the other two) recreates the containers that use it. For the App's

@@ -126,7 +126,7 @@ def test_the_deploy_renders_the_settings_and_the_data_dir(repo_root: pathlib.Pat
     assert "\n  - coder\n" in defaults, "data/coder must be pre-created as uid 1000 for the sandbox's transcripts"
     env = (repo_root / "ansible/roles/scheff_layout/templates/env.j2").read_text()
     for key in ("CODER_IMAGE_TAG", "CODER_ENGINE_VERSION", "CODER_MAX_RUNS", "CODER_EGRESS_ALLOW", "CODER_GITHUB_APP_ID",
-                "CODER_GITHUB_INSTALLATION_ID", "CODER_REPOS"):
+                "CODER_GITHUB_INSTALLATION_ID", "CODER_GITHUB_INSTALLATIONS", "CODER_REPOS"):
         assert f"\n{key}=" in env, f"env.j2 does not render {key}"
 
 
@@ -146,11 +146,12 @@ def test_the_dashboard_reaches_the_service(compose_doc: dict[str, Any], coding: 
 
 def test_the_images_are_the_loop(repo_root: pathlib.Path, coding: dict[str, dict[str, Any]]) -> None:
     """The coding page calls the thread API (reply, close, stop, one task
-    with its thread), which scheff-coder has from 0.2.0."""
+    with its thread), which scheff-coder has from 0.2.0; private
+    repositories and an App on several owners need 0.3.0."""
     for name, svc in coding.items():
-        assert svc["image"].endswith(":${CODER_IMAGE_TAG:-0.2.0}"), name
+        assert svc["image"].endswith(":${CODER_IMAGE_TAG:-0.3.0}"), name
     env = (repo_root / "ansible/roles/scheff_layout/templates/env.j2").read_text()
-    assert "CODER_IMAGE_TAG={{ scheff_coder_image_tag | default('0.2.0') }}" in env
+    assert "CODER_IMAGE_TAG={{ scheff_coder_image_tag | default('0.3.0') }}" in env
 
 
 def test_the_model_aliases_exist(repo_root: pathlib.Path) -> None:

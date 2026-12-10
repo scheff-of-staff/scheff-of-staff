@@ -112,7 +112,8 @@
 # The coding agent's settings (docs/coding-agent.md): the repository
 # allowlist and the limits, from scheff_coder_* in settings.yml. Rendered
 # whether or not the `coding` profile runs; mounted read-only into the
-# service, which refuses unknown keys and an empty allowlist.
+# service, which refuses unknown keys (an empty allowlist starts and
+# refuses every proposal).
 - name: Create the coding agent's config directory
   ansible.builtin.file:
     path: "{{ scheff_root }}/data/coder-config"
