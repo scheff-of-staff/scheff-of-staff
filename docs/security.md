@@ -271,6 +271,20 @@ the egress proxy.
 - **The engine cannot push.** The clone's remote is removed before the
   engine starts; results leave as a git bundle the service applies onto
   a fresh clone of the base and inspects.
+- **No GitHub credential in the sandbox.** The service fetches the
+  branch a run starts from with a read-only installation token (one
+  repository, *Contents* and *Metadata* read, an hour) and uploads it
+  to the sandbox as a git bundle, which the sandbox clones and deletes;
+  the write token is minted only for the push. Tokens reach git through
+  its environment, never a command line or a file. Public and private
+  repositories take the same path.
+- **One App, public, on several owners.** GitHub installs an App
+  outside the organisation that owns it only once it is public. Anyone
+  can then install it on their own repositories, which gives them
+  nothing: tokens need the App's key, held by the service alone, and
+  the service mints them only for repositories in the allowlist, on the
+  installation settings name for each owner
+  (`scheff_coder_github_installations`).
 - **Nothing starts without approval.** A proposal (the dashboard's
   form, `make coder-task` or a vault file) is `proposed`; only
   `approved` runs, and the approval is the operator's: Approve on the

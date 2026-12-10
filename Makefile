@@ -1,4 +1,4 @@
-.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials litellm-env-login coder-spike deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch coding-up coding-down coding-logs coding-status coder-task coder-app pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
+.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials litellm-env-login coder-spike deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch coding-up coding-down coding-logs coding-status coder-task coder-app coder-install coder-repo pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
 	secrets secrets-set secrets-generate secrets-render secrets-init secrets-fill secrets-recover secrets-import \
 	secrets-switch secrets-restore secrets-copy secrets-delete settings-init
 
@@ -60,6 +60,8 @@ help:
 	@echo "  make coding-status  [server]     The coding agent's health: runs on or off, the sandbox, the proxy's counts"
 	@echo "  make coder-task     [server]     A coding task: title, request in your editor, approve to run (APPROVE=<slug> for one left proposed)"
 	@echo "  make coder-app ORG=… [controller] The coding agent's GitHub App: two clicks in the browser; key to the store, ids to settings.yml"
+	@echo "  make coder-install ORG=… [controller] The same App on another organisation; its installation id to settings.yml"
+	@echo "  make coder-repo NAME=owner/repo CHECK=… [controller] A repository ready for the agent: created if new (private), base protected, App access, allowlist"
 	@echo "  make vault-fill     [controller]  Before the switch: generate missing keys in the vault"
 	@echo "  make vault-edit     [controller]  Before the switch: edit the encrypted vault by hand"
 	@echo "  make vault-check    [controller]  Before the switch: every vault key against the catalog"
@@ -310,6 +312,18 @@ intake-switch:
 # goes to the server's store over SSH, the ids into settings.yml.
 coder-app:
 	@python3 scripts/coder_app.py --org "$(ORG)" $(if $(APP),--name "$(APP)") $(if $(REPLACE),--replace)
+
+# On the controller, with gh signed in as you: one App serves every
+# owner (scripts/coder_github.py). coder-install puts it on another
+# organisation (APP= its name if it can't be found; INSTALLATION= an id
+# you looked up); coder-repo makes a repository ready for the agent
+# (BASE=, ALLOW="go test,go vet"). Values reach the script through the
+# environment ("$$NAME"), so quotes and semicolons in them stay text.
+coder-install:
+	@python3 scripts/coder_github.py install --org "$$ORG" $(if $(APP),--app "$$APP") $(if $(INSTALLATION),--installation "$$INSTALLATION")
+
+coder-repo:
+	@python3 scripts/coder_github.py repo --name "$$NAME" --check "$$CHECK" $(if $(BASE),--base "$$BASE") $(if $(ALLOW),--allow "$$ALLOW")
 
 # scheff-coder (image: see "Package images" above; docs/coding-agent.md).
 # Three containers. Set scheff_coder_repos and run make coder-app first

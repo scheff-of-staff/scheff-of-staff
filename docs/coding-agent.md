@@ -3,7 +3,8 @@
 Status: C0 and C1 are **built and released** (scheff-coder 0.1.x), the
 first C2 changes are built, and C3a, the usable half of
 [the loop](#the-loop), is built (scheff-coder 0.2.0 and the dashboard's
-coding page). C3b is next; the rest is design. The decisions are in [Decisions](#decisions) and the
+coding page); 0.3.0 adds private repositories and one App on several
+owners ([GitHub](#github)). C3b is next; the rest is design. The decisions are in [Decisions](#decisions) and the
 build phases at the end ([Phases](#phases)).
 
 A coding task is a project in the vault, like a research request, and
@@ -61,15 +62,15 @@ operator ──form or .md──▶ 04_Projects/<slug>.md  (kind: coding, propos
    ▼
 scheff-coder service ───────────────────────────────────────────────┐
   queue · vault front matter + Log · LiteLLM key per run            │
-  GitHub App token (1 h) · push branch · open draft PR              │
-   │ start run (prompt, repo, base, LiteLLM key)      ▲ events, bundle│
+  GitHub App tokens (1 h) · fetch · push branch · open draft PR     │
+   │ source bundle, start run (prompt, base, key)     ▲ events, bundle│
    ▼ internal network only                            │              │
 scheff-coder sandbox                                  │              │
-  fresh workspace · git clone (public) · coding engine via LiteLLM   │
+  fresh workspace · clone the bundle · coding engine via LiteLLM     │
   repo's tests · git commits · bundle base..HEAD · wipe              │
    │ HTTPS through the egress proxy (hostname allowlist)             │
    ▼                                                                 │
-github.com (clone) · module registries                               │
+module registries · what the checks fetch                            │
                                                                      │
 GitHub: branch coder/<slug> ─▶ draft PR ─▶ required CI ─▶ operator merges
 ```
@@ -296,10 +297,13 @@ The contract goes into [contracts.md](contracts.md) when it is built.
 3. **Prepare.** The service creates a LiteLLM virtual key for the run
    (`max_budget` = the project's budget, `duration` = the time limit
    plus a margin, metadata = the slug, models = the coding alias only),
-   sets `branch: coder/<slug>`, and starts the run on the sandbox with
-   the prompt, repository, base branch, the branch name and that key.
-4. **Work.** The sandbox clones the public repository through the
-   egress proxy, checks out `base` and creates the branch (or, for a
+   sets `branch: coder/<slug>`, fetches the branch the run starts from
+   (`base`, or `coder/<slug>` for a later run of a thread) with a
+   read-only installation token, uploads it to the sandbox as a git
+   bundle, and starts the run there with the prompt, repository, base
+   branch, the branch name and that key.
+4. **Work.** The sandbox clones the bundle (no network, no credential)
+   and deletes it, checks out `base` and creates the branch (or, for a
    later run of a thread, checks out `coder/<slug>` as pushed),
    **removes the remote** (the engine has nothing to push to) and runs the engine
    headless with a tool allowlist: edit files in the workspace; run the
@@ -373,30 +377,59 @@ The contract goes into [contracts.md](contracts.md) when it is built.
 
 ## GitHub
 
-A **GitHub App** owned by the organisation, installed on the public
-`scheff-of-staff` repositories only (not the organisation's private
-repositories, which it never sees). Permissions: *Contents*
-read & write, *Pull requests* read & write, *Metadata* read. Nothing
-else: no workflows, no secrets, no administration.
+**One GitHub App**, owned by the organisation that created it
+(`make coder-app`) and installed on each owner whose repositories the
+agent works on: the public `scheff-of-staff` repositories, and an
+organisation of the operator's own with private ones (scheff-coder
+0.3.0). Each installation covers only the repositories picked for it;
+the organisation's own private repositories are never among them.
+Permissions: *Contents* read & write, *Pull requests* read & write,
+*Metadata* read. Nothing else: no workflows, no secrets, no
+administration.
 
-- The app's private key is `CODER_GITHUB_APP_KEY` in the secrets store
-  (kind entered); the app id and installation id are settings. Only
-  the service holds the key; it mints an installation token per push
-  (valid an hour) and discards it.
+- **The App is public on GitHub,** because GitHub installs a private
+  App only on the organisation that owns it. That makes it installable,
+  not usable: a token needs the App's private key, which only the
+  service holds, and the service mints tokens only for repositories in
+  its allowlist, on the installation settings name for their owner.
+  Someone else installing it gains nothing and gives nothing.
+- The private key is `CODER_GITHUB_APP_KEY` in the secrets store
+  (kind entered); the app id and the installations are settings.
+  `scheff_coder_github_installations` maps each owner to its
+  installation (`make coder-install ORG=…` records it);
+  `scheff_coder_github_installation_id` serves an owner not in that map.
+- **Two tokens, one repository each, an hour each,** minted when needed
+  and never stored, logged or put on a command line (git gets them as
+  an `http.extraheader` through its environment): a **read** token
+  (*Contents* and *Metadata* read) to fetch the branch a run starts
+  from and to clone the base the result is applied to, and a **write**
+  token for the push.
+- **The sandbox never fetches the code itself.** The service fetches
+  the branch and uploads it as a git bundle; the sandbox clones the
+  bundle and deletes it. Public and private repositories take the same
+  path, and no GitHub credential enters the sandbox.
 - Pushes go to `coder/<slug>` only. The service refuses any other ref
   and never force-pushes; `main` is also protected on every repository
-  (pull request plus required CI, administrators included), so a bug
-  here still cannot land code.
+  (pull request, plus required CI where the repository has CI,
+  administrators included), so a bug here still cannot land code.
+  `make coder-repo` protects a repository's base branch if nothing
+  does yet and leaves an existing rule as it is. A private
+  repository's protection needs a paid plan (GitHub Team); without it
+  `make coder-repo` refuses and adds nothing.
 - Pull requests are opened as **drafts**, authored by the app, with a
-  fixed footer naming the project slug. Required CI runs on them as on
-  any branch of the repository.
-- Clones need no credential (public repositories) and happen in the
-  sandbox; the token never enters the sandbox.
+  fixed footer naming the project slug. Where a repository has no draft
+  pull requests (a private one on GitHub Free), the service opens an
+  ordinary one and says so in the Log and the summary (`pr_draft:
+  false`). Required CI runs on them as on any branch of the repository.
 
 The repository allowlist (`scheff_coder_repos` in settings) is rendered
 into `data/coder-config/coder.json`, mounted read-only like the
-housekeeper's scope. Each entry names the repository, the check
-command(s) the engine may run, and the base branch default.
+housekeeper's scope. Each entry names the repository (`owner/name`, on
+any owner the App is installed on), the check command(s) the engine may
+run, and the base branch default. `make coder-repo NAME=… CHECK=…` adds
+one and readies the repository first ([operations](operations.md#coding-agent)).
+An empty allowlist starts the service, which then refuses every
+proposal.
 
 ## The engine
 
@@ -467,9 +500,10 @@ and the sandbox image, none of it by the repository it works on.
   ([Context](#context-c5)). From C3 the thread so far travels with
   every run ([the thread file](#the-thread-file)), with the agent's
   earlier answers framed as its own reports, not as instructions.
-- **Code.** A fresh clone of one public repository per run, from the
-  allowed list in settings (the organisation's public repositories;
-  never the private workspace): at the base branch for a thread's first
+- **Code.** A fresh clone of one repository per run, made from the
+  bundle the service fetched, from the allowed list in settings (public
+  or private, on an owner the App is installed on; never the private
+  workspace): at the base branch for a thread's first
   run, at the thread's branch after that. Commits stay in the workspace
   until the bundle; nothing is kept between runs but the vault project,
   its thread and the pushed branch. *Open:* a change across two
@@ -495,7 +529,9 @@ scheff-net (existing)      coder-net (internal: no route out)
   `objects.githubusercontent.com`, `proxy.golang.org`,
   `sum.golang.org`, `registry.npmjs.org`, `pypi.org`,
   `files.pythonhosted.org`. The sandbox's `HTTPS_PROXY` points at it;
-  git, Go, npm and pip honour that. Anything else fails at the proxy
+  git, Go, npm and pip honour that. The clone no longer goes through
+  it (0.3.0: the service hands the sandbox a bundle); the GitHub hosts
+  stay on the default list for checks that fetch from GitHub. Anything else fails at the proxy
   and is counted and named on the proxy's `/healthz` and in its log
   (C1; attributing a refusal to a run in the service's status is a C3
   item, since more than one run may be live). The proxy also refuses a
@@ -792,8 +828,10 @@ state transition.
   one per-run LiteLLM key with a budget, deleted at the end. The GitHub
   App key never leaves the service; installation tokens live an hour
   and are not stored.
-- **The engine cannot push.** The clone's remote is removed before the
-  engine starts; results leave as a bundle the service inspects.
+- **The engine cannot push.** The sandbox's clone is made from a
+  bundle the service uploaded, its remote is removed before the engine
+  starts, and no GitHub credential is in the sandbox; results leave as
+  a bundle the service inspects.
 - **Deny paths.** The service refuses to push a diff touching
   `.github/**` or credential-looking files, because a pull request's
   CI runs with the repository's secrets. The operator can make such a
@@ -1011,7 +1049,7 @@ What this settles for C1:
 | 3 | Approval gates | **Approve to start only.** A thread is approved once; the operator's replies continue it within its budget (a switch from plan to build is approved again). The merge is always the operator's; `main` is protected; no push gate. |
 | 4 | How a run ends | **A draft pull request** with summary, tests and open issues; never a merge. |
 | 5 | Engine | **Claude Code headless through LiteLLM**, provider keys and spend in the gateway, tool allowlist enforced by the harness. |
-| 6 | GitHub access | **A GitHub App** on the public repositories: contents and pull requests only; hour-long installation tokens; key in the secrets store. |
+| 6 | GitHub access | **One GitHub App, installed on each owner** (public, so it can be; the key and the allowlist are the boundary): contents and pull requests only; hour-long installation tokens, read-only to fetch; key in the secrets store. Private repositories take the same path as public ones: the service fetches and hands the sandbox a bundle (was: public repositories only, cloned in the sandbox). |
 | 7 | Prompts | **Form or vault file, both become a project** in `proposed`; nothing runs before Approve in the dashboard. |
 | 8 | Limits | **A LiteLLM virtual key per run** with `max_budget`, plus a time limit and a turn limit; past any, stop and push what exists. |
 | 9 | Concurrency | **Slots from a setting** (1 to start). A thread waiting for the operator holds neither a slot nor a workspace (was: a run waiting for an answer keeps its workspace). |
@@ -1026,11 +1064,6 @@ What this settles for C1:
 | 18 | Order | **The loop before the rest:** C3 (usable on the dashboard), then C4 (email), then C5 (context). |
 
 Open for review:
-- **A repository that isn't public.** The service would fetch it with
-  an installation token and hand the sandbox a bundle of the branch,
-  so no credential enters the sandbox; the app would be installed on
-  that repository. Its code would go to the model provider, as it does
-  in any session with the engine.
 - **How strong an email is** ([Email](#email-c4)): enough to start a
   run, or should a new task by email wait for the dashboard's Approve?
 - **The outcome line or structured output:** the engine's structured

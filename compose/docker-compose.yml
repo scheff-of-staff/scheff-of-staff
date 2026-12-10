@@ -605,7 +605,7 @@ services:
   # reaches LiteLLM, the service and the proxy, nothing else in the
   # stack and nothing outside. No container here has the Docker socket.
   scheff-coder:
-    image: ghcr.io/scheff-of-staff/scheff-coder:${CODER_IMAGE_TAG:-0.2.0}
+    image: ghcr.io/scheff-of-staff/scheff-coder:${CODER_IMAGE_TAG:-0.3.0}
     container_name: scheff-coder
     profiles: ["coding"]
     restart: unless-stopped
@@ -636,6 +636,7 @@ services:
       # stay off until all three are set; the service says so in its log.
       CODER_GITHUB_APP_ID: ${CODER_GITHUB_APP_ID:-}
       CODER_GITHUB_INSTALLATION_ID: ${CODER_GITHUB_INSTALLATION_ID:-}
+      CODER_GITHUB_INSTALLATIONS: ${CODER_GITHUB_INSTALLATIONS:-}
       CODER_GITHUB_APP_KEY: ${CODER_GITHUB_APP_KEY}
       CODER_WORK: /work
       HOME: /tmp
@@ -667,7 +668,7 @@ services:
     mem_limit: 256m
 
   scheff-coder-sandbox:
-    image: ghcr.io/scheff-of-staff/scheff-coder-sandbox:${CODER_IMAGE_TAG:-0.2.0}
+    image: ghcr.io/scheff-of-staff/scheff-coder-sandbox:${CODER_IMAGE_TAG:-0.3.0}
     container_name: scheff-coder-sandbox
     profiles: ["coding"]
     restart: unless-stopped
@@ -687,7 +688,6 @@ services:
       # network stops anything that doesn't.
       SANDBOX_PROXY: "http://scheff-coder-egress:3128"
       SANDBOX_NO_PROXY: "litellm,scheff-coder,localhost,127.0.0.1"
-      SANDBOX_GIT_HOST: "https://github.com"
       # The coding engine, installed into /engine at first start through
       # the proxy (it is not part of the image).
       SANDBOX_ENGINE_VERSION: ${CODER_ENGINE_VERSION:-2.1.337}
@@ -722,7 +722,7 @@ services:
     mem_limit: 4g
 
   scheff-coder-egress:
-    image: ghcr.io/scheff-of-staff/scheff-coder-egress:${CODER_IMAGE_TAG:-0.2.0}
+    image: ghcr.io/scheff-of-staff/scheff-coder-egress:${CODER_IMAGE_TAG:-0.3.0}
     container_name: scheff-coder-egress
     profiles: ["coding"]
     restart: unless-stopped
