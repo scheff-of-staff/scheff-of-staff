@@ -280,6 +280,9 @@
              page, after a look at the brief (docs/coding-agent.md). */}}
         <details class="new-research new-coding">
             <summary>+ New coding task</summary>
+            {{if not .CodingRepos}}
+            <p class="nr-hint">{{.CodingNoRepos}}</p>
+            {{else}}
             <form class="nr-form" hx-post="/api/coding/propose" hx-target="#nc-result" hx-swap="innerHTML"
                   hx-indicator="find .nr-actions"
                   hx-on::after-request="if (event.detail.successful && document.querySelector('#nc-result .ok')) { this.reset(); }">
@@ -288,13 +291,9 @@
                 </label>
                 <div class="nr-row">
                     <label>Repository
-                        {{if .CodingRepos}}
                         <select name="repo" required>
                             {{range .CodingRepos}}<option value="{{.}}">{{.}}</option>{{end}}
                         </select>
-                        {{else}}
-                        <input name="repo" required placeholder="owner/name, from the coding allowlist" autocomplete="off">
-                        {{end}}
                     </label>
                     <label>Base branch (optional)
                         <input name="base" placeholder="the repository's default" autocomplete="off">
@@ -321,6 +320,7 @@
                 <p class="nr-hint">Proposed, not started: open the task to check the brief and approve it. Each run is one session on the task's branch; it ends with a question, a result, or more to do.</p>
                 <div id="nc-result" aria-live="polite"></div>
             </form>
+            {{end}}
         </details>
         {{end}}
 

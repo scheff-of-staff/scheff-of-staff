@@ -128,6 +128,13 @@ const codingVaultFile = "---\ntype: project\nkind: coding\ncoding_status: %s\nti
 // coderURL when given, e.g. one that doesn't answer).
 func codingServer(t *testing.T, coderURL string) (*httptest.Server, *fakeCoder) {
 	t.Helper()
+	return codingServerRepos(t, coderURL, []string{"scheff-of-staff/scheff-reader", "scheff-of-staff/scheff-of-staff"})
+}
+
+// codingServerRepos is codingServer with the allowlist the deploy
+// rendered into SCHEFF_CODER_REPOS.
+func codingServerRepos(t *testing.T, coderURL string, repos []string) (*httptest.Server, *fakeCoder) {
+	t.Helper()
 	root := t.TempDir()
 	proj := filepath.Join(root, "04_Projects")
 	if err := os.MkdirAll(proj, 0o755); err != nil {
@@ -150,7 +157,7 @@ func codingServer(t *testing.T, coderURL string) (*httptest.Server, *fakeCoder) 
 	}
 	a := newApp(root, "http://127.0.0.1:1", "", "", "", "", "", "", "", "http://127.0.0.1:1", "", "openai-embed", "http://127.0.0.1:1")
 	a.coder = coder.New(coderURL, "dash-tok")
-	a.coderRepos = []string{"scheff-of-staff/scheff-reader", "scheff-of-staff/scheff-of-staff"}
+	a.coderRepos = repos
 	srv := httptest.NewServer(a.routes())
 	t.Cleanup(srv.Close)
 	return srv, f
@@ -404,6 +411,25 @@ func TestPropose_TheNewCodingTaskForm(t *testing.T) {
 	f.refuse, f.reason = 400, `repository "x/y" is not in the allowlist`
 	_, body = htmxPost(t, srv.URL+"/api/coding/propose", url.Values{"title": {"T"}, "repo": {"x/y"}, "prompt": {"Add tests for the store, please."}})
 	mustContain(t, body, "form-result err", "not in the allowlist")
+}
+
+func TestPropose_AnEmptyAllowlistOffersNoForm(t *testing.T) {
+	// The deploy renders the allowlist's names; none means the coder has
+	// nothing it may work on, so the page says so instead of a form (and
+	// never a free-text box that invites a repository it would refuse).
+	srv, f := codingServerRepos(t, "", nil)
+	body := pageBody(t, srv.URL+"/projects")
+	mustContain(t, body, "+ New coding task", "No repositories on the coding allowlist yet")
+	for _, unwanted := range []string{`hx-post="/api/coding/propose"`, `name="repo"`} {
+		if strings.Contains(body, unwanted) {
+			t.Errorf("an empty allowlist still renders %s", unwanted)
+		}
+	}
+	_, body = htmxPost(t, srv.URL+"/api/coding/propose", url.Values{"title": {"T"}, "repo": {"x/y"}, "prompt": {"Add tests for the store, please."}})
+	mustContain(t, body, "form-result err", "No repositories on the coding allowlist yet")
+	if len(f.called()) != 0 {
+		t.Fatalf("a proposal reached the service with no allowlist: %v", f.called())
+	}
 }
 
 func TestDashboard_CodingTasksOnTheOperatorsTurn(t *testing.T) {
