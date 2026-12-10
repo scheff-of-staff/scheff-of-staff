@@ -533,8 +533,8 @@ the Log; approve the project again to rerun it.
 as a refusal in `make coding-status` (the hostname) and in the proxy's
 log; add it to `scheff_coder_egress_allow` and deploy. A repository
 not in `scheff_coder_repos` is refused at proposal time. To take every
-repository off, set `scheff_coder_repos: []`, deploy, and stop the
-coding containers (the service refuses to start without a
+repository off, set `scheff_coder_repos: []`, deploy, and on the
+server `make coding-down` (the service refuses to start without a
 repository): the dashboard's *New coding task* then says the allowlist
 is empty instead of offering a form.
 

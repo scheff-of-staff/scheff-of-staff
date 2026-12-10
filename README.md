@@ -287,6 +287,7 @@ on purpose.
 | `make intake-check` | **[server]** Per mailbox and route: how many messages match and how many intake hasn't handled yet (read-only, counts only) |
 | `make coding-up` | **[server]** Start/upgrade the coding agent: service, sandbox, egress proxy (`coding` profile, no port); returns once all three pass their healthchecks (up to 15 minutes; the first start installs the coding engine) |
 | `make coding-logs` | **[server]** Follow the coding agent's logs |
+| `make coding-down` | **[server]** Stop the coding agent's three containers; the rest of the stack keeps running. They stay stopped across reboots until `make coding-up` |
 | `make coder-app ORG=…` | **[controller]** Create the coding agent's GitHub App through GitHub's manifest flow: you click Create and Install; the private key goes to the server's store over SSH, the App and installation ids into `settings.yml` (`APP=` names it, `REPLACE=1` makes a new one) |
 | `make coding-status` | **[server]** The coding agent's health: runs on or off and why, the sandbox's engine and slots, the proxy's tunnel and refusal counts |
 | `make coder-task` | **[server]** A coding task: asks for a title, opens your editor for the request, proposes it to the service and asks before it runs. `TITLE=`, `REPO=`, `BASE=`, `BUDGET=` (USD), `MINUTES=`, `SLUG=`, `FILE=` (or piped stdin) skip a question; `YES=1` approves without asking; `APPROVE=<slug>` approves one left proposed |

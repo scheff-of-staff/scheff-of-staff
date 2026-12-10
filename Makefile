@@ -1,4 +1,4 @@
-.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials litellm-env-login coder-spike deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch coding-up coding-logs coding-status coder-task coder-app pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
+.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials litellm-env-login coder-spike deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch coding-up coding-down coding-logs coding-status coder-task coder-app pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
 	secrets secrets-set secrets-generate secrets-render secrets-init secrets-fill secrets-recover secrets-import \
 	secrets-switch secrets-restore secrets-copy secrets-delete settings-init
 
@@ -14,7 +14,7 @@ COMPOSE := docker compose -f compose/docker-compose.yml --env-file .env --env-fi
 SERVER_ONLY := up down logs ps restart restart-litellm build-spa backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials litellm-env-login coder-spike \
 	research-up research-logs writer-up writer-logs reader-up reader-logs \
 	intake-up intake-logs intake-status intake-poll intake-check intake-switch \
-	coding-up coding-logs coding-status coder-task \
+	coding-up coding-down coding-logs coding-status coder-task \
 	secrets secrets-set secrets-generate secrets-render secrets-init secrets-fill secrets-recover secrets-delete
 
 .PHONY: on-server
@@ -55,6 +55,7 @@ help:
 	@echo "  make intake-poll    [server]     Poll the mailbox now and wait for it"
 	@echo "  make intake-check   [server]     Per mailbox and route: matching mail, and how much isn't handled yet"
 	@echo "  make coding-up      [server]     Start the coding agent: service, sandbox, egress proxy (coding profile)"
+	@echo "  make coding-down    [server]     Stop the coding agent's three containers; the rest of the stack keeps running"
 	@echo "  make coding-logs    [server]     Follow the coding agent's logs"
 	@echo "  make coding-status  [server]     The coding agent's health: runs on or off, the sandbox, the proxy's counts"
 	@echo "  make coder-task     [server]     A coding task: title, request in your editor, approve to run (APPROVE=<slug> for one left proposed)"
@@ -318,6 +319,13 @@ coder-app:
 # after it is accurate.
 coding-up:
 	$(COMPOSE) --profile coding up -d --pull missing scheff-coder-egress scheff-coder-sandbox scheff-coder --wait --wait-timeout 900
+
+# Stops the three coding containers, named. Without the names, compose
+# stops every service it sees: the whole stack, not just the profile.
+# They stay stopped across reboots (restart: unless-stopped) until
+# coding-up.
+coding-down:
+	$(COMPOSE) --profile coding stop scheff-coder scheff-coder-sandbox scheff-coder-egress
 
 coding-logs:
 	$(COMPOSE) --profile coding logs -f --tail=100 scheff-coder scheff-coder-sandbox scheff-coder-egress
