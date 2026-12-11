@@ -1,6 +1,6 @@
 module github.com/scheff-of-staff/scheff-of-staff/spa
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/adrg/frontmatter v0.2.0
