@@ -61,7 +61,7 @@ help:
 	@echo "  make coder-task     [server]     A coding task: title, request in your editor, approve to run (APPROVE=<slug> for one left proposed)"
 	@echo "  make coder-app ORG=… [controller] The coding agent's GitHub App: two clicks in the browser; key to the store, ids to settings.yml"
 	@echo "  make coder-install ORG=… [controller] The same App on another organisation; its installation id to settings.yml"
-	@echo "  make coder-repo NAME=owner/repo CHECK=… [controller] A repository ready for the agent: created if new (private), base protected, App access, allowlist"
+	@echo "  make coder-repo NAME=owner/repo CHECK=… [controller] A repository ready for the agent: created if new (private), base protected, allowlist; check the App's access on the page it names"
 	@echo "  make vault-fill     [controller]  Before the switch: generate missing keys in the vault"
 	@echo "  make vault-edit     [controller]  Before the switch: edit the encrypted vault by hand"
 	@echo "  make vault-check    [controller]  Before the switch: every vault key against the catalog"

@@ -467,7 +467,11 @@ them. Setting it up, once:
    commit on `main`), protects the base branch if nothing does yet
    (pull request required, administrators included, no force push; a
    private repository's protection needs GitHub Team, and without it
-   nothing is added), and gives the App's installation access to it.
+   nothing is added). The App's installation must
+   reach the repository: pick it on the install page, or for a new one
+   tick it on the installation's page, which the script names (GitHub
+   lets only a classic personal token change that, not `gh`'s own
+   sign-in).
    By hand:
 
    ```yaml
