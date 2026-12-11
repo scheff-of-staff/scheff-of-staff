@@ -38,7 +38,7 @@ class FakeGitHub:
     """`gh api` as the operator: installations, repositories, protection,
     installation access. Records every call."""
 
-    def __init__(self, cg, installations=None, repos=None, protect_code=0, selection="selected", protected=()):
+    def __init__(self, cg, installations=None, repos=None, protect_code=0, selection="selected", protected=(), access_code=0):
         self.cg = cg
         self.calls: list[tuple[str, str, dict | None]] = []
         self.installations = installations if installations is not None else {"public-org": 77}
@@ -46,6 +46,7 @@ class FakeGitHub:
         self.protect_code = protect_code
         self.selection = selection
         self.protected = set(protected)  # "owner/repo:branch" already protected
+        self.access_code = access_code  # gh's own sign-in can't change an installation's repositories
 
     def __call__(self, method, path, body=None):
         self.calls.append((method, path, body))
@@ -78,6 +79,8 @@ class FakeGitHub:
                 raise self.cg.GhError(self.protect_code, "gh: Upgrade to GitHub Pro or make this repository public (HTTP 403)")
             return {}
         if method == "PUT" and parts[0] == "user" and parts[1] == "installations":
+            if self.access_code:
+                raise self.cg.GhError(self.access_code, "gh: You do not have permission to modify this app on private-org. (HTTP 403)")
             return None
         raise AssertionError(f"unexpected call {method} {path}")
 
@@ -240,6 +243,22 @@ def test_repo_leaves_a_protected_branch_as_it_is(cg, tmp_path):
     assert not any(m == "PUT" and path.endswith("/protection") for m, path, _ in gh.calls), "the existing rule is kept"
     assert any("already protected" in line for line in lines)
     assert yaml.safe_load(p.read_text())[cg.REPOS][0]["name"] == "public-org/tool"
+
+
+def test_repo_lists_it_when_gh_cannot_change_the_apps_access(cg, tmp_path):
+    """Adding a repository to an installation needs a classic personal
+    token; gh's own sign-in gets a 403. The repository was most likely
+    picked on the install page, so this is a note with the page to check,
+    not a stop: a stop would say "run this again" and fail the same way."""
+    p = settings_file(tmp_path)
+    gh = FakeGitHub(cg, installations={"private-org": 88}, repos={"private-org/widget": {"id": 5, "private": True, "default_branch": "main"}},
+                    access_code=403)
+    lines: list[str] = []
+    assert cg.repo("private-org/widget", "true", settings_path=p, gh=gh, out=lines.append) == 0
+    note = next(line for line in lines if "installation" in line and "private-org/widget" in line and not line.startswith("✓"))
+    assert "https://github.com/organizations/private-org/settings/installations/88" in note
+    assert "run this again" not in " ".join(lines)
+    assert yaml.safe_load(p.read_text())[cg.REPOS][0]["name"] == "private-org/widget"
 
 
 def test_repo_adds_nothing_when_github_wont_protect_the_branch(cg, tmp_path):

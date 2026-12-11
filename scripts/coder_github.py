@@ -22,8 +22,10 @@ organisations involved. Standard library only.
       main) when it doesn't exist, protects its base branch (pull request
       required, administrators included, no force push, no deletion;
       a branch already protected keeps its own rule),
-      gives the App's installation on OWNER access to it, and adds it to
-      scheff_coder_repos in settings.yml. Refuses, and adds nothing, when
+      asks GitHub to give the App's installation on OWNER access to it
+      (gh's own sign-in can't, so it usually names the installation's
+      page to check instead), and adds it to scheff_coder_repos in
+      settings.yml. Refuses, and adds nothing, when
       GitHub won't protect the branch (a private repository needs GitHub
       Team).
 
@@ -392,11 +394,17 @@ def repo(name: str, check: str, base: str | None = None, allow: str | None = Non
         out(f"✓ {branch} protected: pull request required, administrators included, no force push, no deletion")
 
     if inst.get("repository_selection") == "selected":
+        # GitHub takes this only from a classic personal token; gh's own
+        # sign-in gets a 403. The repository was most likely picked on the
+        # install page, so say where to check and carry on.
         try:
             gh("PUT", f"/user/installations/{inst['id']}/repositories/{info['id']}")
+            out(f"✓ the App's installation on {owner} can reach {name}")
         except GhError as e:
-            raise Refused(f"giving the App access to {name}: {e}. Add it on the installation's page on GitHub and run this again.")
-        out(f"✓ the App's installation on {owner} can reach {name}")
+            page = f"https://github.com/organizations/{owner}/settings/installations/{inst['id']}"
+            out(f"! couldn't set the App's access to {name} from here ({e.code}: gh's sign-in can't change an"
+                f" installation). Check {name} is among the selected repositories on the installation's page:"
+                f" {page}")
     else:
         out(f"✓ the App's installation on {owner} reaches every repository")
 
