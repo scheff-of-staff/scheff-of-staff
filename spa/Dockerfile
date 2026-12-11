@@ -10,7 +10,7 @@
 #          probe /healthz. Alpine is ~7 MB, has wget by default, and
 #          drops to a non-root user immediately.
 
-FROM golang:1.26.11-alpine AS builder
+FROM golang:1.26.12-alpine AS builder
 WORKDIR /src
 
 # Cache deps first so source-code edits don't invalidate the dep layer.

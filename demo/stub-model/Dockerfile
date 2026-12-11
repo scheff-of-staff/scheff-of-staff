@@ -3,7 +3,7 @@
 # Standard library only, so there is nothing to download but the
 # toolchain. No shell; the health check is the binary itself.
 
-FROM golang:1.26.11-alpine AS build
+FROM golang:1.26.12-alpine AS build
 WORKDIR /src
 COPY go.mod ./
 COPY *.go ./
