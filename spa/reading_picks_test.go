@@ -200,3 +200,53 @@ func TestDashboard_WithoutPicksTheOldStripStays(t *testing.T) {
 		})
 	}
 }
+
+// A pick opens in a new tab, where the reader records the open. The
+// dashboard you come back to must not still show it: after a pick is
+// followed the page asks for the strip again and swaps it in, the way
+// it already refreshes after a new brief.
+func TestDashboard_StripRefreshesAfterAPickIsFollowed(t *testing.T) {
+	f := &fakeReader{status: 200, body: threePicks}
+	srv := picksDashboard(t, f, "", testReaderURL)
+	body := pageBody(t, srv.URL+"/")
+	s := strip(t, body)
+	mustContain(t, s,
+		`<div id="reading-picks">`,
+		// The refresher: fetch the page again, take only the strip.
+		`hx-get="/"`, `hx-trigger="pick-opened from:body"`,
+		`hx-select="#reading-picks"`, `hx-target="#reading-picks"`, `hx-swap="outerHTML"`,
+	)
+	if n := strings.Count(s, "<a data-pick "); n != 3 {
+		t.Errorf("picks marked for the refresh = %d, want 3", n)
+	}
+	if strings.Count(body, `id="reading-picks"`) != 1 {
+		t.Error("the strip's id is not unique on the page")
+	}
+	// The page's script: a followed pick asks again shortly after, and
+	// once more when the tab is looked at again.
+	mustContain(t, body, `'pick-opened'`, "visibilitychange", "'click'", "'auxclick'", "#reading-picks a[data-pick]")
+
+	// What comes back is the reader's answer at that moment: the opened
+	// pick gone, the next one in.
+	f.mu.Lock()
+	f.body = `{"queue":158,"unopened":149,"picks":[
+		{"title":"Alpha story","path":"` + pickAlpha + `","url":"https://example.org/alpha","interest":"Space"},
+		{"title":"Gamma story","path":"` + pickGamma + `","url":"https://example.org/gamma"},
+		{"title":"Delta story","path":"/go/aaaaaaaaaaaaaaaa?t=DDDDDDDDDDDDDDDDDDDDDD","url":"https://example.org/delta"}]}`
+	f.mu.Unlock()
+	again := strip(t, pageBody(t, srv.URL+"/"))
+	if strings.Contains(again, "Beta story") || !strings.Contains(again, "Delta story") {
+		t.Errorf("the strip didn't move on: %s", again)
+	}
+}
+
+// Saved items (the older strip) link straight to their sources: there
+// is no open to wait for, so nothing marks them for a refresh.
+func TestDashboard_TheOlderStripAsksForNoRefresh(t *testing.T) {
+	srv := picksDashboard(t, nil, "off", testReaderURL)
+	s := strip(t, pageBody(t, srv.URL+"/"))
+	mustContain(t, s, "Kept item", `<div id="reading-picks">`)
+	if strings.Contains(s, "data-pick") {
+		t.Error("a saved item is marked as a pick")
+	}
+}

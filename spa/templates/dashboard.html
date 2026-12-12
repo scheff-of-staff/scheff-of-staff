@@ -419,12 +419,13 @@
         {{end}}
 
         <h2 class="section">Reading — 3 to pick up next</h2>
+        <div id="reading-picks">
         {{if .ReaderPicks}}
         {{if .ReaderPicks.Picks}}
         <ul class="reading-strip">
             {{range .ReaderPicks.Picks}}
             <li>
-                <p class="reading-title"><a href="{{.Href}}" target="_blank" rel="noopener noreferrer" title="Opens {{.Leads}} in a new tab">{{.Title}} ↗</a></p>
+                <p class="reading-title"><a data-pick href="{{.Href}}" target="_blank" rel="noopener noreferrer" title="Opens {{.Leads}} in a new tab">{{.Title}} ↗</a></p>
                 {{if or .New .Interest .Summary}}<p class="reading-summary">{{if .New}}<span class="reading-new">new</span>{{end}}{{if .Interest}}<span class="reading-interest">{{.Interest}}</span>{{end}}{{.Summary}}</p>{{end}}
             </li>
             {{end}}
@@ -456,6 +457,13 @@
         {{else}}
         <p class="empty-focus">Nothing saved yet. Forward newsletters to <code>+reading</code>, hit <strong>Save later</strong> on <a href="/reading">Reading</a>, or capture a URL to fill this list.</p>
         {{end}}
+        </div>
+        {{/* A pick opens in a new tab, where the reader records the
+             open. The script at the foot of the page then fires
+             pick-opened: fetch this page again and swap in the strip,
+             so the opened pick is gone and the next one is here. */}}
+        <div hidden hx-get="/" hx-trigger="pick-opened from:body"
+             hx-select="#reading-picks" hx-target="#reading-picks" hx-swap="outerHTML"></div>
 
         <footer class="dashboard-footer">
             <a href="/inbox">Captures →</a>
@@ -472,5 +480,27 @@
         </div>
     </main>
     <script src="/static/htmx.min.js"></script>
+    <script>
+        // A pick (reading_picks.go) opens in a new tab, where the reader
+        // records the open. Ask for the strip again shortly after the
+        // click, and once more when this tab is looked at again: a phone
+        // pauses the timer while the page is in the background.
+        (function () {
+            var waiting = false;
+            function again() { htmx.trigger(document.body, 'pick-opened'); }
+            function followed(e) {
+                if (!(e.target.closest && e.target.closest('#reading-picks a[data-pick]'))) return;
+                waiting = true;
+                setTimeout(again, 1500);
+            }
+            document.addEventListener('click', followed);
+            document.addEventListener('auxclick', followed);
+            document.addEventListener('visibilitychange', function () {
+                if (document.hidden || !waiting) return;
+                waiting = false;
+                again();
+            });
+        })();
+    </script>
 </body>
 </html>
