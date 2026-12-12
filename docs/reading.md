@@ -97,6 +97,10 @@ document.
   opened, today's first, best score, one per interest before a second.
   The reader chooses (`GET /api/v1/picks`, with `READER_PICKS_TOKEN`,
   which the deploy generates); opening a pick takes it off the strip.
+  A pick opens in a new tab, so the strip asks again by itself shortly
+  after the click and when you come back to the dashboard; the reader's
+  queue page does the same for the row you opened (reader 0.6.1). No
+  reload is needed on either.
   If the strip shows saved items instead, the reader isn't answering:
   `make reader-up`; the dashboard's log says why (`make logs`, the
   lines starting `reading picks:`).

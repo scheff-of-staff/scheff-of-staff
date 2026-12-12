@@ -527,7 +527,7 @@ services:
   # Since P3d it is the reading list: the dashboard's /reading
   # redirects here and n8n only schedules the gather.
   scheff-reader:
-    image: ghcr.io/scheff-of-staff/scheff-reader:${READER_IMAGE_TAG:-0.6.0}
+    image: ghcr.io/scheff-of-staff/scheff-reader:${READER_IMAGE_TAG:-0.6.1}
     container_name: scheff-reader
     profiles: ["reader"]
     restart: unless-stopped

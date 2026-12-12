@@ -162,7 +162,7 @@ services:
     mem_limit: 384m
 
   scheff-reader:
-    image: ghcr.io/scheff-of-staff/scheff-reader:0.6.0
+    image: ghcr.io/scheff-of-staff/scheff-reader:0.6.1
     restart: unless-stopped
     user: "${DEMO_UID}:${DEMO_GID}"
     depends_on:
