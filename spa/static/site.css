@@ -7,7 +7,7 @@
 
 /* One long URL, slug or ID must not widen the page. */
 .title, .excerpt, .markdown-body, .search-hit, .focus-title, .focus-why,
-.reading-title, .reading-why, .research-directive, .research-seeds,
+.reading-title, .reading-why, .reading-summary, .research-directive, .research-seeds,
 .form-result, .status-result, .masthead-line, h1.item-title, .breadcrumb,
 #detail-modal-title {
     overflow-wrap: anywhere;

@@ -89,6 +89,17 @@ document.
   `curl -X POST -H "Authorization: Bearer $READER_API_TOKEN" http://127.0.0.1:8446/api/v1/gather`
   on the host, with the token loaded from `secrets.env` first (operations,
   "A value you have to paste"). Status: `GET /api/v1/gather/status`.
+- **What you opened** is recorded (reader 0.6.0): every source link on
+  the reader's pages and the dashboard goes through the reader
+  (`/go/<id>`), which writes `opened_at`, `last_opened_at` and `opens`
+  into the item's file before forwarding. The link needs no sign-in.
+- **The dashboard's strip** shows the queue's three picks: never
+  opened, today's first, best score, one per interest before a second.
+  The reader chooses (`GET /api/v1/picks`, with `READER_PICKS_TOKEN`,
+  which the deploy generates); opening a pick takes it off the strip.
+  If the strip shows saved items instead, the reader isn't answering:
+  `make reader-up`; the dashboard's log says why (`make logs`, the
+  lines starting `reading picks:`).
 - **Item actions and interests** are the reader's own (no n8n). It
   writes `06_Reference/interests.md` only when you add or remove a
   topic there.

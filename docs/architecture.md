@@ -50,7 +50,7 @@ flowchart TD
 | Service | Responsibility | Network | Persistence |
 |---|---|---|---|
 | Tailscale Serve | TLS termination (Tailscale-issued certs) and proxy to loopback-bound services (replaced Caddy) | host | none |
-| Scheff SPA | Dashboard, inbox, projects (status, rename; bodies link to the writer), research reports; `/reading` redirects to the reader; vault read-only, writes via n8n webhooks | `scheff-net` + `127.0.0.1:8444` | none (reads vault) |
+| Scheff SPA | Dashboard, inbox, projects (status, rename; bodies link to the writer), research reports; `/reading` redirects to the reader, and the reading strip shows the queue's picks, which the reader hands out; vault read-only, writes via n8n webhooks | `scheff-net` + `127.0.0.1:8444` | none (reads vault) |
 | scheff-runner | Research orchestration; writes only `04_Projects/<slug>.md` + its `research/` subtree | `scheff-net`, `research` profile | vault |
 | scheff-reader | Reading list (queue, saved library, interests manager, the gather, started by n8n's 06:30 schedule, newsletters from intake); writes only `07_Reading/` and, on an operator action, `06_Reference/interests.md` | `scheff-net` + `127.0.0.1:8446`, `reader` profile | vault |
 | scheff-writer | Writing surface (editor, Transform, chat, revisions, sources by URL via forager / pasted text / PDF upload); writes only a project's body, `revisions/`, `sources/`, `attachments/` and `chat.md` | `scheff-net` + `127.0.0.1:8445`, `writer` profile | vault |
@@ -74,6 +74,8 @@ flowchart TD
 - **n8n → external (Gmail, LLM providers)**: outbound only; credentials in n8n's encrypted store, never in vault files or logs.
 - **forager → public web**: outbound fetches of untrusted URLs (from email seeds and search results). Connections to loopback, private, link-local and tailnet addresses are refused at dial time, so untrusted input can't reach internal services.
 - **scheff-runner → vault**: read-write mount, but code-enforced write scope (one project's master file + its `research/` folder). Holds no OpenWebUI credentials; n8n publishes reports.
+- **SPA → scheff-reader**: read-only. The dashboard's token reads one list (the queue's picks) and opens nothing else; it can't start a gather or write to the library.
+- **Browser → scheff-reader's tracked links**: `/go/<id>` is the reader's one path that answers without a session. Its signed link counts one open of one item and forwards to that item's stored web address, nothing else.
 - **scheff-coder → vault, GitHub**: read-write vault mount with a code-enforced scope (one coding project's front matter, Log and `coding/`); pushes only `coder/<slug>` with a per-push installation token, never `main`, never force. Holds the GitHub App key and the gateway's admin key; never runs model-written code.
 - **scheff-coder-sandbox → the world**: none. An internal network; the egress proxy tunnels only to allowlisted public hosts on 443. The sandbox holds one budget-capped model key per run and no vault.
 

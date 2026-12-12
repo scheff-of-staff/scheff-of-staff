@@ -26,6 +26,7 @@ import (
 	"github.com/scheff-of-staff/scheff-of-staff/spa/coder"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/llm"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/qdrant"
+	"github.com/scheff-of-staff/scheff-of-staff/spa/reader"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/render"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/runner"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/vault"
@@ -158,6 +159,13 @@ func main() {
 	} else {
 		log.Print("warn: CODER_DASHBOARD_TOKEN not set; coding tasks show as plain projects and New coding task is off")
 	}
+	// The reading strip asks scheff-reader for the queue's picks with
+	// the picks token, which reads that one list and opens nothing else.
+	if tok := os.Getenv("READER_PICKS_TOKEN"); tok != "" {
+		app.reader = reader.New(envOr("SCHEFF_READER_API_URL", "http://scheff-reader:8446"), tok)
+	} else {
+		log.Print("warn: READER_PICKS_TOKEN not set; the dashboard's reading strip shows saved items, not the queue's picks")
+	}
 	mux := app.routes()
 
 	srv := &http.Server{
@@ -209,6 +217,9 @@ type app struct {
 	// allowlist's names for the New coding task form.
 	coder      *coder.Client
 	coderRepos []string
+	// reader asks scheff-reader what to read next, with the picks token
+	// (reading_picks.go); nil when READER_PICKS_TOKEN isn't set.
+	reader *reader.Client
 }
 
 // coderRepos reads SCHEFF_CODER_REPOS: owner/name, comma-separated.
@@ -306,6 +317,11 @@ type pageData struct {
 	// prompt; dashboard.html gracefully falls back when absent.
 	Focus *vault.FocusPayload
 
+	// ReaderPicks is the reading strip's content when scheff-reader
+	// answered: the queue's picks, linked through the reader. nil shows
+	// the older strip (Focus.ReadingPicks, then NewestSaved).
+	ReaderPicks *readingPicks
+
 	// NewestSaved is the 3 newest reading-saved items, used as a
 	// day-one fallback when Focus is nil so the dashboard has
 	// something to show. Also used as the "Reading" strip content
@@ -378,6 +394,8 @@ func (a *app) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	} else if focus != nil {
 		data.Focus = focus
 	}
+
+	data.ReaderPicks = a.readingPicks(r.Context())
 
 	// Reading strip fallback — when there's no focus payload yet, the
 	// dashboard still shows the 3 newest saved reading items so it

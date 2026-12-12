@@ -196,6 +196,11 @@ in its `used_by`); the other callers keep working throughout:
 | `FORAGER_WRITER_TOKEN` | writer |
 | `FORAGER_READING_TOKEN` | reading list (scheff-reader) |
 
+Changing `READER_TOKEN` also ends every tracked reading link made
+under it (a link's signature is keyed from that token); the reader's
+pages and the dashboard carry new links as soon as they load.
+`READER_PICKS_TOKEN` recreates the reader and the dashboard together.
+
 A service that isn't running picks the new value up when it next
 starts (`make writer-up` and the like).
 

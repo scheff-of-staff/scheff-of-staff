@@ -89,6 +89,9 @@ vault_reader_api_token: ""
 # Reader newsletter intake token (min 16 chars, different from the two
 # above): scheff-intake posts newsletters to the reader with it.
 vault_reader_intake_token: "change-me"
+# Reader picks token (min 16 chars, different from the three above): the
+# dashboard's reading strip reads the queue's picks with it, nothing else.
+vault_reader_picks_token: "change-me"
 # scheff-intake API token (min 16 chars): n8n's Intake Schedule starts
 # the 5-minute poll with it. openssl rand -hex 24
 vault_intake_api_token: "change-me"

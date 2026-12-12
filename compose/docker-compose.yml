@@ -345,8 +345,15 @@ services:
       # gets a "Writer ↗" link. Empty hides the links.
       SCHEFF_WRITER_URL: ${SCHEFF_WRITER_URL:-}
       # Base URL of scheff-reader (P3d): /reading and /reading/saved
-      # redirect there. Empty makes them 404 with a note.
+      # redirect there. Empty makes them 404 with a note. The reading
+      # strip's links are built on it too (the reader's tracked links).
       SCHEFF_READER_URL: ${SCHEFF_READER_URL:-}
+      # The reading strip asks the reader, inside the stack, for the
+      # queue's picks with the picks token: read-only, that one list.
+      # The dashboard holds no other reader token. Unset, or with the
+      # reader profile down, the strip shows saved items as before.
+      SCHEFF_READER_API_URL: "http://scheff-reader:8446"
+      READER_PICKS_TOKEN: ${READER_PICKS_TOKEN:-}
       # Optional: base URL of sibling OpenWebUI chat. When set, every
       # Scheff site nav gets a "Chat ↗" link. Empty string hides the
       # link entirely — no fallback, no guess.
@@ -520,7 +527,7 @@ services:
   # Since P3d it is the reading list: the dashboard's /reading
   # redirects here and n8n only schedules the gather.
   scheff-reader:
-    image: ghcr.io/scheff-of-staff/scheff-reader:${READER_IMAGE_TAG:-0.5.2}
+    image: ghcr.io/scheff-of-staff/scheff-reader:${READER_IMAGE_TAG:-0.6.0}
     container_name: scheff-reader
     profiles: ["reader"]
     restart: unless-stopped
@@ -547,6 +554,10 @@ services:
       # Newsletter intake (P4d): scheff-intake posts newsletter emails to
       # /api/v1/newsletter with this token, which opens nothing else.
       READER_INTAKE_TOKEN: ${READER_INTAKE_TOKEN:-}
+      # The dashboard's reading strip (0.6.0): GET /api/v1/picks with
+      # this token, which reads that one list and opens nothing else.
+      # Off when empty.
+      READER_PICKS_TOKEN: ${READER_PICKS_TOKEN:-}
     volumes:
       - ../vault/ScheffVault:/vault/ScheffVault
     networks:

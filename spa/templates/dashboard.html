@@ -252,6 +252,30 @@
             line-height: 1.45;
         }
 
+        /* The queue's picks (reading_picks.go): a synopsis in upright
+           text, two lines at most, led by small labels. */
+        .reading-summary {
+            font-size: 0.85rem;
+            color: var(--color-text-muted);
+            margin: 0;
+            line-height: 1.45;
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+            overflow: hidden;
+        }
+        .reading-new, .reading-interest {
+            font-family: var(--font-mono);
+            font-size: 0.7rem;
+            letter-spacing: 0.04em;
+            margin-right: var(--space-2);
+        }
+        .reading-new { text-transform: uppercase; color: var(--color-accent-hover); }
+        .reading-interest { color: var(--color-primary); }
+        .reading-more { margin: var(--space-3) 0 0; font-size: 0.85rem; }
+        .reading-more a { color: var(--color-primary); text-decoration: none; }
+        .reading-more a:hover { color: var(--color-accent); text-decoration: underline; }
+
         /* Empty states — quiet and single-purpose. Point at the
            refresh brief button so the operator knows how to fix. */
         .empty-focus {
@@ -395,7 +419,23 @@
         {{end}}
 
         <h2 class="section">Reading — 3 to pick up next</h2>
-        {{if and .Focus .Focus.ReadingPicks}}
+        {{if .ReaderPicks}}
+        {{if .ReaderPicks.Picks}}
+        <ul class="reading-strip">
+            {{range .ReaderPicks.Picks}}
+            <li>
+                <p class="reading-title"><a href="{{.Href}}" target="_blank" rel="noopener noreferrer" title="Opens {{.Leads}} in a new tab">{{.Title}} ↗</a></p>
+                {{if or .New .Interest .Summary}}<p class="reading-summary">{{if .New}}<span class="reading-new">new</span>{{end}}{{if .Interest}}<span class="reading-interest">{{.Interest}}</span>{{end}}{{.Summary}}</p>{{end}}
+            </li>
+            {{end}}
+        </ul>
+        {{if .ReaderPicks.More}}<p class="reading-more"><a href="/reading">{{.ReaderPicks.More}} more unopened in the queue →</a></p>{{end}}
+        {{else if .ReaderPicks.Queue}}
+        <p class="empty-focus">You've opened everything in the queue. It's all still on the <a href="/reading">reading list</a>, and the next gather brings more.</p>
+        {{else}}
+        <p class="empty-focus">The reading queue is empty. The next gather fills it, or start one from the <a href="/reading">reading list</a>.</p>
+        {{end}}
+        {{else if and .Focus .Focus.ReadingPicks}}
         <ul class="reading-strip">
             {{range .Focus.ReadingPicks}}
             <li>

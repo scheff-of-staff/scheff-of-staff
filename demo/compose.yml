@@ -124,6 +124,9 @@ services:
       LITELLM_MASTER_KEY: ${DEMO_MODEL_KEY}
       SCHEFF_WRITER_URL: http://127.0.0.1:8445
       SCHEFF_READER_URL: http://127.0.0.1:8446
+      # The reading strip: the queue's picks, read-only, from the reader.
+      SCHEFF_READER_API_URL: "http://scheff-reader:8446"
+      READER_PICKS_TOKEN: ${READER_PICKS_TOKEN}
       SCHEFF_OPENWEBUI_URL: ""
     volumes:
       - ./run/vault/ScheffVault:/vault/ScheffVault:ro
@@ -159,7 +162,7 @@ services:
     mem_limit: 384m
 
   scheff-reader:
-    image: ghcr.io/scheff-of-staff/scheff-reader:0.5.2
+    image: ghcr.io/scheff-of-staff/scheff-reader:0.6.0
     restart: unless-stopped
     user: "${DEMO_UID}:${DEMO_GID}"
     depends_on:
@@ -177,6 +180,7 @@ services:
       READER_LLM_MODEL: research-utility
       READER_API_TOKEN: ${READER_API_TOKEN}
       READER_INTAKE_TOKEN: ${READER_INTAKE_TOKEN}
+      READER_PICKS_TOKEN: ${READER_PICKS_TOKEN}
     volumes:
       - ./run/vault/ScheffVault:/vault/ScheffVault
     read_only: true
