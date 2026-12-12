@@ -1,4 +1,4 @@
-.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials litellm-env-login coder-spike deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch coding-up coding-down coding-logs coding-status coder-task coder-app coder-install coder-repo pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
+.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials litellm-env-login coder-spike deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch coding-up coding-down coding-reload coding-logs coding-status coder-task coder-app coder-install coder-repo pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
 	secrets secrets-set secrets-generate secrets-render secrets-init secrets-fill secrets-recover secrets-import \
 	secrets-switch secrets-restore secrets-copy secrets-delete settings-init
 
@@ -14,7 +14,7 @@ COMPOSE := docker compose -f compose/docker-compose.yml --env-file .env --env-fi
 SERVER_ONLY := up down logs ps restart restart-litellm build-spa backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials litellm-env-login coder-spike \
 	research-up research-logs writer-up writer-logs reader-up reader-logs \
 	intake-up intake-logs intake-status intake-poll intake-check intake-switch \
-	coding-up coding-down coding-logs coding-status coder-task \
+	coding-up coding-down coding-reload coding-logs coding-status coder-task \
 	secrets secrets-set secrets-generate secrets-render secrets-init secrets-fill secrets-recover secrets-delete
 
 .PHONY: on-server
@@ -56,6 +56,7 @@ help:
 	@echo "  make intake-check   [server]     Per mailbox and route: matching mail, and how much isn't handled yet"
 	@echo "  make coding-up      [server]     Start the coding agent: service, sandbox, egress proxy (coding profile)"
 	@echo "  make coding-down    [server]     Stop the coding agent's three containers; the rest of the stack keeps running"
+	@echo "  make coding-reload  [server]     Restart the coding service alone, if running, so it reads coder.json again (the deploy runs it when it changed the file)"
 	@echo "  make coding-logs    [server]     Follow the coding agent's logs"
 	@echo "  make coding-status  [server]     The coding agent's health: runs on or off, the sandbox, the proxy's counts"
 	@echo "  make coder-task     [server]     A coding task: title, request in your editor, approve to run (APPROVE=<slug> for one left proposed)"
@@ -340,6 +341,16 @@ coding-up:
 # coding-up.
 coding-down:
 	$(COMPOSE) --profile coding stop scheff-coder scheff-coder-sandbox scheff-coder-egress
+
+# The service reads coder.json (allowlist, limits) once, at start, and
+# compose leaves a running container alone when only a mounted file
+# changed. This restarts the service alone, and only if it is running:
+# a stopped one reads the file at coding-up. The deploy runs it when it
+# changed coder.json. A run in progress is marked failed by the restart.
+coding-reload:
+	@if [ -n "$$(docker ps -q --filter name=^scheff-coder$$ --filter status=running)" ]; then \
+		$(COMPOSE) --profile coding restart scheff-coder && echo "scheff-coder restarted: it reads coder.json again"; \
+	else echo "scheff-coder isn't running: coding-up reads coder.json when it starts"; fi
 
 coding-logs:
 	$(COMPOSE) --profile coding logs -f --tail=100 scheff-coder scheff-coder-sandbox scheff-coder-egress

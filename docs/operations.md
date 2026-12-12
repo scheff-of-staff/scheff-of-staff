@@ -493,6 +493,15 @@ them. Setting it up, once:
    `_thread_budget_ceiling_usd` (the service's defaults when unset) and
    `scheff_coder_max_auto_runs` (3: runs it starts on its own, in a row,
    before it comes back to you). Then `make deploy`.
+
+   **Changing settings later.** The allowlist and the limits live in
+   `coder.json`, which the service reads once, when it starts. A deploy
+   that changed it restarts the service by itself (`make coding-reload`
+   on the server: the service alone, and only if it is running; a run
+   in progress is marked failed, approve it again). What lives in
+   `.env` instead (the proxy's hostnames, the image version, the App's
+   installations) takes effect at `make coding-up` after the deploy,
+   which recreates the containers whose settings changed.
 4. **The gateway.** The coding aliases are Anthropic models: the
    `anthropic` credential must be set (`make litellm-credentials NAME=anthropic`),
    and the deploy's new `config/litellm/config.yaml` needs
@@ -556,8 +565,10 @@ the Log; approve the project again to rerun it.
 
 **Allowlists.** A check that needs a host the proxy refuses shows up
 as a refusal in `make coding-status` (the hostname) and in the proxy's
-log; add it to `scheff_coder_egress_allow` and deploy. A repository
-not in `scheff_coder_repos` is refused at proposal time. To take every
+log; add it to `scheff_coder_egress_allow`, deploy, and `make
+coding-up` on the server. A repository not in `scheff_coder_repos` is
+refused at proposal time; add it (`make coder-repo`) and deploy, which
+restarts the service so it reads the new list. To take every
 repository off, set `scheff_coder_repos: []` and deploy: the service
 starts and refuses every proposal, and the dashboard's *New coding
 task* says the allowlist is empty instead of offering a form. To stop
