@@ -162,7 +162,7 @@ services:
     mem_limit: 384m
 
   scheff-reader:
-    image: ghcr.io/scheff-of-staff/scheff-reader:0.6.1
+    image: ghcr.io/scheff-of-staff/scheff-reader:0.7.0
     restart: unless-stopped
     user: "${DEMO_UID}:${DEMO_GID}"
     depends_on:
@@ -175,6 +175,8 @@ services:
       READER_ROOT: /vault/ScheffVault
       READER_ALLOW_NO_AUTH: "1"
       READER_HOME_URL: http://127.0.0.1:8444/
+      READER_HOST_NAME: Scheff of Staff
+      READER_HOST_MENU: "Dashboard=http://127.0.0.1:8444/ | Inbox=http://127.0.0.1:8444/inbox | Reading= | Projects=http://127.0.0.1:8444/projects | Search=http://127.0.0.1:8444/search | Help=http://127.0.0.1:8444/help | Writer ↗=http://127.0.0.1:8445/"
       READER_LLM_URL: "http://litellm:4000"
       READER_LLM_KEY: ${DEMO_MODEL_KEY}
       READER_LLM_MODEL: research-utility

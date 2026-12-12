@@ -104,6 +104,13 @@ document.
   If the strip shows saved items instead, the reader isn't answering:
   `make reader-up`; the dashboard's log says why (`make logs`, the
   lines starting `reading picks:`).
+- **One menu.** The reader's header shows the dashboard's name and
+  menu with *Reading* marked as the current page, so going from the
+  dashboard to the reading list and back looks like one site; the
+  reader's own pages (Queue, Saved) and Sign out sit on a second row
+  (reader 0.7.0). The deploy hands the reader the menu
+  (`READER_HOST_MENU` in `.env`). A page added to the dashboard's menu
+  has to be added there too, in `env.j2`; a test fails until it is.
 - **Item actions and interests** are the reader's own (no n8n). It
   writes `06_Reference/interests.md` only when you add or remove a
   topic there.
