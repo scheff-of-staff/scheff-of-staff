@@ -181,6 +181,23 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
   `07_Reading/`, and it writes every saved value quoted with newlines
   folded, so a captured link's text (which can come from email) can't
   add front-matter lines.
+- **Tracked links** (`/go/<id>?t=<signature>`, reader 0.6.0) answer
+  without a session, because they are followed from places that hold
+  none. The link is the credential and a small one: it counts one open
+  of one item and forwards to that item's stored web address, nothing
+  else. The signature is an HMAC keyed from the sign-in token (never
+  the token), required even from a signed-in browser; the destination
+  is never taken from the request; every refusal is the same 404; the
+  redirect sends no referrer, so the article's site doesn't learn the
+  reader's address. Rotating `READER_TOKEN` ends every old link.
+- **Picks token** (`READER_PICKS_TOKEN`): the dashboard's reading
+  strip asks the reader what to read next with it, over the stack's
+  network. It reads that one list (`GET /api/v1/picks`) and opens
+  nothing else, and no other token opens that endpoint. The dashboard
+  holds no other reader token, so it can't start a gather or write to
+  the library. It links only to a path shaped like a tracked link, on
+  the reader's own address, and shows the reader's text escaped: item
+  titles and summaries come from the web.
 
 ### Research network
 

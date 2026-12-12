@@ -49,6 +49,7 @@ SECRET_KEYS = [
     "WRITER_API_TOKEN",
     "READER_API_TOKEN",
     "READER_INTAKE_TOKEN",
+    "READER_PICKS_TOKEN",
 ]
 
 # The workflows the demo runs. Left out: mail (gmail_summary,

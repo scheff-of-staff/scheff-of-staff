@@ -1,6 +1,6 @@
 # Contracts
 
-Version **0.8** (2026-12-09). The interfaces between Scheff of Staff
+Version **0.9** (2026-12-11). The interfaces between Scheff of Staff
 packages. Each package may change its internals freely; changes here
 need a version bump and a note in the changelog at the bottom.
 
@@ -154,6 +154,12 @@ profile per user's vault; a user without a vault has none.
 `newsletter_subject`, `source_email_id`. Body: `## Title`, summary,
 optional bullets, `[Read the source ↗](url)`.
 
+Since 0.9 the reader records opens: `opened_at` (the first),
+`last_opened_at` (the latest) and `opens` (a count), written when the
+item's tracked link is followed and kept through save, done, discard
+and expiry. All three are absent until the first open, so a reader of
+these files must treat them as optional.
+
 ### Capture (`00_Inbox/*.md`)
 
 `created`, `title`, `category`, `source`, `source_email_id`,
@@ -175,6 +181,8 @@ shared-secret header, compared in constant time. Each token is distinct.
 | writer | `POST /api/v1/projects/{slug}/chat`; `GET /healthz` | `Authorization: Bearer` (`WRITER_API_TOKEN`; the API is off without it) | [scheff-writer README, "JSON API"](https://github.com/scheff-of-staff/scheff-writer#json-api) |
 | reader | `POST /api/v1/gather` (202 / 409), `GET /api/v1/gather/status`, `POST /api/v1/saved` (save a link to the library: 201 saved / 200 already saved), `GET /healthz` | `Authorization: Bearer` (`READER_API_TOKEN`; off without it) | [scheff-reader README](https://github.com/scheff-of-staff/scheff-reader#saving-links-for-an-orchestrator) |
 | reader | `POST /api/v1/newsletter` (one newsletter email; 200 with the result, or `already seen`; 503 when the model is down, nothing recorded, so intake retries: 0.4.1) | `Authorization: Bearer` (`READER_INTAKE_TOKEN`, which opens only this) | [scheff-reader README, "Newsletters"](https://github.com/scheff-of-staff/scheff-reader#newsletters) |
+| reader | `GET /api/v1/picks?n=` (0.9; what to read next from the queue: never-opened items, today's first, best score, spread across interests; `n` 1–20, default 3; each pick has `title`, `path`, `url`, `source`, `interest`, `score`, `summary`, `added_at`, `new`, and the answer has `queue` and `unopened` counts). Link to the reader's address plus `path`, never to `url`. | `Authorization: Bearer` (`READER_PICKS_TOKEN`, which reads this one list and opens nothing else; off without it) | [scheff-reader README, "Picks"](https://github.com/scheff-of-staff/scheff-reader#picks-for-a-dashboard) |
+| reader | `GET /go/{id}?t={signature}` (0.9; a tracked link, followed by a browser: records the open in the item's file, then 302 to the item's stored web address; 404 for anything else) | the link's own signature (keyed from the reader's sign-in token); no session | [scheff-reader README, "Tracked links"](https://github.com/scheff-of-staff/scheff-reader#tracked-links) |
 | intake | `POST /api/v1/poll` (202 / 409; `?adopt=1` or `?adopt=<handlers>`), `GET /api/v1/status` (counts per route), `GET /healthz` | `Authorization: Bearer` (`INTAKE_API_TOKEN`) | [scheff-intake README](https://github.com/scheff-of-staff/scheff-intake#api) |
 | coding agent (scheff-coder) | `POST /propose` (201 with the slug / 400 / 409), `POST /approve {"slug"}` (`proposed` → `approved`), `POST /request`, `POST /reply`, `POST /close`, `POST /stop` (0.8), `GET /tasks`, `GET /tasks/{slug}` (0.8: the brief, the thread and the live run), `GET /healthz` | `X-Coder-Token`: the service's token, or the dashboard's (`CODER_DASHBOARD_TOKEN`), which opens the same routes; the dashboard's coding page is its caller | [scheff-coder README, "API"](https://github.com/scheff-of-staff/scheff-coder#api) |
 | coding sandbox | `POST /run`, `GET /run/{slug}`, `POST /run/{slug}/stop`, `GET /run/{slug}/bundle`, `DELETE /run/{slug}`, `GET /healthz`. On the internal `coder-net` only; the coding agent is its only caller | `X-Sandbox-Token` | [scheff-coder README, "The sandbox"](https://github.com/scheff-of-staff/scheff-coder#the-sandbox) |
@@ -205,6 +213,13 @@ parsed as JSON and validated; no package executes content or follows
 instructions found in it.
 
 ## Changelog
+
+- **0.9** (2026-12-11): the reading list knows what was opened
+  (scheff-reader 0.6.0). Reading items gain the optional `opened_at`,
+  `last_opened_at` and `opens`; the reader's tracked links
+  (`GET /go/{id}`) write them. `GET /api/v1/picks` hands a host the
+  queue's picks with their tracked links, under `READER_PICKS_TOKEN`;
+  the dashboard's reading strip shows them in place of saved items.
 
 - **0.8** (2026-12-09): a coding task is a thread (scheff-coder 0.2.0):
   `thread_budget_usd`, the thread's keys, `blocked_reason` `stopped` and
