@@ -129,6 +129,7 @@
     owner: "{{ scheff_user }}"
     group: "{{ scheff_user }}"
     mode: '0644'
+  register: scheff_layout_coder_config
 
 - name: Sync repo subdirectories to host
   # ansible.posix.synchronize (rsync wrapper) instead of
@@ -314,6 +315,22 @@
   register: scheff_layout_spa
   changed_when: "(scheff_layout_spa.stdout ~ scheff_layout_spa.stderr) is search('scheff-spa +Started')"
   when: scheff_layout_start_stack
+
+# The coding service reads coder.json once, at start, and compose leaves
+# a running container alone when only a mounted file changed. When this
+# deploy changed coder.json, restart the service (not the sandbox or the
+# proxy) if it is running, so a new allowlist or limit takes effect; a
+# stopped service reads it at the next `make coding-up`. A run in
+# progress is marked failed by the restart (approve it again).
+- name: Restart the coding service when its settings changed
+  ansible.builtin.command:
+    cmd: make coding-reload
+    chdir: "{{ scheff_root }}"
+  register: scheff_layout_coder_reload
+  changed_when: "'restarted' in scheff_layout_coder_reload.stdout"
+  when:
+    - scheff_layout_start_stack
+    - scheff_layout_coder_config is changed
 
 # Register the services' own LiteLLM keys (today Open WebUI's), which the
 # vault generates. Idempotent: a key LiteLLM already knows is left alone;
