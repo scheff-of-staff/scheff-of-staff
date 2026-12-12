@@ -199,7 +199,7 @@ call its JSON API at `https://<host>.<tailnet>.ts.net:8445/api/v1/`
 (see the [writer README](https://github.com/scheff-of-staff/scheff-writer#json-api)).
 The reader is at `https://<host>.<tailnet>.ts.net:8446/` (sign in with
 its token, `make secrets-copy NAME=READER_TOKEN`): the reading list. The dashboard's `/reading`
-redirects there, and n8n's *Reading Schedule* starts its gather at
+redirects there, where the header carries the dashboard's menu, and n8n's *Reading Schedule* starts its gather at
 06:30 (needs `READER_API_TOKEN`). The dashboard's *Reading* strip shows
 the queue's three best unopened items; their links go through the
 reader, which records what you opened, so the next one comes up. With

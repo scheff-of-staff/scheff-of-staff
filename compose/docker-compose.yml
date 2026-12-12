@@ -527,7 +527,7 @@ services:
   # Since P3d it is the reading list: the dashboard's /reading
   # redirects here and n8n only schedules the gather.
   scheff-reader:
-    image: ghcr.io/scheff-of-staff/scheff-reader:${READER_IMAGE_TAG:-0.6.1}
+    image: ghcr.io/scheff-of-staff/scheff-reader:${READER_IMAGE_TAG:-0.7.0}
     container_name: scheff-reader
     profiles: ["reader"]
     restart: unless-stopped
@@ -540,6 +540,10 @@ services:
       READER_ROOT: /vault/ScheffVault
       READER_TOKEN: ${READER_TOKEN}
       READER_HOME_URL: ${READER_HOME_URL:-}
+      # The dashboard's menu, so the reader's header matches it
+      # (scheff-reader 0.7.0). Unset: the reader's own header.
+      READER_HOST_NAME: ${READER_HOST_NAME:-}
+      READER_HOST_MENU: ${READER_HOST_MENU:-}
       # The gather: web search and RSS summaries through forager with
       # the "reading" caller token, RSS classification through LiteLLM.
       # n8n's Reading Schedule starts it at 06:30 (READER_API_TOKEN).
