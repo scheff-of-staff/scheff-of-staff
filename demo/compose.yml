@@ -135,7 +135,7 @@ services:
     mem_limit: 128m
 
   scheff-writer:
-    image: ghcr.io/scheff-of-staff/scheff-writer:0.6.2
+    image: ghcr.io/scheff-of-staff/scheff-writer:0.6.3
     restart: unless-stopped
     user: "${DEMO_UID}:${DEMO_GID}"
     depends_on:
@@ -159,7 +159,7 @@ services:
     mem_limit: 384m
 
   scheff-reader:
-    image: ghcr.io/scheff-of-staff/scheff-reader:0.5.1
+    image: ghcr.io/scheff-of-staff/scheff-reader:0.5.2
     restart: unless-stopped
     user: "${DEMO_UID}:${DEMO_GID}"
     depends_on:

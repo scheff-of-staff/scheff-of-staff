@@ -374,7 +374,7 @@ services:
   # reachable only on scheff-net (n8n → runner, runner → forager,
   # both → litellm).
   forager:
-    image: ghcr.io/scheff-of-staff/scheff-forager:${FORAGER_IMAGE_TAG:-0.5.2}
+    image: ghcr.io/scheff-of-staff/scheff-forager:${FORAGER_IMAGE_TAG:-0.5.3}
     container_name: scheff-forager
     profiles: ["research"]
     restart: unless-stopped
@@ -401,7 +401,7 @@ services:
     mem_limit: 384m
 
   scheff-runner:
-    image: ghcr.io/scheff-of-staff/scheff-runner:${RUNNER_IMAGE_TAG:-0.5.2}
+    image: ghcr.io/scheff-of-staff/scheff-runner:${RUNNER_IMAGE_TAG:-0.5.3}
     container_name: scheff-runner
     profiles: ["research"]
     restart: unless-stopped
@@ -467,7 +467,7 @@ services:
   # attachments under 04_Projects/ directly; its store refuses any
   # path outside a project's own files.
   scheff-writer:
-    image: ghcr.io/scheff-of-staff/scheff-writer:${WRITER_IMAGE_TAG:-0.6.2}
+    image: ghcr.io/scheff-of-staff/scheff-writer:${WRITER_IMAGE_TAG:-0.6.3}
     container_name: scheff-writer
     profiles: ["writer"]
     restart: unless-stopped
@@ -520,7 +520,7 @@ services:
   # Since P3d it is the reading list: the dashboard's /reading
   # redirects here and n8n only schedules the gather.
   scheff-reader:
-    image: ghcr.io/scheff-of-staff/scheff-reader:${READER_IMAGE_TAG:-0.5.1}
+    image: ghcr.io/scheff-of-staff/scheff-reader:${READER_IMAGE_TAG:-0.5.2}
     container_name: scheff-reader
     profiles: ["reader"]
     restart: unless-stopped
@@ -565,7 +565,7 @@ services:
     # copied to data/intake/sources.json (seen here as /data/sources.json)
     # and their refresh tokens arrive in intake-sources.env, which only
     # this service reads. Without them, the one mailbox below as before.
-    image: ghcr.io/scheff-of-staff/scheff-intake:${INTAKE_IMAGE_TAG:-0.2.3}
+    image: ghcr.io/scheff-of-staff/scheff-intake:${INTAKE_IMAGE_TAG:-0.2.4}
     container_name: scheff-intake
     profiles: ["intake"]
     restart: unless-stopped
@@ -605,7 +605,7 @@ services:
   # reaches LiteLLM, the service and the proxy, nothing else in the
   # stack and nothing outside. No container here has the Docker socket.
   scheff-coder:
-    image: ghcr.io/scheff-of-staff/scheff-coder:${CODER_IMAGE_TAG:-0.3.0}
+    image: ghcr.io/scheff-of-staff/scheff-coder:${CODER_IMAGE_TAG:-0.3.1}
     container_name: scheff-coder
     profiles: ["coding"]
     restart: unless-stopped
@@ -668,7 +668,7 @@ services:
     mem_limit: 256m
 
   scheff-coder-sandbox:
-    image: ghcr.io/scheff-of-staff/scheff-coder-sandbox:${CODER_IMAGE_TAG:-0.3.0}
+    image: ghcr.io/scheff-of-staff/scheff-coder-sandbox:${CODER_IMAGE_TAG:-0.3.1}
     container_name: scheff-coder-sandbox
     profiles: ["coding"]
     restart: unless-stopped
@@ -722,7 +722,7 @@ services:
     mem_limit: 4g
 
   scheff-coder-egress:
-    image: ghcr.io/scheff-of-staff/scheff-coder-egress:${CODER_IMAGE_TAG:-0.3.0}
+    image: ghcr.io/scheff-of-staff/scheff-coder-egress:${CODER_IMAGE_TAG:-0.3.1}
     container_name: scheff-coder-egress
     profiles: ["coding"]
     restart: unless-stopped
