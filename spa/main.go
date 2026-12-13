@@ -22,6 +22,9 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	// The image has no zone files; with these built in, the TZ setting
+	// decides what "today" is (the masthead date, due dates, times).
+	_ "time/tzdata"
 
 	"github.com/scheff-of-staff/scheff-of-staff/spa/coder"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/llm"

@@ -307,6 +307,9 @@ services:
     environment:
       SCHEFF_LISTEN_ADDR: ":8444"
       SCHEFF_VAULT_PATH: /vault/ScheffVault
+      # The operator's time zone: the masthead date, "due today" and
+      # the times on coding tasks. Without it "today" is UTC's.
+      TZ: ${TZ}
       # n8n base URL inside the scheff-net docker network. Webhook
       # tokens are forwarded server-side so they never reach the
       # browser — the SPA acts as a token-aware proxy.

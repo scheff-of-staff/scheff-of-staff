@@ -5,6 +5,7 @@ colors:
   primary: "#122C42"
   accent: "#F05A28"
   accent-hover: "#d94d1f"
+  accent-ink: "#B5370D"
   bg-base: "#FFFFFF"
   bg-sec: "#E2E8F0"
   text-main: "#1A202C"
@@ -127,7 +128,7 @@ carries many small facts (the today view), the design tightens.
 - Fonts ship with the binary — WOFF2 files under `spa/static/fonts/`,
   embedded via `//go:embed`. Zero CDN, zero third-party calls. `font-display:
   swap` so system serif fallback renders instantly.
-- Palette is 8 tokens plus 5 semantic state colors. That is the whole vocabulary.
+- Palette is 9 tokens plus 5 semantic state colors. That is the whole vocabulary.
 - Shadows are tinted with the primary hue at low alpha, not neutral black.
 - Orange is the primary-action color and is used sparingly. Navy is the
   structural color and appears only on the top nav. Everything else is white.
@@ -153,7 +154,13 @@ palette is committed at the roles it fills and absent everywhere else.
   decorative accent. When the operator sees orange, something is asking to
   be committed.
 - **Deeper Orange** (`#d94d1f`): Only appears on `:hover` for orange
-  buttons. The accent has no other tonal variants.
+  buttons.
+- **Ink Orange** (`#B5370D`, `--color-accent-ink`): orange as text. The
+  accent is 3.39:1 on white, which is fine for a fill, a border or a mark
+  and too faint for words; the ink is 5.97:1 on white and 4.85:1 on
+  Frostbite Grey. Links, notes and labels that speak in orange use the ink;
+  nothing else does. The one orange text left in the accent is the
+  dashboard's rank numeral, which is large enough for 3:1.
 
 ### Neutral
 - **Fresh Powder White** (`#FFFFFF`): The page and card background. The
@@ -182,7 +189,7 @@ one-line text — never as backgrounds:
 
 ### Categorical Palettes
 
-Categorical colors sit outside the eight primary/neutral/state tokens
+Categorical colors sit outside the primary/neutral/state tokens
 above. They convey *which kind of thing* something is — capture category,
 project status, priority level, LLM model. Each family is a fixed,
 closed set the operator learns once and reads at a glance. These colors
@@ -193,7 +200,7 @@ domain, not a general-purpose palette.
 **Capture-category pastels** (Inbox category badge + card left-stripe):
 | Category | Border-stripe | Badge bg / text |
 |---|---|---|
-| task     | `#F05A28` | `#fee7dd` / `#c4420f` |
+| task     | `#F05A28` | `#fee7dd` / `#B5370D` |
 | idea     | `#7C3AED` | `#ede9fe` / `#5b21b6` |
 | link     | `#0EA5E9` | `#e0f2fe` / `#075985` |
 | note     | `#64748B` | `#f1f5f9` / `#475569` |
@@ -471,6 +478,9 @@ signature at low volume.
   crossfade or instant fallback.
 - **Do** hold body text ≥4.5:1 against its background. Placeholder text
   is body text; same floor applies.
+- **Do** write orange words in Ink Orange (`--color-accent-ink`), never in
+  the accent. A test computes the contrast from the token values and
+  fails on any rule that sets a text colour to the accent.
 - **Do** use a 4px colored left-stripe on `ul.item-list li` for
   category-at-a-glance scanability (task / idea / link / note /
   reminder). This is the one intentional exception to the side-stripe
