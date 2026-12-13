@@ -99,7 +99,7 @@ ul.item-list .project-link {
     /* Inbox and project lists: one column that can't be widened. */
     ul.item-list { grid-template-columns: minmax(0, 1fr); }
 
-    /* Projects: the badges go under the title. */
+    /* Projects: the row's facts go under the title. */
     ul.project-list li a { grid-template-columns: minmax(0, 1fr); }
 
     /* Reports: the toolbar scrolls away instead of pinning two rows. */
