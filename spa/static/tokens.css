@@ -39,6 +39,10 @@
     --color-primary: #122C42;          /* Midnight Trail Blue */
     --color-accent: #F05A28;           /* Adrenaline Orange */
     --color-accent-hover: #d94d1f;     /* Hover state for accent elements */
+    --color-accent-ink: #B5370D;       /* Orange as TEXT: 5.97:1 on white, 4.85:1
+                                          on Frostbite Grey. The accent itself is
+                                          3.39:1 on white: fine for fills, borders
+                                          and marks, too faint for words. */
     --color-bg-base: #FFFFFF;          /* Fresh Powder White */
     --color-bg-sec: #E2E8F0;           /* Frostbite Grey */
     --color-text-main: #1A202C;        /* Carbon Black */
