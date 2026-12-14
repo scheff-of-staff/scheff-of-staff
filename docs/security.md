@@ -161,6 +161,12 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
 - **Signed in, not just on the tailnet**, as the writer: a store-held
   token gates every page and action; the browser cookie holds an HMAC
   of it. Cross-site writes are refused (`CrossOriginProtection`).
+- **The dashboard's menu in the reader is links, nothing more.** The
+  deploy writes it into the reader's settings; the reader reads it
+  once at start, never from a request, shows only full http(s)
+  addresses and escapes the labels. Wearing the menu gives the reader
+  no access to the dashboard and the dashboard none to the reader: the
+  reader still asks for its own sign-in.
 - **Write scope is the boundary.** Item paths are a known folder plus a
   validated file name, re-checked after cleaning; the reader writes only
   `07_Reading/` and `06_Reference/interests.md`.

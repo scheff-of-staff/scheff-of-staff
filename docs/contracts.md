@@ -1,6 +1,6 @@
 # Contracts
 
-Version **0.9** (2026-12-11). The interfaces between Scheff of Staff
+Version **0.10** (2026-12-11). The interfaces between Scheff of Staff
 packages. Each package may change its internals freely; changes here
 need a version bump and a note in the changelog at the bottom.
 
@@ -212,8 +212,24 @@ everywhere. Prompts frame them as data; outputs that drive writes are
 parsed as JSON and validated; no package executes content or follows
 instructions found in it.
 
+## 7. One menu
+
+A package with pages of its own can show the dashboard's menu in its
+header, so the two look like one site. The deploy hands it the menu in
+one setting, entries separated by `|`, each `Label=address` (a full
+http or https address); the one entry without an address is the package
+itself, shown as the current page. A second setting carries the name
+shown over the menu. The reader takes them as `READER_HOST_MENU` and
+`READER_HOST_NAME` (0.10; scheff-reader 0.7.0); unset, a package shows
+its own header. The entries and their order are the dashboard's own
+menu.
+
 ## Changelog
 
+- **0.10** (2026-12-11): one menu (scheff-reader 0.7.0). The reader's
+  header shows the dashboard's name and menu, handed over as
+  `READER_HOST_NAME` and `READER_HOST_MENU`, with the reader's own
+  pages on a second row.
 - **0.9** (2026-12-11): the reading list knows what was opened
   (scheff-reader 0.6.0). Reading items gain the optional `opened_at`,
   `last_opened_at` and `opens`; the reader's tracked links
