@@ -132,7 +132,7 @@
         }
         button.refresh-btn {
             background: transparent;
-            color: var(--color-accent);
+            color: var(--color-accent-ink);
             border: 1px solid var(--color-border);
             border-radius: var(--radius-sm);
             padding: var(--space-1) var(--space-3);
@@ -276,7 +276,7 @@
             font-weight: 600;
             white-space: nowrap;
         }
-        ul.item-list .badge.cat-task     { background: #fee7dd; color: #c4420f; }
+        ul.item-list .badge.cat-task     { background: #fee7dd; color: #B5370D; }
         ul.item-list .badge.cat-idea     { background: #ede9fe; color: #5b21b6; }
         ul.item-list .badge.cat-link     { background: #e0f2fe; color: #075985; }
         ul.item-list .badge.cat-note     { background: #f1f5f9; color: #475569; }
@@ -303,7 +303,7 @@
         /* Inline "→ project" link on a resolved capture row */
         ul.item-list .project-link {
             font-size: 0.78rem;
-            color: var(--color-accent);
+            color: var(--color-accent-ink);
             text-decoration: none;
             padding: 0.15em 0.5em;
             background: var(--color-bg-sec);
@@ -573,7 +573,7 @@
         }
         .link-to-project > summary::-webkit-details-marker { display: none; }
         .link-to-project > summary::before { content: "🔗 "; }
-        .link-to-project > summary:hover { color: var(--color-accent); text-decoration: underline; }
+        .link-to-project > summary:hover { color: var(--color-accent-ink); text-decoration: underline; }
         .link-to-project[open] > summary { color: var(--color-primary); }
         .link-to-project .picker-body {
             margin-top: var(--space-2);
@@ -649,7 +649,7 @@
         .markdown-body ul, .markdown-body ol { padding-left: 1.5em; }
         .markdown-body li { margin: var(--space-2) 0; }
         .markdown-body a { color: var(--color-primary); text-decoration: underline; }
-        .markdown-body a:hover { color: var(--color-accent); }
+        .markdown-body a:hover { color: var(--color-accent-ink); }
         .markdown-body code {
             font-family: var(--font-mono);
             background: var(--color-bg-sec);
@@ -674,7 +674,7 @@
             margin-left: var(--space-1);
             border-radius: var(--radius-sm);
             background: var(--color-bg-base);
-            color: var(--color-accent-hover);
+            color: var(--color-accent-ink);
             border: 1px solid var(--color-accent);
             vertical-align: baseline;
             position: relative;
@@ -968,22 +968,22 @@
             {{if eq $st "done"}}
                 <form class="quick-action" hx-post="/api/update-capture" hx-target="closest li" hx-swap="outerHTML">
                     <input type="hidden" name="capture_path" value="{{.RelPath}}">
-                    <button type="submit" name="status" value="open" class="quick reopen" title="Reopen (back to Active)">↺</button>
+                    <button type="submit" name="status" value="open" class="quick reopen" title="Reopen (back to Active)" aria-label="Reopen">↺</button>
                 </form>
             {{else}}
                 <form class="quick-action" hx-post="/api/update-capture" hx-target="closest li" hx-swap="outerHTML">
                     <input type="hidden" name="capture_path" value="{{.RelPath}}">
-                    <button type="submit" name="status" value="done" class="quick done" title="Mark done">✓</button>
+                    <button type="submit" name="status" value="done" class="quick done" title="Mark done" aria-label="Mark done">✓</button>
                 </form>
                 {{if eq $st "open"}}
                 <form class="quick-action" hx-post="/api/update-capture" hx-target="closest li" hx-swap="outerHTML">
                     <input type="hidden" name="capture_path" value="{{.RelPath}}">
-                    <button type="submit" name="status" value="deferred" class="quick defer" title="Defer (set aside)">⏸</button>
+                    <button type="submit" name="status" value="deferred" class="quick defer" title="Defer (set aside)" aria-label="Defer">⏸</button>
                 </form>
                 {{else}}
                 <form class="quick-action" hx-post="/api/update-capture" hx-target="closest li" hx-swap="outerHTML">
                     <input type="hidden" name="capture_path" value="{{.RelPath}}">
-                    <button type="submit" name="status" value="open" class="quick reopen" title="Reopen (back to Active)">↺</button>
+                    <button type="submit" name="status" value="open" class="quick reopen" title="Reopen (back to Active)" aria-label="Reopen">↺</button>
                 </form>
                 {{end}}
             {{end}}
@@ -1009,7 +1009,7 @@
         {{$title := .Title}}
         {{$excerpt := .Excerpt}}
         <li class="cat-{{$cat}}{{if eq (status .FrontMatter) "done"}} done{{end}}" data-mtime="{{.MTimeISO}}" hx-vals='{"row":"bucket"}'>
-            <a hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-on::after-swap="showDetailModal()" hx-swap="innerHTML">
+            <a href="/item?path={{.RelPath}}" hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-on::after-swap="showDetailModal()" hx-swap="innerHTML">
                 <div class="card-top">
                     {{with $cat}}<span class="badge cat-{{.}}">{{.}}</span>{{end}}
                     <span class="mtime">{{.RelativeTime}}</span>
@@ -1029,7 +1029,7 @@
         {{$title := .Title}}
         {{$excerpt := .Excerpt}}
         <li class="cat-{{$cat}}{{if eq (status .FrontMatter) "done"}} done{{end}}" data-mtime="{{.MTimeISO}}" hx-vals='{"row":"active"}'>
-            <a hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-on::after-swap="showDetailModal()" hx-swap="innerHTML">
+            <a href="/item?path={{.RelPath}}" hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-on::after-swap="showDetailModal()" hx-swap="innerHTML">
                 <div class="card-top">
                     {{with $cat}}<span class="badge cat-{{.}}">{{.}}</span>{{end}}
                     <span class="mtime">{{.RelativeTime}}</span>
@@ -1191,7 +1191,7 @@
             <ul class="item-list">
                 {{range .Summaries}}
                 <li>
-                    <a hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-on::after-swap="showDetailModal()" hx-swap="innerHTML">
+                    <a href="/item?path={{.RelPath}}" hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-on::after-swap="showDetailModal()" hx-swap="innerHTML">
                         <div class="card-top">
                             {{with fmField .FrontMatter "message_count"}}<span class="badge">{{.}} msgs</span>{{end}}
                             <span class="mtime">{{.RelativeTime}}</span>
@@ -1208,7 +1208,7 @@
 
         <div id="detail-modal" class="detail-modal" hidden aria-hidden="true">
             <div class="detail-backdrop" onclick="closeDetailModal()"></div>
-            <div class="detail-panel" role="dialog" aria-labelledby="detail-modal-title">
+            <div class="detail-panel" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title" tabindex="-1">
                 <div id="detail-content" aria-live="polite"></div>
             </div>
         </div>
@@ -1231,18 +1231,44 @@
             const content = document.getElementById('detail-content');
             if (!modal || !content) return;
 
+            const panel = modal.querySelector('.detail-panel');
+            // The link that opened the window, so closing can give
+            // focus back to it (set when its request starts).
+            let detailOpener = null;
+
             window.showDetailModal = function () {
                 modal.hidden = false;
                 modal.setAttribute('aria-hidden', 'false');
-                const focusable = content.querySelector('button, a, [tabindex]:not([tabindex="-1"])');
-                if (focusable) focusable.focus();
+                const focusable = content.querySelector('button, a[href], [tabindex]:not([tabindex="-1"])');
+                (focusable || panel).focus();
             };
 
             window.closeDetailModal = function () {
                 modal.hidden = true;
                 modal.setAttribute('aria-hidden', 'true');
                 content.innerHTML = '';
+                if (detailOpener && document.body.contains(detailOpener)) detailOpener.focus();
+                detailOpener = null;
             };
+
+            document.body.addEventListener('htmx:beforeRequest', function (evt) {
+                if (evt.detail && evt.detail.target && evt.detail.target.id === 'detail-content') {
+                    detailOpener = evt.detail.elt;
+                }
+            });
+
+            // While the window is open, Tab stays inside it.
+            function keepFocusInDetail(e) {
+                if (e.key !== 'Tab' || modal.hidden) return;
+                const items = Array.prototype.filter.call(
+                    panel.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+                    function (el) { return el.offsetParent !== null; });
+                if (items.length === 0) { e.preventDefault(); panel.focus(); return; }
+                const first = items[0], last = items[items.length - 1], at = document.activeElement;
+                if (e.shiftKey && (at === first || !panel.contains(at))) { e.preventDefault(); last.focus(); }
+                else if (!e.shiftKey && (at === last || !panel.contains(at))) { e.preventDefault(); first.focus(); }
+            }
+            document.addEventListener('keydown', keepFocusInDetail);
 
             document.body.addEventListener('htmx:afterSwap', function (evt) {
                 if (evt.target && evt.target.id === 'detail-content' && content.innerHTML.trim() !== '') {

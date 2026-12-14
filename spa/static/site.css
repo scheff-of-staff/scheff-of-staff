@@ -27,6 +27,8 @@ ul.item-list .project-link {
 
 /* The detail modal fits the visible screen, browser bars included. */
 .detail-panel { max-height: 88dvh; }
+/* It takes focus itself only when it has nothing focusable inside. */
+.detail-panel:focus { outline: none; }
 
 /* Hover lifts stay stuck after a tap on touch screens. */
 @media (hover: none) {
@@ -99,7 +101,7 @@ ul.item-list .project-link {
     /* Inbox and project lists: one column that can't be widened. */
     ul.item-list { grid-template-columns: minmax(0, 1fr); }
 
-    /* Projects: the badges go under the title. */
+    /* Projects: the row's facts go under the title. */
     ul.project-list li a { grid-template-columns: minmax(0, 1fr); }
 
     /* Reports: the toolbar scrolls away instead of pinning two rows. */

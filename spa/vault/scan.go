@@ -320,6 +320,11 @@ type ProjectMeta struct {
 	CodingStatus  string
 	YourTurnSince string
 	Created       string
+
+	// ModTime is when the project note last changed. The Projects page
+	// orders by it, together with the project's linked captures (see
+	// CapturesPerProject).
+	ModTime time.Time
 }
 
 // CodingWaitsOnOperator reports whether a coding task waits on the
@@ -383,6 +388,45 @@ func (s *Scanner) CapturesByProject(slug string) (CaptureBuckets, error) {
 	return b, nil
 }
 
+// ProjectCaptures is what a project's linked captures add to its row
+// on the Projects page.
+type ProjectCaptures struct {
+	// Open counts linked captures that are neither done nor parked,
+	// the same rule as the Active bucket in CapturesByProject.
+	Open int
+	// Latest is the newest change among all linked captures, whatever
+	// their status: closing a capture is movement too.
+	Latest time.Time
+}
+
+// CapturesPerProject reads the inbox once and groups the captures
+// linked to a project by its slug. Projects with no linked capture
+// have no entry.
+func (s *Scanner) CapturesPerProject() (map[string]ProjectCaptures, error) {
+	all, err := s.list("00_Inbox", ".md", 0)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]ProjectCaptures{}
+	for _, it := range all {
+		slug := CaptureProject(it.FrontMatter)
+		if slug == "" {
+			continue
+		}
+		pc := out[slug]
+		switch CaptureStatus(it.FrontMatter) {
+		case "done", "deferred", "future", "tbd":
+		default:
+			pc.Open++
+		}
+		if it.ModTime.After(pc.Latest) {
+			pc.Latest = it.ModTime
+		}
+		out[slug] = pc
+	}
+	return out, nil
+}
+
 // ListProjects lists all *.md files in 04_Projects/ with slug,
 // title, and status. Sorted alphabetically by slug for a stable
 // order. Callers filter by status as needed.
@@ -404,6 +448,7 @@ func (s *Scanner) ListProjects() ([]ProjectMeta, error) {
 			CodingStatus:   CodingStatus(it.FrontMatter),
 			YourTurnSince:  fmTime(it.FrontMatter, "your_turn_since"),
 			Created:        fmTime(it.FrontMatter, "created"),
+			ModTime:        it.ModTime,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Slug < out[j].Slug })

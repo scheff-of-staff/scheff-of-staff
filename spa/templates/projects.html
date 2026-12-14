@@ -40,35 +40,104 @@
             margin: 0 auto;
             padding: var(--space-8) var(--space-6) var(--space-12);
         }
+        /* Page head: the name, then the two tools (find, create). The
+           list below is the page; nothing else sits above it. */
+        .page-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: var(--space-3);
+            margin: 0 0 var(--space-4);
+        }
         h1.page-title {
             font-family: var(--font-display);
             font-size: 2rem;
             font-weight: 500;
             letter-spacing: -0.015em;
+            line-height: 1.2;
             color: var(--color-primary);
-            margin: 0 0 var(--space-2);
+            margin: 0;
+            flex: 1 1 auto;
         }
         p.page-hint {
             color: var(--color-text-muted);
-            margin: 0 0 var(--space-8);
-            font-size: 0.95rem;
+            margin: 0;
+            font-size: 0.85rem;
+            flex: 1 0 100%;
+            order: 4;
         }
-        section.bucket {
-            margin-bottom: var(--space-8);
+        form.project-filter { flex: 0 1 18rem; min-width: 9rem; margin: 0; }
+        form.project-filter input {
+            box-sizing: border-box;
+            width: 100%;
+            font: inherit;
+            font-size: 0.9rem;
+            color: var(--color-text-main);
+            background: var(--color-bg-base);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            padding: 0 var(--space-3);
+            height: 2.25rem;
+            -webkit-appearance: none;
+            appearance: none;
         }
+        form.project-filter input::placeholder { color: var(--color-text-muted); opacity: 1; }
+        form.project-filter input:focus-visible {
+            outline: 2px solid var(--color-primary);
+            outline-offset: -1px;
+            border-color: var(--color-primary);
+        }
+
+        /* View tabs: links to the same page with one status showing.
+           Plain text with a count, the current one in navy with a navy
+           rule. Not chips, and not orange: nothing here asks for action. */
+        nav.view-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            column-gap: var(--space-6);
+            row-gap: 0;
+            border-bottom: 1px solid var(--color-border);
+            margin: 0 0 var(--space-1);
+        }
+        nav.view-tabs a {
+            display: inline-flex;
+            align-items: baseline;
+            gap: var(--space-2);
+            padding: var(--space-3) 0;
+            margin-bottom: -1px;
+            border-bottom: 2px solid transparent;
+            color: var(--color-text-muted);
+            font-size: 0.9rem;
+            text-decoration: none;
+        }
+        nav.view-tabs a:hover { color: var(--color-primary); }
+        nav.view-tabs a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
+        nav.view-tabs a[aria-current="page"] {
+            color: var(--color-primary);
+            font-weight: var(--font-weight-heading);
+            border-bottom-color: var(--color-primary);
+        }
+        nav.view-tabs .count {
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            font-weight: 400;
+            color: var(--color-text-muted);
+        }
+
+        section.bucket { margin-bottom: var(--space-8); }
+        section.bucket:last-of-type { margin-bottom: 0; }
         section.bucket h2 {
-            font-size: 1.15rem;
+            font-size: 1rem;
             font-weight: var(--font-weight-heading);
             color: var(--color-primary);
-            margin: 0 0 var(--space-3);
+            margin: var(--space-6) 0 0;
             display: flex;
             align-items: baseline;
-            gap: var(--space-3);
-            border-bottom: 1px solid var(--color-border);
-            padding-bottom: var(--space-2);
+            gap: var(--space-2);
         }
         section.bucket h2 .count {
-            font-size: 0.85rem;
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
             font-weight: 400;
             color: var(--color-text-muted);
         }
@@ -80,8 +149,9 @@
         ul.project-list li { border-bottom: 1px solid var(--color-border); }
         ul.project-list li a {
             display: grid;
-            grid-template-columns: 1fr auto;
-            gap: var(--space-3);
+            grid-template-columns: minmax(0, 1fr) auto;
+            column-gap: var(--space-4);
+            row-gap: 2px;
             align-items: baseline;
             padding: var(--space-3) 0;
             color: var(--color-text-main);
@@ -94,78 +164,96 @@
             margin: 0 calc(-1 * var(--space-3));
             border-radius: var(--radius-sm);
         }
+        ul.project-list li a:focus-visible {
+            outline: 2px solid var(--color-primary);
+            outline-offset: 2px;
+            border-radius: var(--radius-sm);
+        }
         ul.project-list .title {
             font-weight: 500;
             color: var(--color-primary);
         }
-        ul.project-list .slug {
+        /* One quiet line of facts per row. The turn note is the only
+           part that speaks up: navy and bold, with an orange dot, since
+           it is the one thing on the row that asks for the operator. */
+        ul.project-list .meta {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            align-items: baseline;
+            column-gap: var(--space-3);
             font-family: var(--font-mono);
-            font-size: 0.82rem;
+            font-size: 0.78rem;
             color: var(--color-text-muted);
-            margin-left: var(--space-2);
         }
-        ul.project-list .badge-status {
-            font-size: 0.75rem;
-            padding: 0.15em 0.6em;
-            border-radius: var(--radius-full);
-            background: var(--color-bg-sec);
-            color: var(--color-text-muted);
-            font-weight: 500;
-            text-transform: lowercase;
+        ul.project-list .meta > * { white-space: nowrap; }
+        ul.project-list .meta .turn {
+            font-family: var(--font-sans);
+            font-size: 0.85rem;
+            font-weight: var(--font-weight-heading);
+            color: var(--color-primary);
         }
-        ul.project-list .badge-status.active   { background: #e0f1e6; color: #1f5e34; }
-        ul.project-list .badge-status.done     { background: #e4ecf3; color: #2f4a63; }
-        ul.project-list .badge-status.paused   { background: #fff1cc; color: #7a5800; }
-        ul.project-list .badge-status.archived { background: #efeae3; color: #6a5b3f; }
-
-        /* Research projects carry a second pill naming the kind and
-           the fine-grained research state ("research · awaiting-input")
-           so the index answers "does anything need me?" without
-           opening each project. awaiting-input fills with the accent —
-           it is the one state that means the operator is the blocker. */
-        ul.project-list .badge-kind {
-            font-size: 0.7rem;
-            font-family: var(--font-mono);
-            letter-spacing: 0.04em;
-            padding: 0.15em 0.6em;
-            border-radius: var(--radius-full);
-            background: var(--color-bg-base);
-            color: var(--color-accent-hover);
-            border: 1px solid var(--color-accent);
-            margin-right: var(--space-2);
-            white-space: nowrap;
-        }
-        ul.project-list .badge-kind.awaiting-input {
+        ul.project-list .meta .turn::before {
+            content: "";
+            display: inline-block;
+            width: 0.5em;
+            height: 0.5em;
+            margin-right: 0.45em;
+            border-radius: 50%;
             background: var(--color-accent);
-            color: var(--color-text-light);
-        }
-        ul.project-list .badge-kind.done,
-        ul.project-list .badge-kind.failed,
-        ul.project-list .badge-kind.parked-budget {
-            color: var(--color-text-muted);
-            border-color: var(--color-border);
+            vertical-align: 0.08em;
         }
         ul.project-list li.dim a .title { color: var(--color-text-muted); }
+        p.list-note { color: var(--color-text-muted); margin: var(--space-6) 0 0; }
+        p.list-note a, p.list-foot a { color: var(--color-primary); }
+        p.list-note a { white-space: nowrap; }
+        p.list-note a:focus-visible, p.list-foot a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
+        p.list-foot { margin: var(--space-6) 0 0; font-size: 0.85rem; }
         p.empty { color: var(--color-text-muted); font-style: italic; }
-        /* New research — a disclosure above the project buckets so the
-           page stays a list first; the form only takes space when asked.
-           Token colours only; the error tint borrows the accent. */
-        details.new-research {
+        /* New research and New coding task: two buttons beside the
+           title. Closed, each is a secondary button. Open, it takes the
+           full row under the title and its label becomes the heading,
+           so the form lands in view at the click. */
+        details.new-research { margin: 0; }
+        details.new-research > summary {
+            display: inline-flex;
+            align-items: center;
+            list-style: none;
+            cursor: pointer;
+            font-size: 0.85rem;
+            box-sizing: border-box;
+            min-height: 2.25rem;
+            padding: var(--space-1) var(--space-3);
             border: 1px solid var(--color-border);
-            border-left: 3px solid var(--color-accent);
             border-radius: var(--radius-sm);
-            padding: var(--space-3) var(--space-4);
-            margin: 0 0 var(--space-8);
+            background: var(--color-bg-base);
+            color: var(--color-text-main);
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        details.new-research > summary::-webkit-details-marker { display: none; }
+        details.new-research > summary:hover { background: var(--color-bg-sec); }
+        details.new-research > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+        details.new-research[open] {
+            flex: 1 1 100%;
+            min-width: 0;
+            order: 3;
+            box-sizing: border-box;
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-md);
+            padding: var(--space-3) var(--space-4) var(--space-4);
             background: var(--color-card-bg);
         }
-        details.new-research summary {
-            cursor: pointer;
-            font-weight: 600;
-            color: var(--color-accent-hover);
+        details.new-research[open] > summary {
+            border-color: transparent;
+            padding-left: 0;
+            font-size: 1rem;
+            font-weight: var(--font-weight-heading);
+            color: var(--color-primary);
         }
-        details.new-research summary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-        .nr-form { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
-        .nr-form label { display: grid; gap: var(--space-1); font-size: 0.85rem; color: var(--color-text-muted); }
+        details.new-research[open] > summary:hover { background: none; }
+        .nr-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin-top: var(--space-4); }
+        .nr-form label { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); font-size: 0.85rem; color: var(--color-text-muted); }
         .nr-form input, .nr-form select, .nr-form textarea {
             font: inherit;
             font-size: 0.95rem;
@@ -199,19 +287,28 @@
         .nr-check-hint { font-size: 0.8rem; color: var(--color-text-muted); }
         .form-result { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); font-size: 0.9rem; }
         .form-result.ok { background: var(--color-bg-sec); color: var(--color-primary); }
-        .form-result.ok a { color: var(--color-accent-hover); font-weight: 600; }
-        .form-result.err { background: var(--color-bg-base); color: var(--color-accent-hover); border: 1px solid var(--color-accent); }
+        .form-result.ok a { color: var(--color-accent-ink); font-weight: 600; }
+        .form-result.err { background: var(--color-bg-base); color: var(--color-accent-ink); border: 1px solid var(--color-accent); }
         .nr-row-3 { grid-template-columns: 1fr 1fr 1fr; }
-        @media (max-width: 600px) { .nr-row, .nr-row-3 { grid-template-columns: 1fr; } }
+        @media (max-width: 600px) { .nr-row, .nr-row-3 { grid-template-columns: minmax(0, 1fr); } }
 
 
         @media (max-width: 600px) {
             main { padding: var(--space-6) var(--space-4); }
+            /* The facts go under the title (site.css makes the row one
+               column), so they start at the left. */
+            ul.project-list .meta { justify-content: flex-start; }
+            ul.project-list li a { padding: var(--space-2) 0; min-height: 44px; box-sizing: border-box; }
+            nav.view-tabs a { min-height: 44px; box-sizing: border-box; align-items: center; }
+            nav.view-tabs { column-gap: var(--space-5); }
+            form.project-filter { flex: 1 1 9rem; }
+            form.project-filter input { height: 44px; }
+            details.new-research > summary { min-height: 44px; }
         }
     </style>
     <link rel="stylesheet" href="/static/site.css">
 </head>
-<body>
+<body hx-history="false">
     <header class="site">
         <img class="logo" src="/static/logo.png" alt="">
         <h1>Scheff of Staff</h1>
@@ -227,15 +324,22 @@
         </nav>
     </header>
     <main>
+        <div class="page-head">
         <h1 class="page-title">Projects</h1>
-        <p class="page-hint">
-            All projects in <code>04_Projects/</code>, grouped by status.
-            Click any project to see its rolled-up captures or change its status; its body is edited in the writer.
-            New projects are usually created automatically when you resolve a capture's "looks like a new project" banner from the
-            <a href="/inbox">inbox</a>.
-        </p>
+        {{if .Total}}
+        {{/* The filter sits outside the swapped list so the box keeps its
+             text and focus while the list changes under it. */}}
+        <form id="project-filter-form" class="project-filter" method="get" action="/projects" role="search"
+              hx-get="/projects" hx-trigger="submit" hx-include="#project-status"
+              hx-target="#project-buckets" hx-select="#project-buckets" hx-swap="outerHTML">
+            <input type="search" id="project-filter" name="q" value="{{.Query}}" maxlength="80"
+                   placeholder="Filter by name" aria-label="Filter projects by name" autocomplete="off"
+                   hx-get="/projects" hx-trigger="input changed delay:250ms, search" hx-include="#project-status"
+                   hx-target="#project-buckets" hx-select="#project-buckets" hx-swap="outerHTML">
+        </form>
+        {{end}}
         {{if .ResearchEnabled}}
-        <details class="new-research">
+        <details class="new-research" name="new-item">
             <summary>+ New research</summary>
             <form class="nr-form" hx-post="/api/research-create" hx-target="#nr-result" hx-swap="innerHTML"
                   hx-indicator="find .nr-actions"
@@ -278,7 +382,7 @@
         {{if .CodingEnabled}}
         {{/* C3a: a new coding task is proposed here and approved on its own
              page, after a look at the brief (docs/coding-agent.md). */}}
-        <details class="new-research new-coding">
+        <details class="new-research new-coding" name="new-item">
             <summary>+ New coding task</summary>
             {{if not .CodingRepos}}
             <p class="nr-hint">{{.CodingNoRepos}}</p>
@@ -323,37 +427,48 @@
             {{end}}
         </details>
         {{end}}
+        </div>
 
-
-        {{define "project-bucket"}}
-        {{if .Items}}
+        {{/* A new research request or coding task changes the list;
+             fetch the view the operator is on again. */}}
+        <div hidden hx-get="/projects" hx-include="#project-status, #project-filter" hx-trigger="projects-changed from:body"
+             hx-select="#project-buckets" hx-target="#project-buckets" hx-swap="outerHTML" hx-push-url="false"></div>
+        {{/* Tabs and the links in the notes fetch this page for another
+             view and swap this block; the address follows, so Back and
+             bookmarks work. Each tab has an id so that keyboard focus
+             stays on it across the swap (htmx puts focus back by id). */}}
+        <div id="project-buckets" hx-target="#project-buckets" hx-select="#project-buckets" hx-swap="outerHTML" hx-push-url="true">
+        {{if .Total}}
+        <input type="hidden" id="project-status" name="status" value="{{.Status}}" form="project-filter-form">
+        <nav class="view-tabs" aria-label="Project status">
+            {{range .Tabs}}<a id="projects-tab-{{.Key}}" href="{{.Href}}" hx-get="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}} <span class="count">{{.Count}}</span></a>
+            {{end}}
+        </nav>
+        {{range .Groups}}
         <section class="bucket">
-            <h2>{{.Label}} <span class="count">{{len .Items}}</span></h2>
-            <ul class="project-list">
-                {{range .Items}}
-                <li{{if or (eq .Status "done") (eq .Status "archived")}} class="dim"{{end}}>
+            {{if .Heading}}<h2>{{.Label}} <span class="count">{{len .Rows}}</span></h2>{{end}}
+            <ul class="project-list" aria-label="{{.Label}} projects">
+                {{$dim := .Dim}}{{range .Rows}}
+                <li{{if $dim}} class="dim"{{end}}>
                     <a href="/project?slug={{.Slug}}">
-                        <span><span class="title">{{.Title}}</span><span class="slug">{{.Slug}}</span></span>
-                        <span>{{if eq .Kind "research"}}<span class="badge-kind {{.ResearchStatus}}" title="Research project{{if .Level}} · {{.Level}}{{end}}{{if .ResearchStatus}} · {{.ResearchStatus}}{{end}}">research{{if .ResearchStatus}} · {{.ResearchStatus}}{{end}}</span>{{end}}<span class="badge-status {{.Status}}">{{.Status}}</span></span>
+                        <span class="title">{{.Title}}</span>
+                        <span class="meta">{{if .Turn}}<span class="turn">{{.Turn}}</span>{{end}}{{if .Kind}}<span class="kind">{{.Kind}}</span>{{end}}{{if .Open}}<span class="open">{{.Open}} open</span>{{end}}<time class="moved" datetime="{{.MovedISO}}">moved {{.Moved}}</time></span>
                     </a>
                 </li>
                 {{end}}
             </ul>
         </section>
         {{end}}
+        {{if not .Groups}}
+        <p class="list-note" role="status">
+            {{if and .Query .Elsewhere}}No {{.StatusLabel}} projects match “{{.Query}}”.
+            {{else if .Query}}Nothing matches “{{.Query}}”. <a href="{{.ClearHref}}" hx-get="{{.ClearHref}}">Clear the filter</a>
+            {{else}}No {{.StatusLabel}} projects.{{end}}
+            {{range $i, $t := .Elsewhere}}{{if $i}} · {{end}}<a href="{{$t.Href}}" hx-get="{{$t.Href}}">{{$t.Label}}</a>{{end}}
+        </p>
         {{end}}
-
-        {{/* A new research request lands in Active; fetch the list
-             again on projects-changed. */}}
-        <div hidden hx-get="/projects" hx-trigger="projects-changed from:body"
-             hx-select="#project-buckets" hx-target="#project-buckets" hx-swap="outerHTML"></div>
-        <div id="project-buckets">
-        {{template "project-bucket" (dict "Label" "Active" "Items" .Active)}}
-        {{template "project-bucket" (dict "Label" "Paused" "Items" .Paused)}}
-        {{template "project-bucket" (dict "Label" "Done" "Items" .Done)}}
-        {{template "project-bucket" (dict "Label" "Archived" "Items" .Archived)}}
-
-        {{if and (not .Active) (not .Paused) (not .Done) (not .Archived)}}
+        <p class="list-foot"><a href="/help#projects">How projects work</a></p>
+        {{else}}
         <p class="empty">No projects yet. Capture something from the <a href="/inbox">inbox</a> and resolve its project suggestion to create the first one.</p>
         {{end}}
         </div>

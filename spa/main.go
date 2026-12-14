@@ -22,6 +22,9 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	// The image has no zone files; with these built in, the TZ setting
+	// decides what "today" is (the masthead date, due dates, times).
+	_ "time/tzdata"
 
 	"github.com/scheff-of-staff/scheff-of-staff/spa/coder"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/llm"
@@ -781,45 +784,6 @@ func userFacingError(err error) string {
 		return fmt.Sprintf("upstream returned HTTP %d (empty body)", ue.StatusCode)
 	}
 	return firstClauseOf(err.Error())
-}
-
-// handleProjectsIndex renders /projects — a flat list of all projects
-// in 04_Projects/, grouped by status (Active → Paused → Done →
-// Archived). Each row links to /project?slug=X. No filtering: the
-// index is the operator's window into "what's in the system" and
-// should show everything, with status badges making the state obvious.
-func (a *app) handleProjectsIndex(w http.ResponseWriter, r *http.Request) {
-	projects, err := a.scanner.ListProjects()
-	if err != nil {
-		log.Printf("list projects: %v", err)
-		http.Error(w, "list failed", http.StatusInternalServerError)
-		return
-	}
-	var active, paused, done, archived []vault.ProjectMeta
-	for _, p := range projects {
-		switch p.Status {
-		case "done":
-			done = append(done, p)
-		case "paused":
-			paused = append(paused, p)
-		case "archived":
-			archived = append(archived, p)
-		default:
-			active = append(active, p)
-		}
-	}
-	data := struct {
-		Active, Paused, Done, Archived []vault.ProjectMeta
-		ResearchEnabled                bool
-		CodingEnabled                  bool
-		CodingRepos                    []string
-		CodingNoRepos                  string
-	}{active, paused, done, archived, a.forwarder.ResearchCreateToken != "", a.coder != nil, a.coderRepos, codingNoReposNote}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	if err := a.templates.ExecuteTemplate(w, "projects.html", data); err != nil {
-		log.Printf("execute projects.html: %v", err)
-	}
 }
 
 // handleIndexCount returns the current Qdrant point count as JSON.
