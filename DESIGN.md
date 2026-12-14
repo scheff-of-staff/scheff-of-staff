@@ -199,7 +199,8 @@ domain, not a general-purpose palette.
 | note     | `#64748B` | `#f1f5f9` / `#475569` |
 | reminder | `#DC2626` | `#fee2e2` / `#991b1b` |
 
-**Project-status pastels** (`.badge-status` on Projects page + project detail):
+**Project-status pastels** (`.badge-status` on the project detail page; the
+Projects list names the status with its view tabs instead):
 | Status   | Bg / text |
 |---|---|
 | active   | `#e0f1e6` / `#1f5e34` |
@@ -419,6 +420,19 @@ signature at low volume.
 - **Mobile:** Nav wraps to a second row; no hamburger menu. The operator's usage
   is desktop-first with occasional phone use on the same tailnet; the wrap
   is honest, a hamburger is showmanship.
+- **View tabs** (Projects): a row of plain links above a list, each a view
+  of the same page (Active, Paused, Done, All) with its count in the mono
+  label size. Muted grey at rest; the current one is Trail Blue, weight 600,
+  with a 2px Trail Blue rule on the list's hairline. Never orange (nothing
+  in a tab asks for action) and never a chip. A tab is a real link: it
+  swaps the list in place and updates the address, so Back and bookmarks
+  work, and it opens in a new tab like any other link.
+- **List rows** (Projects): title in sans 500, then one line of facts in the
+  mono label size (kind and state, open captures, when it last moved). At
+  phone width the facts go under the title. A row that waits on the
+  operator leads with a "your turn" note in Trail Blue, weight 600, behind
+  a small Adrenaline Orange dot: the dot is the orange, the words are not,
+  so the note stays readable and colour is never the only signal.
 
 ### Status Bar (bottom of article surface)
 

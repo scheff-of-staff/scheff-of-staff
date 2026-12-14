@@ -160,13 +160,19 @@
             </dl>
         </section>
 
-        <section class="topic">
+        <section class="topic" id="projects">
             <h2>Projects</h2>
             <p>
                 A project is a Markdown file in <code>04_Projects/</code>. When you resolve a capture's banner, the workflow either links the capture to an existing project or creates a new project file from a template and links to it. The project's <code>## Log</code> section gets a one-line entry per linked capture.
             </p>
             <p>
-                Click <a href="/projects">Projects</a> for an index, or jump from any capture in the inbox via its <code>→ slug</code> link.
+                Click <a href="/projects">Projects</a> for the list, or jump from any capture in the inbox via its <code>→ slug</code> link.
+                The list shows one status at a time: pick <strong>Active</strong>, <strong>Paused</strong>, <strong>Done</strong> or <strong>All</strong> above it.
+                Projects waiting on you come first, marked <em>your turn</em>; the rest follow by what moved last, where "moved" means the project note or one of its captures changed.
+                Each row also shows how many of its captures are still open.
+            </p>
+            <p>
+                <strong>Filter by name</strong> narrows the list as you type, by title or slug. The counts on the tabs follow the filter, so a match under another status is one click away.
             </p>
             <dl>
                 <dt>active</dt><dd>Currently working on. Default state.</dd>
