@@ -130,7 +130,9 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
 
 - **Signed in, not just on the tailnet.** A shared token (in the secrets store)
   gates every page and API call. Browsers get an HttpOnly,
-  SameSite=Strict, Secure cookie holding an HMAC of the token.
+  SameSite=Strict, Secure cookie holding an HMAC of the token. With
+  `scheff_operator_tailnet_login` set, the operator's own tailnet login
+  opens the pages too (see *Tailnet sign-in* below).
 - **No cross-site writes.** Go's `CrossOriginProtection` rejects
   state-changing requests that don't come from the writer's own pages.
 - **Write scope is the boundary.** Slugs and file names are validated
@@ -160,7 +162,9 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
 
 - **Signed in, not just on the tailnet**, as the writer: a store-held
   token gates every page and action; the browser cookie holds an HMAC
-  of it. Cross-site writes are refused (`CrossOriginProtection`).
+  of it, or the operator's tailnet login opens the pages (see
+  *Tailnet sign-in* below). Cross-site writes are refused
+  (`CrossOriginProtection`).
 - **Write scope is the boundary.** Item paths are a known folder plus a
   validated file name, re-checked after cleaning; the reader writes only
   `07_Reading/` and `06_Reference/interests.md`.
@@ -198,6 +202,37 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
   the library. It links only to a path shaped like a tracked link, on
   the reader's own address, and shows the reader's text escaped: item
   titles and summaries come from the web.
+
+### Tailnet sign-in (reader and writer)
+
+Off unless `scheff_operator_tailnet_login` is set. Then the reader
+(0.8.0+) and writer (0.7.0+) let that one login in without the token,
+on any of its devices.
+
+- **Serve names the visitor.** Tailscale Serve adds the visitor's login
+  (`Tailscale-User-Login`) to each request it proxies and removes any
+  copy the visitor sent. It sends none for tagged devices or Funnel.
+- **Only Serve's path counts.** A container on `scheff-net` can reach
+  the packages directly and set any header, and most of the stack's
+  containers keep `NET_RAW`, so one could answer for `scheff-net`'s
+  gateway address. So each package has a front network of its own
+  (`scheff-reader-front`, `scheff-writer-front`: a fixed /29 that only
+  it joins, with the highest `gw_priority`, so its published loopback
+  port lands there). A package believes the header only on a
+  connection from that network's gateway (the host, where Serve runs)
+  arriving on its address in that network. Anything else, and the
+  header is ignored: the sign-in page asks for the token as before.
+- **The login opens pages, not APIs.** `/api/v1/`, intake and picks
+  keep their own tokens; cross-site writes are refused as before.
+- **Nothing personal in the repo or the logs.** The login lives in the
+  gitignored `settings.yml` and the host `.env`; the packages log only
+  why a login didn't count (`tailnet=not-via-serve`, `no-login`,
+  `other-login`), never the login.
+- **Accepted:** a process on the host that connects to the published
+  port can set the header; the host is the admin boundary already
+  (`system-admin`). And a device signed in to the operator's tailnet
+  login opens both packages with no further step, so the device's own
+  lock and Tailscale's key expiry are the guard, as for the dashboard.
 
 ### Research network
 

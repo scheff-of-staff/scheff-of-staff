@@ -141,6 +141,40 @@ settings-init` asks only for missing settings and keeps every other
 line. Secrets never go here; they live in the store
 (`make secrets-set` on the server).
 
+## Sign in to the reader and writer by your tailnet login
+
+The reader and writer ask for their token once per browser. On a phone
+or tablet that means pasting a long secret. Instead, they can let your
+tailnet login in on every device signed in to it, with nothing to
+type: Tailscale Serve tells them who is visiting. In `settings.yml`:
+
+```
+scheff_operator_tailnet_login: "you@example.com"
+```
+
+Use the login exactly as the Tailscale admin console shows it under
+Users (case doesn't matter). Then `make deploy`, and `make reader-up`
+and `make writer-up` on the server: both move onto their own small
+network (`scheff-reader-front`, `scheff-writer-front`), which is how
+they know a request came through Serve. Only that login gets in; a
+user you share the machine with, a tagged device or Funnel traffic
+still meets the sign-in page. The tokens keep working, for scripts and
+any browser that already has a cookie.
+
+Still asked for the token? `make reader-logs` on the server: the line
+for the turned-away request ends in `tailnet=` and the reason.
+`not-via-serve` means the request didn't arrive through the front
+network (an older image, or the network didn't land, see
+[runbook](runbook.md#scheff-reader)); `other-login` means the login
+in settings differs from the one Serve sent; `no-login` means Serve
+sent none (a tagged device). The login itself is never logged.
+
+If the front subnets clash with a network of the host's, move them
+with `READER_FRONT_SUBNET`/`READER_FRONT_GATEWAY` and
+`WRITER_FRONT_SUBNET`/`WRITER_FRONT_GATEWAY` in `.env` (a /29 each;
+the gateway inside it). To turn the tailnet sign-in off, remove the
+setting and deploy.
+
 ## Is everything running what's pinned?
 
 A deploy updates `.env` and the synced files but restarts nothing, so a

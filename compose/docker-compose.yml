@@ -17,6 +17,26 @@ networks:
   scheff-net:
     driver: bridge
     name: scheff-net
+  # The reader's and writer's front networks (docs/security.md, "Tailnet
+  # sign-in"). Tailscale Serve reaches each package through its own
+  # bridge, so the tailnet login Serve adds is believed only on that
+  # path: from the gateway (the host), arriving on this subnet. Nothing
+  # else joins: a container on the same bridge could answer for the
+  # gateway. The subnets can be moved if they clash with the host's.
+  reader-front:
+    driver: bridge
+    name: scheff-reader-front
+    ipam:
+      config:
+        - subnet: ${READER_FRONT_SUBNET:-172.30.246.0/29}
+          gateway: ${READER_FRONT_GATEWAY:-172.30.246.1}
+  writer-front:
+    driver: bridge
+    name: scheff-writer-front
+    ipam:
+      config:
+        - subnet: ${WRITER_FRONT_SUBNET:-172.30.245.0/29}
+          gateway: ${WRITER_FRONT_GATEWAY:-172.30.245.1}
   # The coding agent's internal network (docs/coding-agent.md): no route
   # out. The sandbox is only here; LiteLLM, the coder service and the
   # egress proxy join it. `coding` profile.
@@ -477,7 +497,7 @@ services:
   # attachments under 04_Projects/ directly; its store refuses any
   # path outside a project's own files.
   scheff-writer:
-    image: ghcr.io/scheff-of-staff/scheff-writer:${WRITER_IMAGE_TAG:-0.6.3}
+    image: ghcr.io/scheff-of-staff/scheff-writer:${WRITER_IMAGE_TAG:-0.7.0}
     container_name: scheff-writer
     profiles: ["writer"]
     restart: unless-stopped
@@ -515,11 +535,20 @@ services:
       # built-in checks run.
       WRITER_VOICE_MODEL: ${WRITER_VOICE_MODEL:-}
       WRITER_VOICE_PATTERNS: ${WRITER_VOICE_PATTERNS_FILE:+/run/writer/voice-patterns}
+      # The operator's tailnet login opens the pages with no token
+      # (0.7.0+), only on Serve's path through writer-front. Empty: off.
+      WRITER_TAILNET_LOGIN: ${OPERATOR_TAILNET_LOGIN:-}
+      WRITER_TAILNET_PROXY: ${WRITER_FRONT_GATEWAY:-172.30.245.1}
+      WRITER_TAILNET_NETWORK: ${WRITER_FRONT_SUBNET:-172.30.245.0/29}
     volumes:
       - ../vault/ScheffVault:/vault/ScheffVault
       - ${WRITER_VOICE_PATTERNS_FILE:-/dev/null}:/run/writer/voice-patterns:ro
+    # The published port lands on the front network (highest
+    # gw_priority); the stack is reached on scheff-net.
     networks:
-      - scheff-net
+      writer-front:
+        gw_priority: 1
+      scheff-net: {}
     # 384m: a 30 MB PDF is held, base64-encoded and sent on.
     mem_limit: 384m
 
@@ -530,7 +559,7 @@ services:
   # Since P3d it is the reading list: the dashboard's /reading
   # redirects here and n8n only schedules the gather.
   scheff-reader:
-    image: ghcr.io/scheff-of-staff/scheff-reader:${READER_IMAGE_TAG:-0.6.1}
+    image: ghcr.io/scheff-of-staff/scheff-reader:${READER_IMAGE_TAG:-0.8.0}
     container_name: scheff-reader
     profiles: ["reader"]
     restart: unless-stopped
@@ -561,10 +590,19 @@ services:
       # this token, which reads that one list and opens nothing else.
       # Off when empty.
       READER_PICKS_TOKEN: ${READER_PICKS_TOKEN:-}
+      # The operator's tailnet login opens the pages with no token
+      # (0.8.0+), only on Serve's path through reader-front. Empty: off.
+      READER_TAILNET_LOGIN: ${OPERATOR_TAILNET_LOGIN:-}
+      READER_TAILNET_PROXY: ${READER_FRONT_GATEWAY:-172.30.246.1}
+      READER_TAILNET_NETWORK: ${READER_FRONT_SUBNET:-172.30.246.0/29}
     volumes:
       - ../vault/ScheffVault:/vault/ScheffVault
+    # The published port lands on the front network (highest
+    # gw_priority); the stack is reached on scheff-net.
     networks:
-      - scheff-net
+      reader-front:
+        gw_priority: 1
+      scheff-net: {}
     mem_limit: 128m
 
   scheff-intake:
