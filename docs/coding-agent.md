@@ -4,7 +4,9 @@ Status: C0 and C1 are **built and released** (scheff-coder 0.1.x), the
 first C2 changes are built, and C3a, the usable half of
 [the loop](#the-loop), is built (scheff-coder 0.2.0 and the dashboard's
 coding page); 0.3.0 adds private repositories and one App on several
-owners ([GitHub](#github)). C3b is next; the rest is design. The decisions are in [Decisions](#decisions) and the
+owners ([GitHub](#github)). Next (2026-12-19): C5, guides and prompt
+files, then C7, new projects from the coding page; C3b after them; the
+rest is design. The decisions are in [Decisions](#decisions) and the
 build phases at the end ([Phases](#phases)).
 
 A coding task is a project in the vault, like a research request, and
@@ -81,7 +83,7 @@ Two containers, one compose profile (`coding`):
 |---|---|---|
 | Runs | queue, vault writes, GitHub, LiteLLM key minting | the coding engine and the repository's tests |
 | Networks | the stack network (vault volume, LiteLLM); an internal network to the sandbox; the host's egress for GitHub's API | the internal network only (sandbox, service, LiteLLM, egress proxy) |
-| Holds | `CODER_GITHUB_APP_KEY` (from the secrets store), a LiteLLM key that may create keys, the dashboard token | the current run's LiteLLM virtual key, passed in at start; nothing else |
+| Holds | `CODER_GITHUB_APP_KEY` and, from C7, `CODER_MAKER_APP_KEY` (from the secrets store), a LiteLLM key that may create keys, the dashboard token | the current run's LiteLLM virtual key, passed in at start; nothing else |
 | Writes | `04_Projects/<slug>.md` front matter and `## Log`; `04_Projects/<slug>/coding/` | its own `/work` (wiped per run) and `/data` (transcripts, 14 days) |
 | User | uid 1000, like every vault writer | an unprivileged user; read-only root filesystem; no capabilities |
 
@@ -385,7 +387,9 @@ organisation of the operator's own with private ones (scheff-coder
 the organisation's own private repositories are never among them.
 Permissions: *Contents* read & write, *Pull requests* read & write,
 *Metadata* read. Nothing else: no workflows, no secrets, no
-administration.
+administration. Creating a repository needs administration, so that
+is a second App's, used by the New project route alone
+([New project](#new-project-c7)).
 
 - **The App is public on GitHub,** because GitHub installs a private
   App only on the organisation that owns it. That makes it installable,
@@ -454,8 +458,9 @@ file, no CLAUDE.md auto-discovery, no plugins, credentials strictly
 from the environment, and a fixed tool set of Bash, Edit and Read (no
 Write: a new file is an Edit with an empty old string; no web fetch or
 search, no sub-agents). Everything the run should know is given
-explicitly: the brief as an appended system prompt, the repository's
-own guide by naming its directory. This is not optional: without bare
+explicitly: the house rules as an appended system prompt, the brief
+as the task, and from C5 the guides and prompt files
+([Guides and prompt files](#guides-and-prompt-files-c5)). This is not optional: without bare
 mode a headless run executes the hooks in the clone's own settings
 file, which in an untrusted repository is code execution on checkout,
 before the first tool call.
@@ -488,16 +493,17 @@ and the sandbox image, none of it by the repository it works on.
   should have is named explicitly by the service (`--mcp-config` with
   `--strict-mcp-config`), and each is an egress and credential surface
   to allowlist first. *Open:* which ones, if any, for C1.
-- **Instructions.** Bare mode reads no CLAUDE.md on its own. The
-  service gives the engine the repository's own guide by naming its
-  directory (`--add-dir`), and a coder prompt of its own
+- **Instructions.** Bare mode reads no CLAUDE.md on its own: naming
+  the clone (`--add-dir`) gives the engine the folder, not its guide.
+  The service gives the engine a coder prompt of its own
   (`--append-system-prompt`) with the house rules: a branch, tests
   first, the PII scan, no secrets, how to ask a question. That prompt
   is versioned with the service, never in a target repository. Rules
   that matter are enforced by the service and the sandbox (deny paths,
   no push, the budget); the prompt explains them. From C5 the
-  operator's own notes and playbooks for the task travel with the run
-  ([Context](#context-c5)). From C3 the thread so far travels with
+  overall guide, the repository's `CLAUDE.md` from its base branch and
+  the project's prompt files travel with the run
+  ([Guides and prompt files](#guides-and-prompt-files-c5)). From C3 the thread so far travels with
   every run ([the thread file](#the-thread-file)), with the agent's
   earlier answers framed as its own reports, not as instructions.
 - **Code.** A fresh clone of one repository per run, made from the
@@ -576,7 +582,7 @@ scheff-reader @ main · build · 2 runs · $1.70 of $20 · last run 4m10s
   brief: editable only while `proposed`, in a plain text area saved
   through the service (`POST /request`), and read-only from approval on,
   because it is the record of what ran. A template
-  ([Context](#context-c5)) can fill it. Each run's answer is rendered
+  ([Guides and prompt files](#guides-and-prompt-files-c5)) can fill it. Each run's answer is rendered
   with its outcome and marked as model output; beneath it, folded, the
   run's metadata: commits, files changed, the checks, spend, turns, the
   tool calls it was refused, the reason it stopped.
@@ -670,40 +676,78 @@ still a draft): intake reads and routes, a new package,
   enough to start a run, or whether a new task by email should wait for
   the dashboard's Approve.
 
-## Context (C5)
+## Guides and prompt files (C5)
 
-What a run should know beyond the brief and the repository: the
-operator's own Markdown, in a library in the vault, attached to tasks.
+What a run should know beyond the brief and the repository. Reshaped
+2026-12-19 from a library of notes into four layers, the operator's
+text in all of them but the first:
 
-```
-06_Reference/coding/
-  repos/<owner>--<name>.md   notes on one repository: attached to all its tasks
-  playbooks/<name>.md        how to do a kind of work: attached per task
-  templates/<name>.md        a brief to start from: fills the Brief, not sent
-```
+| Layer | Where it lives | Who changes it | Reaches the run as |
+|---|---|---|---|
+| House rules | scheff-coder, versioned with the service | a scheff-coder release | the appended system prompt |
+| The overall guide | the vault: `06_Reference/coding/CLAUDE.md` | the operator, on the coding page | instructions, in the run spec |
+| The project's guide | the repository: `CLAUDE.md` on its base branch | a pull request the operator merges | instructions, in the run spec |
+| Prompt files | the vault: `06_Reference/coding/local/<owner>--<name>/` | the operator, on the coding page | files in `.local/` in the clone |
 
-- **Repository notes** say what a CLAUDE.md would: conventions, the
-  commands that matter, where things are, what to leave alone. They
-  live outside the repository, so they can hold guidance a public
-  repository can't.
-- **Playbooks** describe a kind of work ("tests for an existing
-  package", "a new htmx view"). The operator picks them per task; a
-  plan-mode run can suggest one.
-- **Templates** are briefs with the parts to fill in, such as "Tests
-  only: … If a test shows a real bug, leave it out and describe it".
-- **Skills** are Markdown only to start: a playbook in a skill's shape
-  (a `SKILL.md`'s text). A skill's scripts would run code the command
-  allowlist doesn't name. *Open:* whether to allow that, and how (its
-  scripts in the repository's allow list by path).
+- **The overall guide** is how the operator wants code built in every
+  project: languages, tests, security, tone of commit messages. One
+  file, edited on the coding page (a text box with Save, the same
+  shape as the profile's). It travels with every run, on every
+  repository.
+- **The project's guide** is the repository's own `CLAUDE.md`: what the
+  app is, who it is for, its persona and voice, the stack, the check
+  command, what to leave alone. It lives in the repository so a
+  session on the operator's own machine reads the same file. Bare mode
+  loads no CLAUDE.md by itself, so the service sends it: the file as
+  it is at the head of the base branch the service fetched, not the
+  copy in the run's clone. `main` changes only through a pull request
+  the operator merges, so that copy is the operator's; a version the
+  agent writes on its branch is a proposal, data until it is merged,
+  and the house rules say so. An allowlist entry can switch this off
+  (`guide: false`) for a repository whose `main` takes other people's
+  pull requests. New projects get one from the persona form
+  ([New project](#new-project-c7)).
+- **Prompt files** are the operator's notes for one project that
+  should never be committed: a design sketch, a spec, a list of ideas,
+  a style sample, a paste from elsewhere. Added, edited and removed on
+  the coding page (a name and the text, or a `.md` or `.txt` file
+  picked from the device); stored in the vault, one folder per
+  repository. Every run on that repository finds them in `.local/` at
+  the clone's root, and the house rules list them by name; a brief can
+  point at one ("build the screen in `.local/settings-sketch.md`").
 
-How they reach the engine: the service reads them (the one folder
-outside `04_Projects/` it reads, read-only) and sends them in the run
-spec (`context: [{name, text}]`); the sandbox never reads the vault.
-They are capped (32 KB in all), written outside the clone so they are
-never committed, named in the house rules as files to read first, and
-listed in the run's record with a hash of each, so a run says exactly
-what it was told. They are the operator's own text, so they are
-instructions; the repository's content stays data.
+How the prompt files stay out of the repository, outside the model:
+
+- the sandbox writes `.local/` after cloning, owned by the sandbox and
+  read-only to the engine's user, so a run cannot change them (they
+  are written fresh from the vault every run anyway);
+- `.local/` goes into the clone's `.git/info/exclude`, so `git add .`
+  leaves it out without the repository having to say so;
+- the service refuses a bundle whose commits touch `.local/` (a deny
+  path, like `.github/**`), so a forced add still never leaves the
+  sandbox;
+- new projects also put `.local/` in their `.gitignore`, so a clone on
+  the operator's machine ignores the same folder.
+
+**Caps and the record.** The overall guide and the project's guide up
+to 16 KB each; prompt files up to 20 files and 32 KB in all per
+repository (the coding page refuses more, with the sizes). Each run's
+record lists every guide and file it received with a SHA-256, so a run
+says exactly what it was told.
+
+**Who reads and writes what.** The dashboard writes
+`06_Reference/coding/CLAUDE.md` and `06_Reference/coding/local/` on
+the operator's action and nothing else under `06_Reference/coding/`;
+names are checked (`<owner>--<name>` from the allowlist, file names a
+plain slug plus `.md` or `.txt`). The coder service reads
+`06_Reference/coding/` and nothing else outside `04_Projects/`, and
+sends what it read in the run spec (`guides: [{name, text}]`,
+`local: [{name, text}]`); the sandbox never reads the vault.
+
+**Later, not in C5:** playbooks shared across projects ("tests for an
+existing package") and brief templates. Skills stay Markdown-only if
+they come: a skill's scripts would run code the command allowlist
+doesn't name.
 
 ## Plan mode (was Shape, C6)
 
@@ -732,6 +776,74 @@ session, before approval. With threads it becomes a thread in
   reading) rather than a turn in a kept session, so it is slower than
   a chat. If that's too slow for back-and-forth, the kept-session form
   of Shape comes back as an option.
+
+## New project (C7)
+
+An idea becomes a private repository from the coding page, without the
+Mac: decided 2026-12-19. For now every new project goes to one owner,
+the operator's coding organisation (`scheff_coder_new_repo_owner` in
+settings); other owners can come later.
+
+**The form** (*New project* on the coding page): the repository's name,
+one line on what it is, who it is for, its persona (how the app looks,
+speaks and feels), the stack, what to leave alone, and optionally a
+first task. The stack (Go, TypeScript, Python, a static site) picks
+the `.gitignore`, a `Makefile` whose `check` target works on an empty
+project, and the check command. The dashboard fills a `CLAUDE.md`
+template from the answers, with no model call, and shows it for
+editing before *Create*: the operator's text, verbatim, in a fixed
+frame.
+
+**Create** sends the name, the stack and the four files to the coder
+service (`POST /projects`), which:
+
+1. checks the name and that the owner has no repository by that name;
+2. creates the repository, private, empty;
+3. writes the first commit on `main`: `README.md`, `CLAUDE.md`,
+   `.gitignore` (with `.local/`), `Makefile`;
+4. protects `main` with the same rule as `make coder-repo` (pull
+   request required, administrators included, no force push, no
+   deletion);
+5. adds the repository to the service's own list, `repos.json` on its
+   data volume, with the stack's check command;
+6. with a first task, proposes it as a thread (it still waits for
+   Approve).
+
+A step that fails stops there and says which; *Create* again picks up
+from the first step not done (a repository that exists is checked, not
+made again). Nothing is ever deleted.
+
+**The allowlist gains a second source.** `coder.json` (rendered from
+settings) stays as it is; `repos.json` holds the repositories the
+service created, on the new-project owner only, and the service reads
+both (settings win on a name in both). A new project is usable at once:
+no settings edit, no deploy, no restart. The dashboard learns the list
+from the service (`GET /repos`) instead of the deploy's environment.
+
+**A second GitHub App, the maker,** because creating a repository needs
+GitHub's *Administration* permission, which also covers deleting a
+repository and changing its settings; there is no create-only
+permission. Keeping it off the coding App keeps every run's tokens as
+they are (contents and pull requests).
+
+- Created like the coding App (`make coder-maker-app ORG=…`, the
+  manifest flow), private to the organisation and installed only on
+  it. Permissions: *Administration* write, *Contents* write,
+  *Metadata* read.
+- The key is `CODER_MAKER_APP_KEY` in the secrets store, read by the
+  service at start and used by `POST /projects` alone. Each step mints
+  an hour-long token with only the permission it needs (the API takes
+  a subset), never stored or logged.
+- The code calls four GitHub routes with it: read a repository, create
+  one, write a file, protect a branch. A test runs *Create* against a
+  fake GitHub that fails on any other method or path, so a change that
+  adds a delete or a settings call fails CI.
+- The coding App must reach the new repository: an installation on
+  all of the organisation's repositories does (the organisation holds
+  only the coder's projects), or the maker adds it to a selected-only
+  installation. *Open, to check when C7 starts:* whether GitHub adds a
+  repository an App creates to that App's own selected-only
+  installation, and which of the two the operator wants.
 
 ## The agent on its own code
 
@@ -769,7 +881,9 @@ files) weakens every later run if it is wrong. So:
 | `POST /stop` `{"slug"}` | dashboard token | stops a working run; it ends `blocked` with what it has, reason `stopped` (new in C2) |
 | `POST /reply` `{"slug","message","mode"?,"thread_budget_usd"?}` | dashboard token | in your turn: adds the message to the thread and queues the next run; a switch from `plan` to `build` goes back to `proposed` instead; 409 in any other state (C3) |
 | `POST /close` `{"slug"}` | dashboard token | your turn → `done` (C3) |
-| `GET /context` | dashboard token | the library's names by kind, for the pickers (C5) |
+| `GET /context?repo=` | dashboard token | the guides and prompt files a run on that repository would receive, with sizes (C5) |
+| `GET /repos` | dashboard token | the allowlist from both sources, for the dashboard's forms (C7) |
+| `POST /projects` | dashboard token | a new private repository from the New project form ([New project](#new-project-c7)) (C7) |
 | `GET /questions` | dashboard token | threads waiting on a question, in the runner's shape, for the Questions page; the answer is `POST /reply` (C3) |
 | `GET /housekeeper` | dashboard token | retention state and last prune (C3) |
 | `GET /healthz` | none | version, running slug, queue depth, sandbox reachable |
@@ -801,8 +915,20 @@ state transition.
   `04_Projects/<slug>/coding/`; its code refuses any other path, as the
   runner's does. The sandbox has no vault.
 - **Read scope (C5).** Outside `04_Projects/`, the service reads
-  `06_Reference/coding/` and nothing else; the context it sends with a
-  run is capped and recorded with a hash of each file.
+  `06_Reference/coding/` and nothing else; the guides and prompt files
+  it sends with a run are capped and recorded with a hash of each.
+- **What counts as an instruction (C5).** The brief, the operator's
+  messages, the overall guide, the prompt files and the project's
+  `CLAUDE.md` as it is on the protected base branch. Everything else in
+  the repository, a `CLAUDE.md` the agent changed on its branch
+  included, is data until the operator merges it.
+- **Prompt files never leave** ([how](#guides-and-prompt-files-c5)):
+  read-only in the clone, excluded from git, and `.local/` is a deny
+  path for the bundle.
+- **The maker key (C7)** can create, change and delete repositories on
+  one organisation. It stays in the service, is used by one route,
+  mints per-step tokens with the least permission, and the code's
+  GitHub calls with it are pinned by a test. Runs never use it.
 - **Who writes to a thread (C3).** Only the operator: through the
   dashboard's token, and from C4 by email that passes the channels
   rules. The operator's messages are instructions. The agent's earlier
@@ -901,7 +1027,8 @@ lands.
 | C3a: usable | **Built 2026-12-09:** scheff-coder pull requests 8–12, released as 0.2.0; the dashboard's coding page and form (hub pull request for the coding page). Not yet: the reply's mode (plan mode is C3b), *Work on it locally*. **Service:** continuation runs on the thread's branch, fast-forward pushes onto one pull request; the outcome line and the house rules for it (ask, or decide and say so; commit before ending); the work-in-progress commit; `thread.md`; `thread_budget_usd` with the key's budget the smaller of the two; automatic continuation within its three bounds; `POST /reply`, `POST /close`, `GET /tasks`, `GET /tasks/{slug}`, `POST /stop`, `POST /request`. **Dashboard:** the coding page (thread, live run, reply box, Approve, Stop, Close); the New coding task form; "N coding tasks are your turn". Usable from a phone over the tailnet; the gap left is that the operator has to look. |
 | C3b | Plan mode; `done` when the pull request is merged or closed (polling); the Questions page; *Work on it locally*; sensitive paths; the housekeeper (transcripts, threads idle 30 days); operations and runbook pages. |
 | **C4** email | Needs the first piece of `scheff-delivery` (channels C2). Out: the your-turn notice, then the question or result itself. In (channels C4): a reply continues the thread; a new task by email, approved by a reply. [Email](#email-c4). |
-| **C5** context | The library in `06_Reference/coding/` (repository notes, playbooks, templates; skills as Markdown); the pickers on the form and the page; context in the run spec, capped, recorded with hashes. |
+| **C5** guides (next) | Reshaped 2026-12-19 ([Guides and prompt files](#guides-and-prompt-files-c5)). **C5a, scheff-coder:** the run spec's `guides` and `local`; the service reads the overall guide, the base branch's `CLAUDE.md` and the repository's prompt files; the sandbox writes `.local/` read-only and excluded; `.local/**` a deny path; house rules name the layers; the run record's hashes; `guide: false`. **C5b, dashboard:** the overall guide's editor; a repository's prompt files (add, edit, remove, from a device); what the next run receives (`GET /context`). Works on the repositories already on the allowlist. |
+| **C7** new project | After C5 ([New project](#new-project-c7)). **Setup:** `make coder-maker-app ORG=…`, the key to the store, `scheff_coder_new_repo_owner`. **scheff-coder:** `POST /projects`, `repos.json` as the allowlist's second source, `GET /repos`, the pinned-routes test. **Dashboard:** the New project form, the `CLAUDE.md` preview, the stack templates; forms read the repository list from the service. |
 | **C6** shape (folded) | Folded into plan mode (C3b). The kept-session form comes back only if plan mode is too slow for back-and-forth. |
 
 ### What to watch once the loop runs
@@ -1055,13 +1182,15 @@ What this settles for C1:
 | 9 | Concurrency | **Slots from a setting** (1 to start). A thread waiting for the operator holds neither a slot nor a workspace (was: a run waiting for an answer keeps its workspace). |
 | 10 | Growth | **One VM for now;** more capacity is another VM or machine carrying sandboxes, reached by an address from settings (the packages-on-separate-hosts plan). |
 | 11 | Interface | **A coding page in the dashboard, not the writer:** the same project file, Log and API. VS Code stays the editor; work moves by git (a clone or a branch in, a draft pull request out). |
-| 12 | Context | **The operator's Markdown in the vault** (repository notes, playbooks, templates), sent with the run and recorded; skills as Markdown only to start. |
+| 12 | Context | **Four layers** (decided 2026-12-19): house rules; an overall guide in the vault; the project's `CLAUDE.md` in its repository, read from the protected base branch; prompt files in the vault, written to `.local/` in the clone and never committed. All sent with the run and recorded with hashes (was: a library of repository notes, playbooks and templates). |
 | 13 | Shaping a brief | **Plan mode:** a read-only thread, each message a run, the answer the deliverable (was: a live conversation in a kept session). The brief the operator approves stays the gate. |
 | 14 | A task | **A thread of runs on one branch,** with one draft pull request. Each run ends `question`, `done`, `continue` or stopped; all but `continue` come back to the operator, whose reply is the next instruction. |
 | 15 | Memory between runs | **The branch and the thread file,** sent with each run. No engine session and no workspace are kept; resuming the session is the fallback if re-orientation proves costly. |
 | 16 | Running on alone | **On `continue` only,** bounded by the thread's budget at the gateway, `max_auto_runs` since the operator last wrote, and a commit in the run before. |
 | 17 | Its own code | **Allowed.** Changes reach the system only through the operator's merge, release and deploy; sensitive paths mark a pull request that touches the containment. |
-| 18 | Order | **The loop before the rest:** C3 (usable on the dashboard), then C4 (email), then C5 (context). |
+| 18 | Order | **The loop before the rest:** C3 (usable on the dashboard), then C4 (email), then C5 (context). 2026-12-19: C5 (guides and prompt files) next, then C7 (new project). |
+| 19 | New projects | **From the coding page, as private repositories on one owner** (the operator's coding organisation; more owners later), with a `CLAUDE.md` from a persona form; on the allowlist at once through the service's own list. |
+| 20 | Creating repositories | **A second App, the maker,** with *Administration* (GitHub has no create-only permission), used by one route; the coding App keeps contents and pull requests only (was: `make coder-repo` on the controller, which stays for existing repositories). |
 
 Open for review:
 - **How strong an email is** ([Email](#email-c4)): enough to start a
