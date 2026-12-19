@@ -288,6 +288,7 @@
     <p class="coding-meta">
         <span>{{if .RepoURL}}<a href="{{.RepoURL}}" target="_blank" rel="noopener noreferrer">{{.Repo}}</a>{{else}}{{.Repo}}{{end}} @ {{.Base}}</span>
         <span>{{.Runs}} run{{if ne .Runs 1}}s{{end}}</span>
+        <a href="{{.GuidesHref}}" title="The overall guide, this repository's CLAUDE.md and your prompt files for it">guides</a>
         <span title="What the thread's runs have spent (the gateway's figure), against the thread's budget.">{{.SpendLine}}</span>
         {{if .PRURL}}<a class="pr" href="{{.PRURL}}" target="_blank" rel="noopener noreferrer">draft PR #{{.PRNumber}} ↗</a>{{end}}
     </p>

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -139,7 +140,7 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	switch resp.StatusCode {
-	case http.StatusBadRequest, http.StatusConflict, http.StatusServiceUnavailable:
+	case http.StatusBadRequest, http.StatusConflict, http.StatusRequestEntityTooLarge, http.StatusServiceUnavailable:
 		var e struct {
 			Error string `json:"error"`
 		}
@@ -225,4 +226,49 @@ func (c *Client) Reply(ctx context.Context, slug, message string, threadBudget f
 		body["thread_budget_usd"] = threadBudget
 	}
 	return c.do(ctx, http.MethodPost, "/reply", body, nil)
+}
+
+// ProjectGuide is the repository's CLAUDE.md as the next run gets it
+// (GET /context's "project"): not sent (guide: false), not there, there
+// with its text, or an error reading it.
+type ProjectGuide struct {
+	Sent    bool   `json:"sent"`
+	Base    string `json:"base"`
+	Present bool   `json:"present"`
+	Bytes   int    `json:"bytes"`
+	Text    string `json:"text"`
+	Error   string `json:"error"`
+}
+
+// Context is GET /context: what the next run on repo is told. The
+// dashboard reads the overall guide and the prompt files from the vault
+// itself; the repository's guide only the service can read.
+type Context struct {
+	Repo    string       `json:"repo"`
+	Project ProjectGuide `json:"project"`
+}
+
+// Context asks what the next run on repo is told.
+func (c *Client) Context(ctx context.Context, repo string) (*Context, error) {
+	var out Context
+	if err := c.do(ctx, http.MethodGet, "/context?repo="+url.QueryEscape(repo), nil, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SaveOverall saves the operator's overall guide; previous is the hash of
+// the guide as the page showed it ("none" for a new one).
+func (c *Client) SaveOverall(ctx context.Context, text, previous string) error {
+	return c.do(ctx, http.MethodPost, "/guides/overall", map[string]string{"text": text, "previous_sha256": previous}, nil)
+}
+
+// SaveLocal saves one prompt file for repo.
+func (c *Client) SaveLocal(ctx context.Context, repo, name, text, previous string) error {
+	return c.do(ctx, http.MethodPost, "/local", map[string]string{"repo": repo, "name": name, "text": text, "previous_sha256": previous}, nil)
+}
+
+// RemoveLocal removes one prompt file; ErrNotFound when it's gone.
+func (c *Client) RemoveLocal(ctx context.Context, repo, name string) error {
+	return c.do(ctx, http.MethodPost, "/local/delete", map[string]string{"repo": repo, "name": name}, nil)
 }

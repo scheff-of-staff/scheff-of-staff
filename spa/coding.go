@@ -90,6 +90,7 @@ type codingLive struct {
 
 type codingView struct {
 	Slug, Title, Repo, Base, Branch string
+	GuidesHref                      string // the guides page for the task's repository
 	State, StateLabel               string
 	YourTurn, Proposed, Running     bool
 	Closed                          bool
@@ -218,7 +219,8 @@ func codingViewOf(d *coder.Detail, note string) codingView {
 		StateLabel: stateLabel(d), YourTurn: d.YourTurn, Proposed: t.CodingStatus == "proposed", Running: codingRunning(t.CodingStatus),
 		Closed: t.CodingStatus == "done", Spend: t.SpendUSD, ThreadBudget: t.ThreadBudgetUSD, Runs: t.Runs,
 		SpendLine: fmt.Sprintf("$%.2f of $%s", t.SpendUSD, money(t.ThreadBudgetUSD)), Brief: d.Request, Note: note,
-		BudgetText: money(t.ThreadBudgetUSD), RunBudgetText: money(t.BudgetUSD), ReplyHint: replyHint(t.CodingStatus)}
+		BudgetText: money(t.ThreadBudgetUSD), RunBudgetText: money(t.BudgetUSD), ReplyHint: replyHint(t.CodingStatus),
+		GuidesHref: guidesHref(t.Repo)}
 	if v.Title == "" {
 		v.Title = t.Slug
 	}
@@ -594,4 +596,10 @@ func (a *app) codingRoutes(mux *http.ServeMux) {
 	post("/api/coding/approve", a.handleCodingApprove)
 	post("/api/coding/stop", a.codingAction("stop", (*coder.Client).Stop, "Stopping. The run commits its work and comes back."))
 	post("/api/coding/close", a.codingAction("close", (*coder.Client).Close, "Closed. The branch and the pull request stay."))
+	// C5b: the guides page. Its saves are instructions every later run
+	// gets, so they pass the same cross-origin check.
+	mux.HandleFunc("GET /coding/guides", a.handleGuidesPage)
+	post("/api/coding/guides/overall", a.handleSaveOverall)
+	post("/api/coding/local", a.handleSaveLocal)
+	post("/api/coding/local/delete", a.handleRemoveLocal)
 }

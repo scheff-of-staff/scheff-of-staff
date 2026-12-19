@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Coding guides — Scheff of Staff</title>
+    <link rel="icon" href="/static/favicon.png">
+    <link rel="stylesheet" href="/static/tokens.css">
+    <style>
+        body {
+            font-family: var(--font-sans);
+            background: var(--color-page-bg);
+            color: var(--color-text-main);
+            margin: 0;
+            min-height: 100vh;
+            line-height: 1.55;
+        }
+        header.site {
+            background: var(--color-nav-bg);
+            color: var(--color-nav-text);
+            padding: var(--space-4) var(--space-6);
+            display: flex;
+            align-items: center;
+            gap: var(--space-4);
+        }
+        header.site img.logo { width: 36px; height: 36px; display: block; }
+        header.site h1 { font-size: 1.125rem; font-weight: var(--font-weight-heading); margin: 0; letter-spacing: 0.01em; }
+        header.site nav { margin-left: auto; display: flex; gap: var(--space-4); font-size: 0.9rem; }
+        header.site nav a { color: var(--color-nav-text); text-decoration: none; opacity: 0.85; }
+        header.site nav a:hover { opacity: 1; text-decoration: underline; }
+        header.site nav a.current { opacity: 1; border-bottom: 2px solid var(--color-accent); padding-bottom: 2px; }
+
+        main { max-width: var(--layout-max-content); margin: 0 auto; padding: var(--space-8) var(--space-6) var(--space-12); }
+        .breadcrumb { font-size: 0.9rem; color: var(--color-text-muted); margin: 0 0 var(--space-4); }
+        .breadcrumb a { color: var(--color-accent-ink); text-decoration: none; }
+        .breadcrumb a:hover { text-decoration: underline; }
+        .project-slug { font-family: var(--font-mono); font-size: 0.85rem; }
+
+        section.card {
+            background: var(--color-card-bg);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-md);
+            padding: var(--space-6) var(--space-8);
+            box-shadow: var(--shadow-card);
+        }
+        section.card + section.card { margin-top: var(--space-6); }
+
+        h2.page-title {
+            font-family: var(--font-display);
+            font-size: 1.8rem;
+            font-weight: 500;
+            line-height: 1.15;
+            letter-spacing: -0.015em;
+            color: var(--color-primary);
+            margin: 0 0 var(--space-2);
+        }
+        p.lede { margin: 0 0 var(--space-6); color: var(--color-text-muted); max-width: 62ch; }
+        section.card h3 { font-size: 1.15rem; color: var(--color-primary); margin: 0 0 var(--space-2); }
+        section.card h4 {
+            font-size: 1rem;
+            color: var(--color-primary);
+            margin: var(--space-6) 0 var(--space-2);
+            display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap;
+        }
+        .usage, .size, .path { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 400; color: var(--color-text-muted); }
+        .coding-hint { margin: 0 0 var(--space-3); font-size: 0.85rem; color: var(--color-text-muted); max-width: 66ch; }
+        .row { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); flex-wrap: wrap; margin-top: var(--space-2); }
+        .row .size { margin-right: auto; }
+
+        /* Which repository: tabs, as on the projects page. */
+        nav.view-tabs { display: flex; flex-wrap: wrap; column-gap: var(--space-6); border-bottom: 1px solid var(--color-border); margin: 0 0 var(--space-4); }
+        nav.view-tabs a {
+            padding: var(--space-3) 0; margin-bottom: -1px; border-bottom: 2px solid transparent;
+            color: var(--color-text-muted); font-size: 0.9rem; text-decoration: none; overflow-wrap: anywhere;
+        }
+        nav.view-tabs a:hover { color: var(--color-primary); }
+        nav.view-tabs a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
+        nav.view-tabs a[aria-current="page"] { color: var(--color-primary); font-weight: var(--font-weight-heading); border-bottom-color: var(--color-primary); }
+
+        /* The repository's own guide, read-only here. */
+        pre.guide-text {
+            white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24rem; overflow-y: auto;
+            background: var(--color-bg-base); border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+            padding: var(--space-3); font-size: 0.85rem; margin: var(--space-2) 0;
+        }
+        details > summary { cursor: pointer; }
+        details > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
+
+        /* Prompt files: one line each, opened in place to edit. */
+        ul.prompt-files { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--color-border); }
+        ul.prompt-files > li { border-bottom: 1px solid var(--color-border); padding: var(--space-3) 0; }
+        ul.prompt-files > li.empty { color: var(--color-text-muted); font-size: 0.9rem; }
+        ul.prompt-files summary { display: flex; align-items: baseline; gap: var(--space-3); }
+        ul.prompt-files summary .name { font-family: var(--font-mono); font-size: 0.9rem; color: var(--color-text-main); overflow-wrap: anywhere; }
+        ul.prompt-files summary .size { margin-left: auto; white-space: nowrap; }
+        ul.prompt-files form { margin-top: var(--space-3); }
+        .remove-form { display: flex; justify-content: flex-end; margin-top: var(--space-2); }
+        details.add-file { margin-top: var(--space-4); }
+        details.add-file > summary { display: inline-block; font-size: 0.9rem; color: var(--color-primary); font-weight: 600; padding: var(--space-2) 0; }
+        .coding-form { display: flex; flex-direction: column; gap: var(--space-2); }
+        .coding-form input[type="file"] { font-size: 0.85rem; max-width: 100%; }
+        .guides-result:empty { display: none; }
+        .guides-result { margin-top: var(--space-2); }
+
+        /* Forms and buttons: the DESIGN.md vocabulary. */
+        .coding-form { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; }
+        .coding-form label.field { font-weight: 600; color: var(--color-primary); font-size: 0.95rem; }
+        .coding-form textarea, .coding-form input[type="text"] {
+            font: inherit;
+            color: var(--color-text-main);
+            background: var(--color-bg-base);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            padding: var(--space-2) var(--space-3);
+        }
+        .coding-form textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 6.5rem; }
+        .coding-form textarea:focus, .coding-form input:focus { outline: none; border-color: var(--color-primary); }
+        .coding-form textarea:focus-visible, .coding-form input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+        .coding-form textarea::placeholder, .coding-form input::placeholder { color: var(--color-text-muted); }
+        .reply-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+        .reply-budget { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 0.85rem; color: var(--color-text-muted); }
+        .reply-budget input { width: 5.5rem; font-family: var(--font-mono); }
+        .reply-spent { font-family: var(--font-mono); font-size: 0.8rem; color: var(--color-text-muted); }
+        .reply-row .send { margin-left: auto; }
+        .coding-hint { margin: 0; font-size: 0.85rem; color: var(--color-text-muted); }
+
+        .coding-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-4) 0 0; }
+        .coding-actions form { display: inline; margin: 0; }
+        .coding-reply-wrap { margin-top: var(--space-2); padding-top: var(--space-6); border-top: 1px solid var(--color-border); }
+        button.primary, button.secondary {
+            font: inherit;
+            font-size: 0.9rem;
+            padding: var(--space-2) var(--space-4);
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            transition: background-color 150ms ease, border-color 150ms ease;
+        }
+        button.primary { background: var(--color-accent); border: 1px solid var(--color-accent); color: #fff; font-weight: 600; }
+        button.primary:hover { background: var(--color-accent-hover); border-color: var(--color-accent-hover); }
+        button.secondary { background: var(--color-bg-base); border: 1px solid var(--color-border); color: var(--color-text-main); }
+        button.secondary:hover { background: var(--color-bg-sec); }
+        button:active { transform: translateY(1px); }
+        button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+        button:disabled, button[disabled] { opacity: 0.55; cursor: progress; }
+        .htmx-request button[type="submit"] { opacity: 0.55; cursor: progress; }
+
+        .coding-result:empty { display: none; }
+        .form-result { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); font-size: 0.9rem; }
+        .form-result.ok { background: var(--color-bg-sec); color: var(--color-primary); }
+        .form-result.err { background: var(--color-bg-base); color: var(--color-accent-ink); border: 1px solid var(--color-accent); }
+
+        @media (max-width: 640px) {
+            main { padding: var(--space-6) var(--space-4) var(--space-12); }
+            section.card { padding: var(--space-4); }
+            .row button { flex: 1 1 100%; }
+        }
+    </style>
+    <link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+    <header class="site">
+        <img class="logo" src="/static/logo.png" alt="">
+        <h1>Scheff of Staff</h1>
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="/inbox">Inbox</a>
+            <a href="/reading">Reading</a>
+            <a href="/projects" class="current">Projects</a>
+            <a href="/search">Search</a>
+            <a href="/help">Help</a>
+            {{if openWebUIURL}}<a href="{{openWebUIURL}}" class="nav-external" title="Open the sibling OpenWebUI chat surface">Chat ↗</a>{{end}}
+            {{if writerURL}}<a href="{{writerURL}}/" class="nav-external" title="Open the writer: long-form pieces, Transform, chat and sources">Writer ↗</a>{{end}}
+        </nav>
+    </header>
+    <main>
+        <p class="breadcrumb"><a href="/projects">Projects</a> / coding guides</p>
+        <h2 class="page-title">Coding guides</h2>
+        <p class="lede">What every coding run is told besides its brief: your overall guide, the repository's own CLAUDE.md, and your prompt files for it. House rules come first and can't be changed here.</p>
+        {{if .Off}}
+        <section class="card"><p class="form-result err" role="status">{{.Off}}</p></section>
+        {{else}}
+        {{template "guides-overall" .Overall}}
+        {{if .NoRepos}}
+        <section class="card"><p class="coding-hint">{{.NoRepos}}</p></section>
+        {{else}}
+        <section class="card" aria-labelledby="repo-heading">
+            <h3 id="repo-heading">For one repository</h3>
+            {{if gt (len .Tabs) 1}}
+            <nav class="view-tabs" aria-label="Repository">
+                {{range .Tabs}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Repo}}</a>{{end}}
+            </nav>
+            {{end}}
+            {{template "guides-repo" .Repo}}
+        </section>
+        {{end}}
+        {{end}}
+    </main>
+    <script src="/static/htmx.min.js"></script>
+    <script src="/static/coding-guides.js"></script>
+</body>
+</html>
+
+{{/* The overall guide: one text box. A save answers with this block;
+     a refused save keeps the operator's text in it, with the reason. */}}
+{{define "guides-overall"}}
+<section class="card" id="overall-guide" aria-labelledby="overall-heading">
+    <h3 id="overall-heading">Overall guide</h3>
+    <p class="coding-hint">How you want code built in every repository: languages, tests, security, commit messages. Every run gets it after the house rules; a repository's own guide wins where they differ.</p>
+    <form class="coding-form" hx-post="/api/coding/guides/overall" hx-target="#overall-guide" hx-swap="outerHTML" hx-disabled-elt="find button">
+        <input type="hidden" name="previous_sha256" value="{{.SHA}}">
+        <label class="field" for="overall-text"><span class="path">06_Reference/coding/CLAUDE.md</span></label>
+        <textarea id="overall-text" name="text" rows="12" maxlength="16384" placeholder="For example: Prefer Go and the standard library. Tests first. Small commits with plain messages.">{{.Text}}</textarea>
+        <div class="row">
+            <span class="size">{{.Bytes}} of 16384 bytes</span>
+            <button type="submit" class="primary">Save the guide</button>
+        </div>
+        {{if .Note}}<p class="form-result {{if .NoteErr}}err{{else}}ok{{end}}" role="status">{{.Note}}</p>{{end}}
+        <div class="guides-result" aria-live="polite"></div>
+    </form>
+</section>
+{{end}}
+
+{{/* One repository: its CLAUDE.md as the next run gets it, and its
+     prompt files. Every save or removal answers with this block. */}}
+{{define "guides-repo"}}
+<div id="repo-guides">
+    <p class="coding-hint"><strong>{{.Repo}}</strong></p>
+    {{if .Note}}<p class="form-result {{if .NoteErr}}err{{else}}ok{{end}}" role="status">{{.Note}}</p>{{end}}
+
+    <h4>The project's guide</h4>
+    {{if .ProjectErr}}
+    <p class="form-result err" role="status">{{.ProjectErr}}</p>
+    {{else if not .Project.Sent}}
+    <p class="coding-hint">Not sent: this repository's entry in the coding allowlist has <code>guide: false</code>.</p>
+    {{else if .Project.Error}}
+    <p class="form-result err" role="status">Couldn't read CLAUDE.md on {{.Project.Base}}: {{.Project.Error}}</p>
+    {{else if .Project.Present}}
+    <details>
+        <summary>CLAUDE.md on {{.Project.Base}} <span class="size">{{.Project.Bytes}} bytes</span></summary>
+        <pre class="guide-text">{{.Project.Text}}</pre>
+    </details>
+    <p class="coding-hint">Change it through a pull request. Runs read it from {{.Project.Base}}, so an edit the agent makes on its branch counts only once you merge it.</p>
+    {{else}}
+    <p class="coding-hint">No CLAUDE.md on {{.Project.Base}} yet, so runs get none. Add one through a pull request, or ask for one in a coding task.</p>
+    {{end}}
+
+    <h4>Prompt files <span class="usage">{{.Count}} of 20 · {{.KB}} of 32 KB</span></h4>
+    <p class="coding-hint">Your notes for this repository: a spec, a sketch, a list of ideas. Every run finds them in <code>.local/</code>, read-only, and they never reach the repository. Point a brief at one by name.</p>
+    <ul class="prompt-files">
+        {{range .Files}}
+        <li>
+            <details name="prompt-file">
+                <summary><span class="name">.local/{{.Name}}</span><span class="size">{{.Bytes}} bytes</span></summary>
+                <form class="coding-form" hx-post="/api/coding/local" hx-target="#repo-guides" hx-swap="outerHTML" hx-disabled-elt="find button">
+                    <input type="hidden" name="repo" value="{{$.Repo}}">
+                    <input type="hidden" name="name" value="{{.Name}}">
+                    <input type="hidden" name="previous_sha256" value="{{.SHA}}">
+                    <label class="field" for="pf-{{.Name}}"><span class="path">.local/{{.Name}}</span></label>
+                    <textarea id="pf-{{.Name}}" name="text" rows="10" maxlength="32768">{{.Text}}</textarea>
+                    <div class="row"><button type="submit" class="primary">Save</button></div>
+                    <div class="guides-result" aria-live="polite"></div>
+                </form>
+                <form class="remove-form" hx-post="/api/coding/local/delete" hx-target="#repo-guides" hx-swap="outerHTML" hx-disabled-elt="find button"
+                      hx-confirm="Remove .local/{{.Name}}? Later runs won't get it.">
+                    <input type="hidden" name="repo" value="{{$.Repo}}">
+                    <input type="hidden" name="name" value="{{.Name}}">
+                    <button type="submit" class="secondary">Remove</button>
+                </form>
+                <div class="guides-result" aria-live="polite"></div>
+            </details>
+        </li>
+        {{else}}
+        <li class="empty">No prompt files yet.</li>
+        {{end}}
+    </ul>
+    <details class="add-file" name="prompt-file">
+        <summary>+ Add a prompt file</summary>
+        <form class="coding-form" hx-post="/api/coding/local" hx-target="#repo-guides" hx-swap="outerHTML" hx-disabled-elt="find button">
+            <input type="hidden" name="repo" value="{{.Repo}}">
+            <input type="hidden" name="previous_sha256" value="none">
+            <label class="field" for="new-name">Name</label>
+            <input type="text" id="new-name" name="name" required maxlength="67" placeholder="sketch.md" autocomplete="off" autocapitalize="none" spellcheck="false">
+            <label class="field" for="new-file">From a file on this device (optional)</label>
+            <input type="file" id="new-file" accept=".md,.txt,text/markdown,text/plain" data-fills="new-text" data-names="new-name">
+            <label class="field" for="new-text">Text</label>
+            <textarea id="new-text" name="text" rows="10" maxlength="32768" required></textarea>
+            <div class="row"><button type="submit" class="primary">Add the file</button></div>
+            <div class="guides-result" aria-live="polite"></div>
+        </form>
+    </details>
+</div>
+{{end}}
