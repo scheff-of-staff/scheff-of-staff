@@ -194,11 +194,14 @@ Research setup and n8n imports: [docs/research.md](docs/research.md).
 The writer is then at `https://<host>.<tailnet>.ts.net:8445/`; sign in
 with its token: `make secrets-copy NAME=WRITER_TOKEN` on the controller
 puts it on your clipboard (it's never shown; keep it in your password
-manager). With `WRITER_API_TOKEN` set, scripts can also
+manager). Or set `scheff_operator_tailnet_login` in settings, and your
+own devices, phone and tablet included, go straight in with no token
+([operations](docs/operations.md#sign-in-to-the-reader-and-writer-by-your-tailnet-login)). With `WRITER_API_TOKEN` set, scripts can also
 call its JSON API at `https://<host>.<tailnet>.ts.net:8445/api/v1/`
 (see the [writer README](https://github.com/scheff-of-staff/scheff-writer#json-api)).
 The reader is at `https://<host>.<tailnet>.ts.net:8446/` (sign in with
-its token, `make secrets-copy NAME=READER_TOKEN`): the reading list. The dashboard's `/reading`
+its token, `make secrets-copy NAME=READER_TOKEN`, or by your tailnet
+login, as the writer): the reading list. The dashboard's `/reading`
 redirects there, and n8n's *Reading Schedule* starts its gather at
 06:30 (needs `READER_API_TOKEN`). The dashboard's *Reading* strip shows
 the queue's three best unopened items; their links go through the
@@ -344,8 +347,8 @@ The stack is reachable only over Tailscale. No public ingress. URLs use the host
 | `https://<host>.<tailnet>.ts.net/` | Open WebUI |
 | `https://<host>.<tailnet>.ts.net:8443/` | n8n |
 | `https://<host>.<tailnet>.ts.net:8444/` | Scheff SPA |
-| `https://<host>.<tailnet>.ts.net:8445/` | scheff-writer (when `make writer-up` has run; token sign-in). JSON API under `/api/v1/` with the API token |
-| `https://<host>.<tailnet>.ts.net:8446/` | scheff-reader (when `make reader-up` has run; token sign-in) |
+| `https://<host>.<tailnet>.ts.net:8445/` | scheff-writer (when `make writer-up` has run; token sign-in, or your tailnet login with `scheff_operator_tailnet_login` set). JSON API under `/api/v1/` with the API token |
+| `https://<host>.<tailnet>.ts.net:8446/` | scheff-reader (when `make reader-up` has run; token sign-in, or your tailnet login with `scheff_operator_tailnet_login` set) |
 | `https://<host>.<tailnet>.ts.net:8448/ui` | LiteLLM admin UI. First sign-in: user `admin`, password `make secrets-copy NAME=LITELLM_UI_PASSWORD`; then make your own admin account and turn that off ([operations](docs/operations.md#litellms-admin-ui-and-provider-credentials)) |
 | `https://<host>:9090` | Cockpit |
 

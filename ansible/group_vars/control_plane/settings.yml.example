@@ -14,3 +14,8 @@ scheff_hostname: "REPLACE-WITH-YOUR-HOST-NAME"
 # Your SSH public key (one line)
 ssh_public_keys:
   - "REPLACE-WITH-YOUR-SSH-PUBLIC-KEY"
+# Optional: your tailnet login (as the Tailscale admin console shows it).
+# The reader and writer then let you in on any of your devices with no
+# token to type, when you come through Tailscale Serve. Leave unset to
+# keep the token prompt.
+# scheff_operator_tailnet_login: "you@example.com"
