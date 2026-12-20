@@ -22,6 +22,7 @@ scheff_layout_uid1000_data_subdirs:
   - writer
   - runner
   - coder
+  - coder-service
 
 # Path on the controller (laptop) where this repo lives.
 # Resolved relative to ansible/site.yml so the role works from any cwd.

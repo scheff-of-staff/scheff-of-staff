@@ -45,7 +45,7 @@ for pair in "${PG_DUMPS[@]}"; do
 done
 
 # ─── Service data directories ─────────────────────────────────────────
-for svc in open-webui n8n; do
+for svc in open-webui n8n coder-service; do
     if [[ ! -d "data/$svc" ]]; then
         log "skip data/$svc (does not exist)"
         continue

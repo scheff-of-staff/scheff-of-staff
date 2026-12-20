@@ -492,6 +492,27 @@ them. Setting it up, once:
    not load; that's expected). The script waits for the installation
    and records it in `settings.yml` (`scheff_coder_github_installations`,
    owner to id); `INSTALLATION=<id>` records one you looked up.
+
+   **The maker App (new projects, scheff-coder 0.5.0).** *New project*
+   on the dashboard makes a repository for a new idea without leaving
+   it. Creating a repository needs GitHub's *Administration*
+   permission, which also covers deleting one, so it lives in a
+   **second App** the coding App never becomes: on the controller,
+   `make coder-maker-app ORG=<the organisation new projects go to>`.
+   The same two clicks: GitHub's *Create GitHub App* page, prefilled
+   (`<org>-maker`; *Administration* and *Contents* read and write,
+   *Metadata* read, no webhook, installable only by that organisation),
+   then its install page: choose **All repositories** (a new project's
+   repository doesn't exist yet to be picked), click **Install**. The
+   key goes into the server's store as `CODER_MAKER_APP_KEY`; the App's
+   id, its installation id and the organisation
+   (`scheff_coder_new_repo_owner`: every new project is created there)
+   go into `settings.yml`. The coding App must reach that organisation
+   too, with an installation on **all** of its repositories (`make
+   coder-install ORG=…`, choosing *All repositories*): a project it
+   couldn't reach would fail at its first run, and the service checks
+   this before it creates anything. Without the maker App the coding
+   agent runs as before; *New project* says it is off and why.
 3. **Settings** (`ansible/group_vars/control_plane/settings.yml` on the
    controller): the repository allowlist, with each repository's base
    branch, the check commands the engine may run and the sandbox runs
@@ -537,7 +558,9 @@ them. Setting it up, once:
    `scheff_coder_default_thread_budget_usd` /
    `_thread_budget_ceiling_usd` (the service's defaults when unset) and
    `scheff_coder_max_auto_runs` (3: runs it starts on its own, in a row,
-   before it comes back to you). Then `make deploy`.
+   before it comes back to you); `scheff_coder_new_repo_owner` (written
+   by `make coder-maker-app`: the organisation every new project is
+   created in; unset turns new projects off). Then `make deploy`.
 
    **Changing settings later.** The allowlist and the limits live in
    `coder.json`, which the service reads once, when it starts. A deploy
@@ -611,12 +634,20 @@ the Log; approve the project again to rerun it.
 **Allowlists.** A check that needs a host the proxy refuses shows up
 as a refusal in `make coding-status` (the hostname) and in the proxy's
 log; add it to `scheff_coder_egress_allow`, deploy, and `make
-coding-up` on the server. A repository not in `scheff_coder_repos` is
+coding-up` on the server. A repository not on the allowlist is
 refused at proposal time; add it (`make coder-repo`) and deploy, which
-restarts the service so it reads the new list. To take every
-repository off, set `scheff_coder_repos: []` and deploy: the service
-starts and refuses every proposal, and the dashboard's *New coding
-task* says the allowlist is empty instead of offering a form. To stop
+restarts the service so it reads the new list. The allowlist has two
+sources: `scheff_coder_repos` in settings, and `repos.json` on the
+server (`data/coder-service/`), where the service records the
+repositories it created itself (*New project*); the service lists
+both (`GET /repos`, and `repos` on `/healthz` counts both). A created
+repository stays listed while it is in `scheff_coder_new_repo_owner`;
+to keep one after changing that setting, add it to
+`scheff_coder_repos` by hand. To take every repository off, set
+`scheff_coder_repos: []`, unset `scheff_coder_new_repo_owner` and
+deploy: the service starts and refuses every proposal, and the
+dashboard's *New coding task* says the allowlist is empty instead of
+offering a form. To stop
 the agent itself, on the server `make coding-down`: its three
 containers stop, the rest of the stack keeps running, and they stay
 stopped across reboots until `make coding-up`.
@@ -625,7 +656,13 @@ stopped across reboots until `make coding-up`.
 (or the other two) recreates the containers that use it. For the App's
 key, the simplest is a new App: `make coder-app ORG=… REPLACE=1`, then
 delete the old App in the organisation's settings. GitHub has no API
-for a new key on an existing App.
+for a new key on an existing App. The maker App's key the same way:
+`make coder-maker-app ORG=… REPLACE=1`, then delete the old maker App.
+To turn new projects off for good, delete the maker App on GitHub (its
+key is then worthless), `make secrets-delete NAME=CODER_MAKER_APP_KEY`
+on the server, and remove `scheff_coder_maker_app_id`,
+`scheff_coder_maker_installation_id` and `scheff_coder_new_repo_owner`
+from `settings.yml`; deploy.
 
 ## Mail intake
 

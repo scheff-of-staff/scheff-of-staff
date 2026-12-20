@@ -337,6 +337,22 @@ the egress proxy.
   the service mints them only for repositories in the allowlist, on the
   installation settings name for each owner
   (`scheff_coder_github_installations`).
+- **A second App for new projects (C7, scheff-coder 0.5.0).**
+  Creating a repository needs GitHub's *Administration* permission,
+  which also covers deleting one and changing its settings; there is no
+  create-only permission. So it belongs to a second App, the maker,
+  private to the one organisation new projects are created in
+  (`scheff_coder_new_repo_owner`), and the coding App that runs the
+  engine's output never holds it (the service refuses to start when
+  both ids name one App). Its key (`CODER_MAKER_APP_KEY`) stays in the
+  service, is used by `POST /projects` alone, never by a run, and
+  mints a token per step with that step's permission only, scoped to
+  the one repository once it exists. The code calls no GitHub route
+  that deletes anything; a test pins the routes it may call. The
+  repositories it created are the allowlist's second source
+  (`repos.json`), written by that code path only, on a volume of the
+  service's own (`data/coder-service`) that the sandbox never mounts:
+  model-written code cannot widen the allowlist.
 - **Nothing starts without approval.** A proposal (the dashboard's
   form, `make coder-task` or a vault file) is `proposed`; only
   `approved` runs, and the approval is the operator's: Approve on the
