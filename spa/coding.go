@@ -692,6 +692,7 @@ func (a *app) codingRoutes(mux *http.ServeMux) {
 	post("/api/coding/propose", a.handleCodingPropose)
 	post("/api/coding/project-guide", a.handleProjectGuide)
 	post("/api/coding/project", a.handleCreateProject)
+	post("/api/coding/check", a.handleCodingCheck)
 	post("/api/coding/request", a.handleCodingRequest)
 	post("/api/coding/reply", a.handleCodingReply)
 	post("/api/coding/approve", a.handleCodingApprove)

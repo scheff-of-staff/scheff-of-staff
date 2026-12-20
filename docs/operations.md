@@ -560,7 +560,10 @@ them. Setting it up, once:
    `scheff_coder_max_auto_runs` (3: runs it starts on its own, in a row,
    before it comes back to you); `scheff_coder_new_repo_owner` (written
    by `make coder-maker-app`: the organisation every new project is
-   created in; unset turns new projects off). Then `make deploy`.
+   created in; unset turns new projects off); `scheff_coder_check_model`
+   (the alias the text check asks to read a brief or a guide,
+   scheff-coder 0.5.0; unset follows the engine's small model,
+   `coding-fast`). Then `make deploy`.
 
    **Changing settings later.** The allowlist and the limits live in
    `coder.json`, which the service reads once, when it starts. A deploy
@@ -634,6 +637,24 @@ service's is refused. The new repository is in the coding task form's
 list at once: that list comes from the service (`GET /repos`, one
 reading kept half a minute), the deploy's `SCHEFF_CODER_REPOS`
 standing in when the service doesn't answer.
+
+**Checking a text before it goes to the agent.** A *Check* button sits
+beside the brief on the coding task form and on the coding page (while
+the task is proposed), and beside the guide and the first task on the
+New project form (scheff-coder 0.5.0). It sends that one text to the
+service (`POST /validate`), which reads it for words aimed at the agent
+itself, not at whether the idea is good: rules first (characters a
+reader can't see, encoded blocks, "ignore the previous instructions",
+a secret next to a way out, tests or checks switched off), then the
+small model (`scheff_coder_check_model`, `coding-fast` unless set),
+which reads the text as data on a key minted for that one question
+and gives one line. The answer lands under the box: *Looks clear*,
+*Read these first* or *Don't use this as it stands*, each finding with
+its line and quote, and who read it. It is advice: Propose, Create and
+Approve work as before. The model half needs `CODER_LITELLM_KEY` (the
+run step's gateway key); without it the rules still answer and the
+box says the model didn't read it. Two model readings run at once; a
+third is asked to try again in a moment. Neither side logs the text.
 
 **A task, from the server:** `make coder-task`. It asks for a title, opens your editor (`$VISUAL`,
 `$EDITOR`, nano or vi) for the request — what to change and how you'll

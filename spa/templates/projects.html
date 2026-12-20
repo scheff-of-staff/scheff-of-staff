@@ -370,7 +370,7 @@
         ol.np-steps li.failed .state { color: var(--color-accent-ink); font-weight: 600; }
         ol.np-steps li.pending .what { color: var(--color-text-muted); }
         ol.np-steps .note { color: var(--color-text-muted); overflow-wrap: anywhere; }
-        .np-guide-head .np-refill { margin-left: auto; }
+        .np-guide-head button:first-of-type { margin-left: auto; }
         @media (max-width: 600px) {
             ol.np-steps { gap: var(--space-2); }
             ol.np-steps li { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
@@ -515,7 +515,7 @@
             {{else}}
             <form class="nr-form" hx-post="/api/coding/propose" hx-target="#nc-result" hx-swap="innerHTML"
                   hx-indicator="find .nr-actions"
-                  hx-on::after-request="if (event.detail.successful && document.querySelector('#nc-result .ok')) { this.reset(); }">
+                  hx-on::after-request="if (event.detail.elt === this && event.detail.successful && document.querySelector('#nc-result .ok')) { this.reset(); }">
                 <label>Title
                     <input name="title" required maxlength="200" placeholder="e.g. Reader: tests for the newsletter store">
                 </label>
@@ -533,6 +533,15 @@
                 <label>Brief
                     <textarea name="prompt" required minlength="20" maxlength="4000" placeholder="What to build or change, and how you'll know it's done. The agent asks when a choice changes what gets built; smaller things it decides and says so."></textarea>
                 </label>
+                {{/* The text check: the service reads the brief for words aimed
+                     at the agent itself; advice under the box, not a gate. */}}
+                <div class="cc-row">
+                    <button type="button" class="cc-button" hx-post="/api/coding/check" hx-include="closest form" hx-vals='{"field":"prompt"}'
+                            hx-target="next .coding-check" hx-swap="innerHTML" hx-indicator="closest .cc-row" hx-disabled-elt="this">Check the brief</button>
+                    <span class="htmx-indicator">Reading it…</span>
+                    <span class="cc-hint">Looks for words aimed at the agent, not at whether the idea is good.</span>
+                </div>
+                <div class="coding-check" aria-live="polite"></div>
                 <div class="nr-row nr-row-3">
                     <label>Per run, $
                         <input name="budget_usd" inputmode="decimal" placeholder="default">
@@ -603,8 +612,11 @@
                         <button type="button" class="np-refill" hx-post="/api/coding/project-guide" hx-target="#np-guide-slot" hx-swap="innerHTML"
                                 hx-indicator="this" hx-disabled-elt="this"
                                 hx-on::after-request="var g = document.getElementById('np-guide'); if (g) { delete g.dataset.edited; }">Fill from the answers</button>
+                        <button type="button" class="np-refill" hx-post="/api/coding/check" hx-include="closest form" hx-vals='{"field":"claude_md"}'
+                                hx-target="#np-guide-check" hx-swap="innerHTML" hx-indicator="this" hx-disabled-elt="this">Check the guide</button>
                     </div>
                     <div id="np-guide-slot">{{template "project-guide-box" .NewProject.Box}}</div>
+                    <div id="np-guide-check" class="coding-check" aria-live="polite"></div>
                     <p class="nr-hint">Filled from your answers as you type: your words in a fixed frame, no model. Once you edit it here it's yours until you fill it again. It goes into the repository as <code>CLAUDE.md</code>, read first by every run.</p>
                 </div>
                 <fieldset class="np-task">
@@ -615,6 +627,12 @@
                     <label>Brief
                         <textarea name="first_task" minlength="20" maxlength="4000" placeholder="What to build first and how you'll know it's done. Proposed, not started: you approve it on its page."></textarea>
                     </label>
+                    <div class="cc-row">
+                        <button type="button" class="cc-button" hx-post="/api/coding/check" hx-include="closest form" hx-vals='{"field":"first_task"}'
+                                hx-target="next .coding-check" hx-swap="innerHTML" hx-indicator="closest .cc-row" hx-disabled-elt="this">Check the brief</button>
+                        <span class="htmx-indicator">Reading it…</span>
+                    </div>
+                    <div class="coding-check" aria-live="polite"></div>
                 </fieldset>
                 <div class="nr-actions">
                     <button type="submit">Create</button>
