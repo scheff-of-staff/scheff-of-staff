@@ -107,11 +107,12 @@ type codingView struct {
 	FallbackHTML                    template.HTML
 	// The model and effort the next run uses, and what they may be set
 	// to; Tune when the page may change them (before approval or on the
-	// operator's turn, with a service that sends choices).
+	// operator's turn, with a service that sends choices). OneModel when
+	// the list holds only the task's own model: named, not offered.
 	Model, Effort, ModelLine string
 	Models                   []string
 	Efforts                  []effortOption
-	Tune                     bool
+	Tune, OneModel           bool
 }
 
 // effortOption is one entry of the effort select: "" reads "default".
@@ -271,6 +272,7 @@ func codingViewOf(d *coder.Detail, note string) codingView {
 	}
 	if d.Choices != nil && len(d.Choices.Models) > 0 && (v.Proposed || v.YourTurn) {
 		v.Tune, v.Models = true, d.Choices.Models
+		v.OneModel = len(v.Models) == 1 && v.Models[0] == v.Model
 		for _, e := range d.Choices.Efforts {
 			v.Efforts = append(v.Efforts, effortOption{Value: e, Label: effortLabel(e)})
 		}

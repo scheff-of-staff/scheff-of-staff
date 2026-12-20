@@ -598,7 +598,8 @@ scheff-reader @ main · build · 2 runs · $1.70 of $20 · last run 4m10s
 - **Model and effort** (scheff-coder 0.4.0): while `proposed`, beside
   the brief (saved with **Save**, or by **Approve** before it approves),
   and in your turn, beside the reply. The models are the settings'
-  `models` list (gateway aliases; the default `model` is always one);
+  `models` list (gateway aliases; the default `model` is always one;
+  a list of one is named, not offered);
   the efforts are the engine's levels, `low` to `max`, and *default*,
   which leaves it to the engine and sends nothing. Never while a run is
   queued or on: a run keeps what it started with. The engine gets the
