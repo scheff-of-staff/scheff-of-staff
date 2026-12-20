@@ -147,11 +147,12 @@ def test_the_dashboard_reaches_the_service(compose_doc: dict[str, Any], coding: 
 def test_the_images_are_the_loop(repo_root: pathlib.Path, coding: dict[str, dict[str, Any]]) -> None:
     """The coding page calls the thread API (reply, close, stop, one task
     with its thread), which scheff-coder has from 0.2.0; private
-    repositories and an App on several owners need 0.3.0."""
+    repositories and an App on several owners need 0.3.0; a task's model
+    and effort (POST /settings) need 0.4.0."""
     for name, svc in coding.items():
-        assert svc["image"].endswith(":${CODER_IMAGE_TAG:-0.3.1}"), name
+        assert svc["image"].endswith(":${CODER_IMAGE_TAG:-0.4.0}"), name
     env = (repo_root / "ansible/roles/scheff_layout/templates/env.j2").read_text()
-    assert "CODER_IMAGE_TAG={{ scheff_coder_image_tag | default('0.3.1') }}" in env
+    assert "CODER_IMAGE_TAG={{ scheff_coder_image_tag | default('0.4.0') }}" in env
 
 
 def test_the_model_aliases_exist(repo_root: pathlib.Path) -> None:
