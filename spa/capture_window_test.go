@@ -141,8 +141,8 @@ func TestWindow_ResolveUpdatesTheWindowAndTheRow(t *testing.T) {
 	if strings.Contains(got, "Looks like") {
 		t.Errorf("the suggestion should be gone once linked:\n%s", got)
 	}
-	if strings.Count(got, `href="/project?slug=`+projSlug+`"`) < 2 {
-		t.Errorf("both the window and the row should link the project:\n%s", got)
+	if !strings.Contains(got, `href="/project?slug=`+projSlug+`"`) || !strings.Contains(got[strings.Index(got, "<li"):], "→ "+projSlug) {
+		t.Errorf("the window should link the project and the row should name it:\n%s", got)
 	}
 	if !strings.Contains(got, "Linked to project") {
 		t.Errorf("the window should say what changed:\n%s", got)
@@ -175,7 +175,7 @@ func TestWindow_FailureStaysAtTheControl(t *testing.T) {
 func TestRowsCarryTheirStableIDs(t *testing.T) {
 	srv, wf := newInPlaceServer(t)
 	setFrontMatter(wf.root, capLinked, map[string]string{"status": "done"})
-	page := pageBody(t, srv.URL+"/inbox")
+	page := pageBody(t, srv.URL+"/inbox?view=all")
 	for _, rel := range []string{capOpen, capSuggest, capLinked} {
 		if !strings.Contains(page, `<li id="`+captureRowID(rel)+`"`) {
 			t.Errorf("no row with the id of %s", rel)

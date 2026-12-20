@@ -136,8 +136,13 @@ func TestSymbolButtonsHaveNames(t *testing.T) {
 	setFrontMatter(wf.root, capSuggest, map[string]string{"status": "deferred"})
 	button := regexp.MustCompile(`<button[^>]*class="quick [^>]*>([^<]*)</button>`)
 	seen := map[string]bool{}
-	for _, path := range []string{"/inbox", "/project?slug=" + projSlug} {
+	// The inbox's rows have no buttons; the capture's window and the
+	// project page's rows do.
+	for _, path := range []string{"/inbox", "/project?slug=" + projSlug, "/item?path=" + capOpen, "/item?path=" + capSuggest} {
 		page := pageBody(t, srv.URL+path)
+		if strings.HasPrefix(path, "/item") {
+			page = windowGet(t, srv.URL, strings.TrimPrefix(path, "/item?path="))
+		}
 		for _, m := range button.FindAllStringSubmatch(page, -1) {
 			seen[strings.TrimSpace(m[1])] = true
 			if !regexp.MustCompile(`aria-label="[A-Z][a-z]`).MatchString(m[0]) {

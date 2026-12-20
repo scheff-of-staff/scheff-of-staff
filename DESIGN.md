@@ -197,7 +197,7 @@ are intentionally hardcoded in template CSS rather than promoted to
 `tokens.css` — they're a bounded vocabulary tied to their specific
 domain, not a general-purpose palette.
 
-**Capture-category pastels** (Inbox category badge + card left-stripe):
+**Capture-category pastels** (the dot on an Inbox row, from the stripe column; the badge in the capture's window):
 | Category | Border-stripe | Badge bg / text |
 |---|---|---|
 | task     | `#F05A28` | `#fee7dd` / `#B5370D` |
@@ -427,9 +427,9 @@ signature at low volume.
 - **Mobile:** Nav wraps to a second row; no hamburger menu. The operator's usage
   is desktop-first with occasional phone use on the same tailnet; the wrap
   is honest, a hamburger is showmanship.
-- **View tabs** (Projects): folder tabs on a list panel, each a view of
-  the same page (Active, Paused, Done, All) with its count in the mono
-  label size. The panel is a white card with a hairline border; the
+- **View tabs** (Projects, Inbox): folder tabs on a list panel, each a view
+  of the same page (Projects: Active, Paused, Done, All; Inbox: To file,
+  This week, Notices, Everything) with its count in the mono label size. The panel is a white card with a hairline border; the
   current tab is part of it (white, no bottom border, a 3px Trail Blue
   rule along its top, Trail Blue weight 600), the others sit behind it in
   a pale grey with muted text. The filter heads the panel, full width,
@@ -441,9 +441,16 @@ signature at low volume.
   one button per kind. Open, it takes the row under the title; with more
   than one kind on, a small two-way choice (Research, Coding task) shows
   one form at a time, without a script.
-- **List rows** (Projects): title in sans 500, then one line of facts in the
-  mono label size (kind and state, open captures, when it last moved). At
-  phone width the facts go under the title. A row that waits on the
+- **Brief strip** (Inbox): the morning brief is one line above the list,
+  not a card: its name in the serif, its Today line, Read → to the whole
+  brief, and the Refresh. An Adrenaline Orange rule at its left, as the
+  card had on top. The dashboard keeps the brief's card.
+- **List rows** (Projects, Inbox): title in sans 500, then one line of facts
+  in the mono label size (Projects: kind and state, open captures, when it
+  last moved; Inbox: the linked project, priority, due, parked or done,
+  age). An Inbox row leads with the category's dot and has no controls:
+  it opens the capture's window, which has them. At phone width the facts
+  go under the title. A row that waits on the
   operator leads with a "your turn" note in Trail Blue, weight 600, behind
   a small Adrenaline Orange dot: the dot is the orange, the words are not,
   so the note stays readable and colour is never the only signal.
