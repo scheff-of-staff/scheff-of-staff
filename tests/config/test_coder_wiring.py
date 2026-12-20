@@ -149,11 +149,12 @@ def test_the_images_are_the_loop(repo_root: pathlib.Path, coding: dict[str, dict
     with its thread), which scheff-coder has from 0.2.0; private
     repositories and an App on several owners need 0.3.0; a task's model
     and effort (POST /settings) need 0.4.0; 0.4.1's run key also allows
-    the engine's small model."""
+    the engine's small model; new projects (POST /projects, GET /repos,
+    GET /stacks) need 0.5.0."""
     for name, svc in coding.items():
-        assert svc["image"].endswith(":${CODER_IMAGE_TAG:-0.4.1}"), name
+        assert svc["image"].endswith(":${CODER_IMAGE_TAG:-0.5.0}"), name
     env = (repo_root / "ansible/roles/scheff_layout/templates/env.j2").read_text()
-    assert "CODER_IMAGE_TAG={{ scheff_coder_image_tag | default('0.4.1') }}" in env
+    assert "CODER_IMAGE_TAG={{ scheff_coder_image_tag | default('0.5.0') }}" in env
 
 
 def test_the_model_aliases_exist(repo_root: pathlib.Path) -> None:
