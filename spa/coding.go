@@ -687,12 +687,14 @@ func (a *app) codingWaitingList() []codingWaiting {
 // operator's browser.
 func (a *app) codingRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /coding/live", a.handleCodingLive)
+	mux.HandleFunc("GET /coding/setup", a.handleCodingSetup)
 	cop := http.NewCrossOriginProtection()
 	post := func(path string, h http.HandlerFunc) { mux.Handle("POST "+path, cop.Handler(h)) }
 	post("/api/coding/propose", a.handleCodingPropose)
 	post("/api/coding/project-guide", a.handleProjectGuide)
 	post("/api/coding/project", a.handleCreateProject)
 	post("/api/coding/check", a.handleCodingCheck)
+	post("/api/coding/maker-check", a.handleMakerCheck)
 	post("/api/coding/request", a.handleCodingRequest)
 	post("/api/coding/reply", a.handleCodingReply)
 	post("/api/coding/approve", a.handleCodingApprove)

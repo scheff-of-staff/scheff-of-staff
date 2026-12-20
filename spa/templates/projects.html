@@ -574,7 +574,7 @@
             <div class="new-form" data-kind="project">
             {{if eq .Kinds 1}}<p class="new-kind-one">New project</p>{{end}}
             {{if .NewProject.Note}}
-            <p class="nr-hint">{{.NewProject.Note}}</p>
+            <p class="nr-hint">{{.NewProject.Note}} <a href="/coding/setup">Coding setup</a> shows what the service is set to.</p>
             {{else}}
             <form class="nr-form" id="np-form" hx-post="/api/coding/project" hx-target="#np-result" hx-swap="innerHTML"
                   hx-indicator="find .nr-actions" hx-disabled-elt="find button[type=submit]"
@@ -638,7 +638,7 @@
                     <button type="submit">Create</button>
                     <span class="htmx-indicator">Making the repository… up to a minute</span>
                 </div>
-                <p class="nr-hint">A private repository under the coding organisation with a README, the guide, a <code>.gitignore</code> and a Makefile whose <code>make check</code> passes; <code>main</code> protected; on the allowlist at once. A step that fails stops there, and Create again with the same name goes on from it.</p>
+                <p class="nr-hint">A private repository under the coding organisation with a README, the guide, a <code>.gitignore</code> and a Makefile whose <code>make check</code> passes; <code>main</code> protected; on the allowlist at once. A step that fails stops there, and Create again with the same name goes on from it. <a href="/coding/setup">Coding setup</a> shows the maker App's status and asks GitHub about its key.</p>
                 <div id="np-result" class="np-result" aria-live="polite"></div>
             </form>
             {{end}}

@@ -36,10 +36,19 @@ type Stack struct {
 // Health is what the dashboard reads of GET /healthz.
 type Health struct {
 	Version string `json:"version"`
-	Repos   int    `json:"repos"`
+	// Running lists the slugs under way, Pending the queue's depth,
+	// MaxRuns how many run at once; Model is the default alias; Sandbox
+	// the sandbox as the service sees it.
+	Running []string `json:"running"`
+	Pending int      `json:"pending"`
+	MaxRuns int      `json:"max_runs"`
+	Model   string   `json:"model"`
+	Repos   int      `json:"repos"`
+	Sandbox string   `json:"sandbox"`
 	// Projects is "on", "off: <reason>", or "" from a service older than
-	// 0.5.0, which has no new projects.
+	// 0.5.0, which has no new projects; Checks the same for the text check.
 	Projects string `json:"projects"`
+	Checks   string `json:"checks"`
 }
 
 // Project is the New project form as POST /projects takes it: the

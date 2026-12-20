@@ -367,6 +367,19 @@ the egress proxy.
   it, the operator still proposes, creates or approves, and neither
   side logs the text. Two model readings at once; a third is told to
   try again, so a flood of checks cannot run up the gateway's bill.
+- **The maker key stays out of the dashboard (scheff-coder 0.5.0).**
+  The coding setup page shows the maker App's ids, the owner new
+  projects go to and whether the key is set, and *Check on GitHub* has
+  the service sign in as the App and ask GitHub who it is and where it
+  is installed (two read-only calls, bounded, cross-origin protected
+  like every coding POST). No route on either side takes or returns a
+  key, and the page draws only links that point at GitHub. The
+  dashboard is Tailscale-only and has no sign-in of its own yet, so a
+  form that took a key would hand *Administration* on the coding
+  organisation to anyone on the tailnet with the address; keys are made
+  and revoked on GitHub's App page and reach the server through the
+  secrets store (`make secrets-set`, which recreates the service). A
+  write path from the page waits for the dashboard's sign-in.
 - **Nothing starts without approval.** A proposal (the dashboard's
   form, `make coder-task` or a vault file) is `proposed`; only
   `approved` runs, and the approval is the operator's: Approve on the
