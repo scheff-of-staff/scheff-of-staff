@@ -193,11 +193,18 @@ func TestStatusChangeSwapsTheRow(t *testing.T) {
 			if tag := liTag(t, body); !strings.Contains(tag, "done") {
 				t.Errorf("row isn't marked done: %s", tag)
 			}
-			if !strings.Contains(body, `value="open" class="quick reopen"`) {
-				t.Errorf("done row should offer reopen:\n%s", body)
-			}
-			if !strings.Contains(body, "Status: <strong>done</strong>") {
-				t.Errorf("row should say what changed:\n%s", body)
+			if row == "project" {
+				// A project page's row keeps its controls and its note.
+				if !strings.Contains(body, `value="open" class="quick reopen"`) {
+					t.Errorf("done row should offer reopen:\n%s", body)
+				}
+				if !strings.Contains(body, "Status: <strong>done</strong>") {
+					t.Errorf("row should say what changed:\n%s", body)
+				}
+			} else if strings.Contains(body, "<form") || !strings.Contains(body, `<span class="state">done</span>`) {
+				// An inbox row is one line in its new state; the note is
+				// in the window (capture_window_test.go).
+				t.Errorf("inbox row should be one line, marked done:\n%s", body)
 			}
 			if strings.Count(body, "<li") != 1 {
 				t.Errorf("want exactly one row, got:\n%s", body)
@@ -211,13 +218,13 @@ func TestActiveRowKeepsItsKind(t *testing.T) {
 	_, body := htmxPost(t, srv.URL+"/api/update-capture", url.Values{
 		"capture_path": {capOpen}, "status": {"deferred"}, "row": {"active"},
 	})
-	// The swapped row must still say it's an active row, so its next
-	// action renders the same template again.
-	if !strings.Contains(liTag(t, body), `"row":"active"`) {
-		t.Errorf("active row lost its kind: %s", liTag(t, body))
+	// The swapped row keeps its id (the window's answers find it by it)
+	// and shows the new state.
+	if tag := liTag(t, body); !strings.Contains(tag, `id="`+captureRowID(capOpen)+`"`) || !strings.Contains(tag, "parked") {
+		t.Errorf("the row lost its id or its state: %s", tag)
 	}
-	if !strings.Contains(body, "Link to a project") {
-		t.Errorf("active row lost its link-to-project picker:\n%s", body)
+	if !strings.Contains(body, `<span class="state">parked</span>`) {
+		t.Errorf("the row doesn't say it is parked:\n%s", body)
 	}
 }
 
@@ -264,9 +271,8 @@ func TestResolveSwapsTheRow(t *testing.T) {
 	if !strings.Contains(body, "→ "+projSlug) {
 		t.Errorf("row should show the project link:\n%s", body)
 	}
-	if !strings.Contains(body, "Linked to project") {
-		t.Errorf("row should say what changed:\n%s", body)
-	}
+	// The note ("Linked to project") is in the window's answer
+	// (capture_window_test.go); a bare row has nowhere to put it.
 }
 
 func TestFailedResolveStaysAtTheControl(t *testing.T) {
@@ -291,9 +297,9 @@ func TestQuickCaptureRefreshesActiveList(t *testing.T) {
 		t.Errorf("HX-Trigger = %q", got)
 	}
 	inbox := pageBody(t, srv.URL+"/inbox")
-	if !strings.Contains(inbox, `id="active-section"`) ||
+	if !strings.Contains(inbox, `id="inbox-rows"`) ||
 		!strings.Contains(inbox, `hx-trigger="captures-changed from:body"`) {
-		t.Errorf("inbox doesn't refresh the Active list on captures-changed")
+		t.Errorf("inbox doesn't refresh the rows on captures-changed")
 	}
 }
 
@@ -305,7 +311,7 @@ func TestRefreshBriefUpdatesInPlace(t *testing.T) {
 		t.Errorf("HX-Trigger = %q", got)
 	}
 	inbox := pageBody(t, srv.URL+"/inbox")
-	if !strings.Contains(inbox, `id="brief-body"`) ||
+	if !strings.Contains(inbox, `id="brief-strip"`) ||
 		!strings.Contains(inbox, `hx-trigger="brief-refreshed from:body"`) {
 		t.Errorf("inbox doesn't refresh the brief on brief-refreshed")
 	}
