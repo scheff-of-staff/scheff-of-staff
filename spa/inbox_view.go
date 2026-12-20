@@ -71,6 +71,9 @@ type inboxRow struct {
 	State   string // "" (open), parked, done
 	Msgs    string // a Gmail summary's message count
 	Summary bool
+	// Superseded: a question notice with a newer notice for the same
+	// project (a later reminder, or the research came ready).
+	Superseded bool
 }
 
 type inboxGroup struct {
@@ -147,6 +150,39 @@ func toInboxRow(lv listView, state string) inboxRow {
 	return r
 }
 
+// noticeTime orders a project's notices: the workflow's created stamp,
+// or the file's time when there is none.
+func noticeTime(r inboxRow) time.Time {
+	if s, _ := r.FrontMatter["created"].(string); s != "" {
+		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+			return t
+		}
+	}
+	return r.MTime
+}
+
+// supersedeNotices keeps one turn per project. The research workflow
+// writes a "has questions" notice when a project pauses, then one a day
+// until the answers come, and a "ready" notice when it finishes; only a
+// project's newest open notice can be the operator's turn. Earlier
+// question notices lose the marker and are shown superseded. Runs on
+// the open rows before any title filter, so hiding the newest notice
+// does not revive an earlier one.
+func supersedeNotices(open []inboxRow) {
+	newest := map[string]time.Time{}
+	for _, r := range open {
+		if captureIsNotice(r.FrontMatter) && r.Project != "" && noticeTime(r).After(newest[r.Project]) {
+			newest[r.Project] = noticeTime(r)
+		}
+	}
+	for i := range open {
+		r := &open[i]
+		if r.Turn == "your turn: questions" && noticeTime(*r).Before(newest[r.Project]) {
+			r.Turn, r.Superseded = "", true
+		}
+	}
+}
+
 // captureState is a capture's bucket from its status: "" for open,
 // done, or parked for everything set aside.
 func captureState(fm map[string]any) string {
@@ -169,16 +205,25 @@ func inboxTitleMatches(lv listView, q string) bool {
 // recent window); summaries are the Gmail summaries of the last days.
 func buildInboxView(active, parked, done, summaries []listView, view, q string, now time.Time) inboxView {
 	v := inboxView{View: view, Query: q, ClearHref: inboxHref(view, ""), Total: len(active) + len(parked) + len(done) + len(summaries)}
-	keep := func(in []listView, state string) []inboxRow {
-		var out []inboxRow
+	rows := func(in []listView, state string) []inboxRow {
+		out := make([]inboxRow, 0, len(in))
 		for _, lv := range in {
-			if inboxTitleMatches(lv, q) {
-				out = append(out, toInboxRow(lv, state))
+			out = append(out, toInboxRow(lv, state))
+		}
+		return out
+	}
+	matching := func(in []inboxRow) []inboxRow {
+		var out []inboxRow
+		for _, r := range in {
+			if inboxTitleMatches(r.listView, q) {
+				out = append(out, r)
 			}
 		}
 		return out
 	}
-	open, park, fin, sums := keep(active, ""), keep(parked, "parked"), keep(done, "done"), keep(summaries, "")
+	allOpen := rows(active, "")
+	supersedeNotices(allOpen)
+	open, park, fin, sums := matching(allOpen), matching(rows(parked, "parked")), matching(rows(done, "done")), matching(rows(summaries, ""))
 
 	cut := func(key string) (groups []inboxGroup) {
 		add := func(label string, heading, dim bool, rows []inboxRow) {

@@ -895,11 +895,11 @@
              the capture's window, which has them. A row that waits on
              the operator leads with a note behind an orange dot. */}}
         {{define "inbox-row"}}
-        <li id="{{rowID .RelPath}}"{{if .OOB}} hx-swap-oob="outerHTML"{{end}} class="cat-{{if .Cat}}{{.Cat}}{{else}}summary{{end}}{{if .State}} dim {{.State}}{{end}}">
+        <li id="{{rowID .RelPath}}"{{if .OOB}} hx-swap-oob="outerHTML"{{end}} class="cat-{{if .Cat}}{{.Cat}}{{else}}summary{{end}}{{if .State}} dim {{.State}}{{end}}{{if .Superseded}} dim superseded{{end}}">
             <a href="/item?path={{.RelPath}}" hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-swap="innerHTML">
                 <span class="dot" aria-hidden="true"></span>
                 <span class="title">{{.Title}}</span>
-                <span class="meta">{{if .Turn}}<span class="turn">{{.Turn}}</span>{{end}}{{if .Project}}<span class="project">→ {{.Project}}</span>{{end}}{{if .Prio}}<span class="prio {{.Prio}}">{{.Prio}}</span>{{end}}{{if .Due}}<span class="due {{.DueCls}}">due {{.Due}}</span>{{end}}{{if .Msgs}}<span class="msgs">{{.Msgs}} msgs</span>{{end}}{{if .State}}<span class="state">{{.State}}</span>{{end}}<time class="moved" datetime="{{.MTimeISO}}">{{.RelativeTime}}</time></span>
+                <span class="meta">{{if .Turn}}<span class="turn">{{.Turn}}</span>{{end}}{{if .Project}}<span class="project">→ {{.Project}}</span>{{end}}{{if .Prio}}<span class="prio {{.Prio}}">{{.Prio}}</span>{{end}}{{if .Due}}<span class="due {{.DueCls}}">due {{.Due}}</span>{{end}}{{if .Msgs}}<span class="msgs">{{.Msgs}} msgs</span>{{end}}{{if .State}}<span class="state">{{.State}}</span>{{end}}{{if .Superseded}}<span class="state">superseded</span>{{end}}<time class="moved" datetime="{{.MTimeISO}}">{{.RelativeTime}}</time></span>
             </a>
         </li>
         {{end}}
