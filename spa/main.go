@@ -309,11 +309,9 @@ type pageData struct {
 	DateLong      string
 	Brief         *briefView
 	ReadingTeaser *readingTeaserView // compact "Reading — N today · N saved →" one-liner
-	Active        []listView
-	Parked        []listView
-	Done          []listView
-	Summaries     []listView
-	Projects      []vault.ProjectMeta
+	// Inbox is the captures as the view asked for (inbox only).
+	Inbox    inboxView
+	Projects []vault.ProjectMeta
 
 	// Dashboard-only fields — /inbox handler leaves these nil.
 	//
@@ -356,6 +354,8 @@ type pageData struct {
 type briefView struct {
 	Title string
 	HTML  template.HTML
+	// Today is the brief's one line for the inbox's strip.
+	Today string
 }
 
 type listView struct {
@@ -364,9 +364,9 @@ type listView struct {
 	Excerpt      string
 	FrontMatter  map[string]any
 	RelativeTime string
-	// MTimeISO is the file's modification time as RFC3339 — emitted as
-	// data-mtime on the <li> so the client-side date filter can compare
-	// against a range without an extra API call.
+	// MTime is the file's modification time; MTimeISO the same as
+	// RFC3339 for the row's <time>.
+	MTime    time.Time
 	MTimeISO string
 	// Note is what the last action on this row did ("Status: done."),
 	// shown in the row's result slot after an in-place swap. Empty on
@@ -488,6 +488,7 @@ func (a *app) handleInbox(w http.ResponseWriter, r *http.Request) {
 				data.Brief = &briefView{
 					Title: body.Title,
 					HTML:  enrichBriefHTML(html, a.scanner.SavedReadingURLs()),
+					Today: briefToday(body.Markdown),
 				}
 			}
 		}
@@ -521,24 +522,29 @@ func (a *app) handleInbox(w http.ResponseWriter, r *http.Request) {
 		data.ReadingTeaser = teaser
 	}
 
+	var active, parked, done, summaries []listView
 	if buckets, err := a.scanner.CaptureBuckets(captureWindowDays); err != nil {
 		log.Printf("scan captures: %v", err)
 	} else {
-		data.Active = toListViews(buckets.Active)
-		data.Parked = toListViews(buckets.Parked)
-		data.Done = toListViews(buckets.Done)
+		active, parked, done = toListViews(buckets.Active), toListViews(buckets.Parked), toListViews(buckets.Done)
 	}
-
 	if sums, err := a.scanner.RecentGmailSummaries(summaryWindowDays); err != nil {
 		log.Printf("scan summaries: %v", err)
 	} else {
-		data.Summaries = toListViews(sums)
+		summaries = toListViews(sums)
 	}
-
-	data.Projects = a.pickableProjects()
+	view := inboxViewParam(r.URL.Query().Get("view"))
+	q := cleanProjectFilter(r.URL.Query().Get("q"))
+	data.Inbox = buildInboxView(active, parked, done, summaries, view, q, time.Now())
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	// Typing in the filter replaces the address with the tidy form of
+	// the view (a tab click pushes its own).
+	switch r.Header.Get("HX-Trigger") {
+	case "inbox-filter", "inbox-filter-form":
+		w.Header().Set("HX-Replace-Url", inboxHref(view, q))
+	}
 	if err := a.templates.ExecuteTemplate(w, "inbox.html", data); err != nil {
 		log.Printf("execute inbox.html: %v", err)
 	}
@@ -1508,10 +1514,10 @@ func writeRowError(w http.ResponseWriter, resultClass, msg string) {
 // writeCaptureRow answers a successful capture action with the
 // capture's row, re-read from the vault (the workflow has written the
 // change by the time it answers), so it swaps in place: same spot in
-// the list, new state, note in its result slot. row picks the row
-// template: active (inbox Active, with the link pickers), project
-// (a project page), window (the detail window's controls plus the
-// row out of band), or anything else for the inbox's Parked/Done.
+// the list, new state, note in its result slot. row picks the
+// answer: project (a project page's row), window (the detail window's
+// controls plus the inbox row out of band), or anything else for an
+// inbox row (one line, no controls).
 func (a *app) writeCaptureRow(w http.ResponseWriter, row, relPath, note, resultClass string) {
 	it, err := a.scanner.ItemByRelPath(relPath)
 	if err != nil {
@@ -1525,17 +1531,28 @@ func (a *app) writeCaptureRow(w http.ResponseWriter, row, relPath, note, resultC
 	lv := toListViews([]vault.Item{*it})[0]
 	lv.Note = template.HTML(note) //nolint:gosec // note is built from templateEscape'd values
 	switch row {
-	case "active":
-		a.writeFragmentTemplate(w, "active-row", rowView{listView: lv, Projects: a.pickableProjects()}, resultClass)
 	case "window":
 		// From the detail window: its controls again (the note in
-		// them), then the row for the list behind, out of band.
+		// them), then the inbox row for the list behind, out of band.
 		lv.Target, lv.OOB = "#detail-actions", true
-		a.writeFragmentTemplate(w, "capture-window-answer", rowView{listView: lv, Projects: a.pickableProjects()}, resultClass)
+		var buf bytes.Buffer
+		if err := a.templates.ExecuteTemplate(&buf, "capture-window-controls", rowView{listView: lv, Projects: a.pickableProjects()}); err != nil {
+			log.Printf("execute capture-window-controls: %v", err)
+			writeRowError(w, resultClass, "Saved, but the page couldn't redraw it. Reload to see it.")
+			return
+		}
+		if err := a.templates.ExecuteTemplate(&buf, "inbox-row", toInboxRow(lv, captureState(lv.FrontMatter))); err != nil {
+			log.Printf("execute inbox-row: %v", err)
+			writeRowError(w, resultClass, "Saved, but the page couldn't redraw it. Reload to see it.")
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(buf.Bytes())
 	case "project":
 		a.writeFragmentTemplate(w, "project-capture-row", lv, resultClass)
 	default:
-		a.writeFragmentTemplate(w, "capture-row", lv, resultClass)
+		// The inbox's rows (active, bucket): one line, no controls.
+		a.writeFragmentTemplate(w, "inbox-row", toInboxRow(lv, captureState(lv.FrontMatter)), resultClass)
 	}
 }
 
@@ -1613,6 +1630,7 @@ func toListViews(items []vault.Item) []listView {
 			Excerpt:      it.Excerpt,
 			FrontMatter:  it.FrontMatter,
 			RelativeTime: relativeTime(it.ModTime),
+			MTime:        it.ModTime,
 			MTimeISO:     it.ModTime.UTC().Format(time.RFC3339),
 		})
 	}
@@ -1699,74 +1717,9 @@ var templateFuncs = template.FuncMap{
 	// dueLabel renders a due-date string as a short human label
 	// ("Today", "Tomorrow", "Overdue 2d", "May 22") so the badge stays
 	// scannable. Returns "" if the date is missing or unparseable.
-	"dueLabel": func(date string) string {
-		if date == "" {
-			return ""
-		}
-		t, err := time.Parse("2006-01-02", date)
-		if err != nil {
-			return date
-		}
-		now := time.Now()
-		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-		days := int(t.Sub(today).Hours() / 24)
-		switch {
-		case days < 0:
-			return fmt.Sprintf("Overdue %dd", -days)
-		case days == 0:
-			return "Today"
-		case days == 1:
-			return "Tomorrow"
-		case days < 7:
-			return t.Format("Mon")
-		default:
-			return t.Format("Jan 2")
-		}
-	},
-	// dueClass returns a CSS modifier class for due-date badges so
-	// overdue/today/soon items get different colors without inline
-	// styles.
-	"dueClass": func(date string) string {
-		if date == "" {
-			return ""
-		}
-		t, err := time.Parse("2006-01-02", date)
-		if err != nil {
-			return ""
-		}
-		now := time.Now()
-		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-		days := int(t.Sub(today).Hours() / 24)
-		switch {
-		case days < 0:
-			return "overdue"
-		case days == 0:
-			return "today"
-		case days <= 3:
-			return "soon"
-		default:
-			return "later"
-		}
-	},
-	// needsResolve reports whether the capture's project-suggestion
-	// banner should be shown: there's a suggestion to act on, and the
-	// operator hasn't resolved it yet.
-	"needsResolve": func(fm map[string]any) bool {
-		sugType, _ := fm["project_suggestion_type"].(string)
-		if sugType != "existing" && sugType != "new" {
-			return false
-		}
-		// project_resolved is set to a string slug once resolved.
-		// YAML 'null' decodes as Go nil; "" or missing also means unresolved.
-		v, present := fm["project_resolved"]
-		if !present || v == nil {
-			return true
-		}
-		if s, ok := v.(string); ok && s == "" {
-			return true
-		}
-		return false
-	},
+	"dueLabel":     dueLabel,
+	"dueClass":     dueClass,
+	"needsResolve": captureNeedsResolve,
 }
 
 func envOr(key, fallback string) string {
@@ -1774,4 +1727,55 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func dueLabel(date string) string {
+	if date == "" {
+		return ""
+	}
+	t, err := time.Parse("2006-01-02", date)
+	if err != nil {
+		return date
+	}
+	now := time.Now()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	days := int(t.Sub(today).Hours() / 24)
+	switch {
+	case days < 0:
+		return fmt.Sprintf("Overdue %dd", -days)
+	case days == 0:
+		return "Today"
+	case days == 1:
+		return "Tomorrow"
+	case days < 7:
+		return t.Format("Mon")
+	default:
+		return t.Format("Jan 2")
+	}
+}
+
+// dueClass returns a CSS modifier class for due-date badges so
+// overdue/today/soon items get different colors without inline
+// styles.
+func dueClass(date string) string {
+	if date == "" {
+		return ""
+	}
+	t, err := time.Parse("2006-01-02", date)
+	if err != nil {
+		return ""
+	}
+	now := time.Now()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	days := int(t.Sub(today).Hours() / 24)
+	switch {
+	case days < 0:
+		return "overdue"
+	case days == 0:
+		return "today"
+	case days <= 3:
+		return "soon"
+	default:
+		return "later"
+	}
 }

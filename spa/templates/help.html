@@ -133,16 +133,22 @@
             on GitHub has the full detail (workflow internals, security contracts, deployment).
         </p>
 
-        <section class="topic">
+        <section class="topic" id="captures">
             <h2>The capture loop</h2>
             <p>
                 Every note starts as a <strong>capture</strong>. You type it into the box at the top of the <a href="/inbox">inbox</a>; an LLM classifies it, suggests which project it belongs to (or proposes a new one), and extracts a due date / priority if the text makes either obvious.
             </p>
             <p>
-                The capture lands in <code>00_Inbox/</code> as a Markdown file. The inbox renders it in the
-                <strong>Active</strong> bucket and — if the LLM had a project guess — surfaces a banner with
-                <em>Confirm</em>, <em>Change…</em>, and <em>Reject</em>. That banner is how a capture turns into project work.
-                Opening a capture shows the same controls in its window, status included; what you do there updates the row behind it.
+                The capture lands in <code>00_Inbox/</code> as a Markdown file and shows in the inbox as one line.
+                Open it and its window has the controls: the status, and the project it belongs to.
+                If the LLM had a project guess, the window shows it with <em>Link</em> (or <em>Create</em>), <em>Change…</em> and <em>Dismiss</em>; that is how a capture turns into project work.
+                What you do in the window updates the row behind it.
+            </p>
+            <p>
+                The inbox shows one view at a time: <strong>To file</strong> (open captures with a project guess waiting on you), <strong>This week</strong> (open captures touched in the last seven days), <strong>Notices</strong> (the workflows' messages: research ready or with questions, Gmail summaries), and <strong>Everything</strong> (open captures, then parked and done).
+                A row that waits on you says so: <em>to file</em>, or <em>your turn: questions</em>.
+                <strong>Filter by title</strong> narrows the view as you type; the counts on the tabs follow the filter, so a match under another view is one click away.
+                The morning brief is the one line above the list; <em>Read →</em> opens the whole of it.
             </p>
             <a class="deep-link" href="https://github.com/scheff-of-staff/scheff-of-staff/blob/main/workflows/README.md#capturejson" target="_blank" rel="noopener">capture.json workflow blueprint</a>
         </section>
@@ -150,7 +156,7 @@
         <section class="topic">
             <h2>Capture status</h2>
             <p>
-                Every capture has a status. The inbox groups by it: <strong>Active</strong> shows everything that's open, <strong>Parked</strong> collapses anything you're not actively working on, <strong>Done</strong> collapses the finished work.
+                Every capture has a status. Open captures make up the inbox's views; the <strong>Everything</strong> view adds the parked ones (deferred, future, tbd) and the recently done ones after them, dimmed.
             </p>
             <dl>
                 <dt>open</dt><dd>The default. Live, on your radar, expected to move.</dd>

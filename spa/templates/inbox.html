@@ -110,26 +110,6 @@
             border-radius: 3px;
         }
 
-        /* Refresh-brief button (inline with brief card title) */
-        .card .card-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: baseline;
-            gap: var(--space-4);
-            margin-bottom: var(--space-4);
-        }
-        /* Brief card title is the one real editorial moment on the
-           Inbox page. Vollkorn per the Editorial-Serif-Scope Rule. */
-        .card .card-header h2 {
-            font-family: var(--font-display);
-            font-size: 1.9rem;
-            font-weight: 500;
-            letter-spacing: -0.015em;
-            color: var(--color-primary);
-            line-height: 1.15;
-            margin: 0;
-            text-wrap: balance;
-        }
         button.refresh-btn {
             background: transparent;
             color: var(--color-accent-ink);
@@ -148,22 +128,6 @@
             opacity: 0.6;
             cursor: wait;
         }
-        section.card {
-            background: var(--color-card-bg);
-            border: 1px solid var(--color-border);
-            border-top: 3px solid var(--color-accent);
-            border-radius: var(--radius-md);
-            padding: var(--space-6) var(--space-8);
-            margin-bottom: var(--space-8);
-            box-shadow: var(--shadow-card);
-        }
-        section.card.empty {
-            border-top-color: var(--color-border);
-            color: var(--color-text-muted);
-        }
-        section.list-section {
-            margin-bottom: var(--space-8);
-        }
         h2 {
             font-size: 1.25rem;
             font-weight: var(--font-weight-heading);
@@ -178,151 +142,6 @@
             font-weight: 400;
             color: var(--color-text-muted);
         }
-        /* ─── Capture cards (grid layout) ──────────────────────────────
-           Cards are arranged in a responsive 2-column grid (1-column on
-           narrow viewports). Each card is a self-contained rectangle
-           with bg, rounded corners, shadow, and three internal regions:
-             1. clickable head: badge + mtime row, title, excerpt
-             2. pills row: priority badge, due badge, project link
-             3. actions row: quick action buttons + status select
-           Visual density target matches FocusFlow's card grid. */
-        ul.item-list {
-            list-style: none;
-            padding: 0;
-            margin: 0;
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-            gap: var(--space-4);
-        }
-        ul.item-list li {
-            background: var(--color-card-bg);
-            border-radius: var(--radius-md);
-            border-left: 4px solid transparent;
-            box-shadow: 0 1px 3px rgba(18, 44, 66, 0.06),
-                        0 1px 2px rgba(18, 44, 66, 0.04);
-            padding: var(--space-3);
-            display: flex;
-            flex-direction: column;
-            gap: var(--space-1);
-            transition: box-shadow 0.15s ease, transform 0.06s ease;
-        }
-        /* Category color strip on the left edge of each card. */
-        ul.item-list li.cat-task     { border-left-color: #F05A28; }
-        ul.item-list li.cat-idea     { border-left-color: #7C3AED; }
-        ul.item-list li.cat-link     { border-left-color: #0EA5E9; }
-        ul.item-list li.cat-note     { border-left-color: #64748B; }
-        ul.item-list li.cat-reminder { border-left-color: #DC2626; }
-        ul.item-list li:hover {
-            box-shadow: 0 4px 12px rgba(18, 44, 66, 0.10),
-                        0 2px 4px rgba(18, 44, 66, 0.06);
-            transform: translateY(-1px);
-        }
-        ul.item-list li.done {
-            opacity: 0.7;
-        }
-        ul.item-list li a {
-            display: block;
-            color: var(--color-text-main);
-            text-decoration: none;
-            cursor: pointer;
-        }
-        /* Card-top now carries ONLY the mtime (right-aligned), since the
-           category is already conveyed by the 4px colored left-stripe on
-           the card (see DESIGN.md's category-stripe exception). Hiding the
-           redundant badge saves ~28px per card × N captures — meaningful
-           scroll reduction on a busy inbox. */
-        ul.item-list .card-top {
-            display: flex;
-            justify-content: flex-end;
-            align-items: center;
-            margin-bottom: 0;
-        }
-        ul.item-list .card-top .badge { display: none; }
-        ul.item-list .card-top .mtime {
-            font-size: 0.75rem;
-            color: var(--color-text-muted);
-        }
-        ul.item-list .title {
-            font-size: 1rem;
-            font-weight: 600;
-            color: var(--color-primary);
-            line-height: 1.3;
-            margin: 0;
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-        }
-        ul.item-list li.done a .title {
-            text-decoration: line-through;
-            color: var(--color-text-muted);
-        }
-        ul.item-list .excerpt {
-            font-size: 0.85rem;
-            color: var(--color-text-muted);
-            line-height: 1.4;
-            margin-top: 2px;
-            display: -webkit-box;
-            -webkit-line-clamp: 1;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
-        }
-        ul.item-list .badge {
-            font-size: 0.72rem;
-            padding: 0.2em 0.75em;
-            border-radius: var(--radius-full);
-            background: var(--color-bg-sec);
-            color: var(--color-text-muted);
-            font-weight: 600;
-            white-space: nowrap;
-        }
-        ul.item-list .badge.cat-task     { background: #fee7dd; color: #B5370D; }
-        ul.item-list .badge.cat-idea     { background: #ede9fe; color: #5b21b6; }
-        ul.item-list .badge.cat-link     { background: #e0f2fe; color: #075985; }
-        ul.item-list .badge.cat-note     { background: #f1f5f9; color: #475569; }
-        ul.item-list .badge.cat-reminder { background: #fee2e2; color: #991b1b; }
-        ul.item-list .mtime {
-            font-size: 0.78rem;
-            color: var(--color-text-muted);
-            white-space: nowrap;
-        }
-        /* Pills row sits BELOW the clickable head: priority + due + project. */
-        ul.item-list .card-pills {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 4px;
-            align-items: center;
-            margin-top: 2px;
-        }
-        ul.item-list .card-pills:empty { display: none; }
-        p.empty {
-            color: var(--color-text-muted);
-            font-style: italic;
-        }
-
-        /* Inline "→ project" link on a resolved capture row */
-        ul.item-list .project-link {
-            font-size: 0.78rem;
-            color: var(--color-accent-ink);
-            text-decoration: none;
-            padding: 0.15em 0.5em;
-            background: var(--color-bg-sec);
-            border-radius: var(--radius-sm);
-            font-family: var(--font-mono);
-            white-space: nowrap;
-        }
-        ul.item-list .project-link:hover { text-decoration: underline; }
-        #detail-actions .project-link {
-            font-size: 0.85rem;
-            color: var(--color-accent-ink);
-            text-decoration: none;
-            padding: 0.15em 0.5em;
-            background: var(--color-bg-sec);
-            border-radius: var(--radius-sm);
-            font-family: var(--font-mono);
-        }
-        #detail-actions .project-link:hover { text-decoration: underline; }
-
         /* Per-capture controls row (status select + quick actions).
            Footer of the card, separated by a subtle top divider.
            margin-top: auto pushes the row to the bottom of the flex
@@ -396,90 +215,6 @@
         .capture-controls button.quick.done:hover   { background: #f0fdf4; }
         .capture-controls button.quick.defer:hover  { background: #fff7ed; }
         .capture-controls button.quick.reopen:hover { background: #eff6ff; }
-
-        /* Capture search bar — sits above Active section, filters all
-           ul.item-list items (captures + summaries) by substring. */
-        .search-row {
-            display: flex;
-            gap: var(--space-3);
-            align-items: center;
-            margin-bottom: var(--space-3);
-        }
-        .search-row input[type="search"] {
-            flex: 1;
-            font: inherit;
-            font-size: 0.95rem;
-            padding: var(--space-2) var(--space-3);
-            border: 1px solid var(--color-border);
-            border-radius: var(--radius-md);
-            background: var(--color-card-bg);
-            color: var(--color-text-main);
-        }
-        .search-row input[type="search"]:focus {
-            outline: none;
-            border-color: var(--color-primary);
-            box-shadow: 0 0 0 3px rgba(18, 44, 66, 0.12);
-        }
-        .search-row .search-hint {
-            font-size: 0.8rem;
-            color: var(--color-text-muted);
-        }
-        .search-row select#date-filter {
-            font: inherit;
-            font-size: 0.9rem;
-            padding: var(--space-2) var(--space-3);
-            border: 1px solid var(--color-border);
-            border-radius: var(--radius-md);
-            background: var(--color-card-bg);
-            color: var(--color-text-main);
-            cursor: pointer;
-        }
-        .search-row select#date-filter:focus {
-            outline: none;
-            border-color: var(--color-primary);
-            box-shadow: 0 0 0 3px rgba(18, 44, 66, 0.12);
-        }
-        ul.item-list li.search-hidden,
-        ul.item-list li.date-hidden { display: none; }
-        .capture-controls .status-result { font-size: 0.85rem; }
-        .capture-controls .status-result.empty { display: none; }
-
-        /* Parked + Done sections — collapsed by default */
-        details.bucket {
-            margin-top: var(--space-4);
-            margin-bottom: var(--space-6);
-        }
-        details.bucket > summary {
-            cursor: pointer;
-            list-style: none;
-            font-size: 1.05rem;
-            font-weight: var(--font-weight-heading);
-            color: var(--color-primary);
-            padding: var(--space-2) 0;
-            border-bottom: 1px solid var(--color-border);
-            display: flex;
-            align-items: baseline;
-            gap: var(--space-3);
-        }
-        details.bucket > summary::-webkit-details-marker { display: none; }
-        details.bucket > summary::before {
-            content: "▸";
-            display: inline-block;
-            width: 1em;
-            color: var(--color-text-muted);
-            transition: transform 0.1s;
-        }
-        details.bucket[open] > summary::before { content: "▾"; }
-        details.bucket .count {
-            font-size: 0.85rem;
-            font-weight: 400;
-            color: var(--color-text-muted);
-        }
-        details.bucket ul.item-list { margin-top: var(--space-3); }
-        ul.item-list li.done a .title {
-            text-decoration: line-through;
-            color: var(--color-text-muted);
-        }
 
         /* Project-suggestion banner under each unresolved capture.
            Redesigned for clearer primary/secondary hierarchy: primary
@@ -669,28 +404,6 @@
         }
         .markdown-body em { color: var(--color-text-muted); }
 
-        /* Saved-pill next to brief links whose URL already lives in
-           07_Reading/saved/. Rendered inline right after the <a>. Tiny,
-           accent-toned, uppercase so it reads as metadata not a control.
-           Sits under the same tokens as the newsletter provenance badge
-           on /reading/saved so the visual vocabulary matches. */
-        .brief-saved-pill {
-            display: inline-block;
-            font-family: var(--font-mono);
-            font-size: 0.6rem;
-            letter-spacing: 0.06em;
-            text-transform: uppercase;
-            padding: 1px 6px;
-            margin-left: var(--space-1);
-            border-radius: var(--radius-sm);
-            background: var(--color-bg-base);
-            color: var(--color-accent-ink);
-            border: 1px solid var(--color-accent);
-            vertical-align: baseline;
-            position: relative;
-            top: -1px;
-        }
-
         /* The capture's controls in the detail window: pills, status
            actions and the project forms, under the title. */
         #detail-actions { margin: 0 0 var(--space-4); padding-bottom: var(--space-4); border-bottom: 1px solid var(--color-border); }
@@ -777,11 +490,6 @@
         #detail-content .close-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 
         @media (max-width: 600px) {
-            ul.item-list {
-                grid-template-columns: 1fr;
-                gap: var(--space-3);
-            }
-            ul.item-list li { padding: var(--space-3); }
             main {
                 padding: var(--space-6) var(--space-4);
             }
@@ -789,10 +497,16 @@
             form.capture button,
             .capture-controls select,
             .capture-controls button,
-            .resolve-banner button,
-            .search-row input[type="search"] {
+            .resolve-banner button {
                 min-height: 44px;
             }
+            nav.view-tabs a { min-height: 44px; box-sizing: border-box; align-items: center; padding: 0 var(--space-3); }
+            .list-card { padding: var(--space-3) var(--space-3) var(--space-1); }
+            form.project-filter input { height: 44px; }
+            ul.rows li a { grid-template-columns: auto minmax(0, 1fr); padding: var(--space-2) 0; min-height: 44px; }
+            ul.rows .title { white-space: normal; }
+            ul.rows .meta { grid-column: 2; justify-content: flex-start; }
+            .brief-strip .brief-go { display: none; }
             .capture-controls button.quick {
                 width: 2.75em;
                 height: 2.75em;
@@ -838,61 +552,103 @@
             font-size: 1.1rem;
         }
 
-        /* ─── Saved bucket card ─────────────────────────────────────
-           Latest ~10 items from 07_Reading/saved/; full list at
-           /reading/saved. Dense-by-design — this is a queue, not a
-           read-in-depth surface. */
-        section.saved-bucket-card { margin-bottom: var(--space-8); }
-        .saved-bucket-card .card-header { align-items: baseline; }
-        .saved-bucket-card .saved-total {
-            font-size: 0.85rem;
-            font-weight: 400;
-            color: var(--color-text-muted);
-            font-family: var(--font-mono);
-            margin-left: var(--space-2);
+
+        /* The morning brief as one line: name, its Today line, Read →,
+           and the Refresh. Orange rule at the left, as the brief card had. */
+        .brief-strip {
+            display: flex; align-items: center; gap: var(--space-3);
+            margin: 0 0 var(--space-2);
+            padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+            border: 1px solid var(--color-border); border-left: 4px solid var(--color-accent);
+            border-radius: var(--radius-md); background: var(--color-bg-base);
         }
-        .saved-bucket-card a.saved-viewall {
-            font-size: 0.85rem;
-            color: var(--color-text-muted);
-            text-decoration: none;
+        .brief-strip.empty { border-left-color: var(--color-border); color: var(--color-text-muted); }
+        .brief-strip .brief-link {
+            flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: var(--space-3);
+            text-decoration: none; color: var(--color-text-main);
         }
-        .saved-bucket-card a.saved-viewall:hover { color: var(--color-primary); text-decoration: underline; }
-        ul.saved-items {
-            list-style: none;
-            padding: 0;
-            margin: var(--space-3) 0 0;
-            display: flex;
-            flex-direction: column;
-            gap: var(--space-1);
+        .brief-strip .brief-name { font-family: var(--font-display); font-size: 1.05rem; color: var(--color-primary); white-space: nowrap; }
+        .brief-strip .brief-today { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
+        .brief-strip .brief-go { color: var(--color-primary); font-weight: 600; font-size: 0.9rem; white-space: nowrap; }
+        a.brief-link:hover .brief-go { text-decoration: underline; }
+        a.brief-link:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
+        #refresh-result:empty { display: none; }
+        #refresh-result { margin-bottom: var(--space-2); }
+        .reading-teaser { margin-bottom: var(--space-6); }
+
+        /* The list panel: folder tabs (the views), the filter, the rows.
+           Same panel as Projects (DESIGN.md, View tabs). */
+        .list-panel { --color-tab-rest: #F1F4F8; }
+        nav.view-tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); position: relative; z-index: 1; margin: 0; }
+        nav.view-tabs a {
+            display: inline-flex; align-items: baseline; gap: var(--space-2);
+            padding: var(--space-2) var(--space-4); margin-bottom: -1px;
+            background: var(--color-tab-rest); border: 1px solid var(--color-border);
+            border-radius: var(--radius-md) var(--radius-md) 0 0;
+            color: var(--color-text-muted); font-size: 0.9rem; text-decoration: none;
         }
-        li.saved-item {
-            padding: var(--space-2) 0;
-            border-top: 1px solid var(--color-border);
+        nav.view-tabs a:hover { color: var(--color-primary); background: var(--color-bg-sec); }
+        nav.view-tabs a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+        nav.view-tabs a[aria-current="page"] {
+            color: var(--color-primary); font-weight: var(--font-weight-heading);
+            background: var(--color-card-bg); border-bottom-color: var(--color-card-bg);
+            box-shadow: inset 0 3px 0 var(--color-primary);
         }
-        li.saved-item:first-child { border-top: none; padding-top: 0; }
-        .saved-item-head {
-            display: flex;
-            justify-content: space-between;
-            align-items: baseline;
-            gap: var(--space-3);
-            flex-wrap: wrap;
+        nav.view-tabs .count { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 400; color: var(--color-text-muted); }
+        .list-card {
+            border: 1px solid var(--color-border);
+            border-radius: 0 var(--radius-md) var(--radius-md) var(--radius-md);
+            background: var(--color-card-bg); box-shadow: 0 1px 3px rgba(18, 44, 66, 0.06);
+            padding: var(--space-4) var(--space-5) var(--space-2);
         }
-        a.saved-item-title {
-            font-size: 0.95rem;
-            color: var(--color-primary);
-            text-decoration: none;
-            font-weight: 500;
-            flex: 1 1 20em;
-            min-width: 0;
+        form.project-filter { margin: 0 0 var(--space-2); }
+        form.project-filter input {
+            box-sizing: border-box; width: 100%; font: inherit; font-size: 0.9rem; color: var(--color-text-main);
+            background: var(--color-bg-base) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235C6776' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 10px 50%;
+            border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+            padding: 0 var(--space-3) 0 34px; height: 2.25rem; -webkit-appearance: none; appearance: none;
         }
-        a.saved-item-title:hover { text-decoration: underline; }
-        .saved-item-meta {
-            display: inline-flex;
-            gap: var(--space-2);
-            font-size: 0.78rem;
-            color: var(--color-text-muted);
+        form.project-filter input::placeholder { color: var(--color-text-muted); opacity: 1; }
+        form.project-filter input:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -1px; border-color: var(--color-primary); }
+        section.group h2 { font-size: 1rem; margin: var(--space-4) 0 0; }
+        section.group:first-child h2 { margin-top: var(--space-2); }
+
+        /* Rows: the category's dot, the title, one line of facts. */
+        ul.rows { list-style: none; margin: 0; padding: 0; }
+        ul.rows li { border-bottom: 1px solid var(--color-border); }
+        section.group:last-of-type ul.rows li:last-child { border-bottom: none; }
+        ul.rows li a {
+            display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-3); row-gap: 2px;
+            align-items: baseline; padding: var(--space-3) 0; color: var(--color-text-main); text-decoration: none;
         }
-        .saved-interest { font-family: var(--font-mono); }
+        ul.rows li a:hover { background: var(--color-bg-sec); padding-left: var(--space-3); padding-right: var(--space-3); margin: 0 calc(-1 * var(--space-3)); border-radius: var(--radius-sm); }
+        ul.rows li a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
+        ul.rows .dot { width: 0.55em; height: 0.55em; border-radius: 50%; background: #64748B; align-self: center; }
+        ul.rows li.cat-task .dot { background: #F05A28; }
+        ul.rows li.cat-idea .dot { background: #7C3AED; }
+        ul.rows li.cat-link .dot { background: #0EA5E9; }
+        ul.rows li.cat-note .dot { background: #64748B; }
+        ul.rows li.cat-reminder .dot { background: #DC2626; }
+        ul.rows li.cat-summary .dot { background: #CBD5E0; }
+        ul.rows .title { font-weight: 500; color: var(--color-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        ul.rows li.dim .title { color: var(--color-text-muted); font-weight: 400; }
+        ul.rows .meta {
+            display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; column-gap: var(--space-3);
+            font-family: var(--font-mono); font-size: 0.78rem; color: var(--color-text-muted);
+        }
+        ul.rows .meta > * { white-space: nowrap; }
+        ul.rows .meta .turn { font-family: var(--font-sans); font-size: 0.85rem; font-weight: var(--font-weight-heading); color: var(--color-primary); }
+        ul.rows .meta .turn::before {
+            content: ""; display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.45em;
+            border-radius: 50%; background: var(--color-accent); vertical-align: 0.08em;
+        }
+        ul.rows .meta .project { color: var(--color-accent-ink); }
+        ul.rows .meta .prio.high, ul.rows .meta .due.overdue, ul.rows .meta .due.today { color: #991b1b; }
+        p.list-note { color: var(--color-text-muted); margin: var(--space-4) 0 var(--space-2); }
+        p.list-note a, p.list-foot a { color: var(--color-primary); }
+        p.list-note a:focus-visible, p.list-foot a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
+        p.list-foot { margin: var(--space-6) 0 0; font-size: 0.85rem; }
+        p.empty { color: var(--color-text-muted); font-style: italic; }
     </style>
     <link rel="stylesheet" href="/static/site.css">
 </head>
@@ -926,31 +682,26 @@
         </form>
         <div id="capture-result"></div>
 
-        <section class="card{{if not .Brief}} empty{{end}}" id="brief-card">
-            <div class="card-header" id="brief-header">
-                <h2>{{if .Brief}}{{.Brief.Title}}{{else}}No morning brief yet{{end}}</h2>
-                <button class="refresh-btn"
-                        hx-post="/api/refresh-brief"
-                        hx-target="#refresh-result"
-                        hx-swap="innerHTML"
-                        hx-indicator="this"
-                        hx-disabled-elt="this"
-                        {{if .Brief}}hx-confirm="Regenerate today's brief? Takes ~10–20s."{{end}}
-                        title="Regenerate the morning brief from the last 24h of captures and Gmail summaries. The 7am cron writes a fresh one daily; this is for on-demand regeneration.">
-                    {{if .Brief}}↻ Refresh{{else}}↻ Generate now{{end}}
-                </button>
-            </div>
-            <div id="refresh-result" aria-live="polite"></div>
-            <div id="brief-body">
-                {{if .Brief}}<div class="markdown-body">{{.Brief.HTML}}</div>
-                {{else}}<p>Or trigger via the smoke-test curl in <code>workflows/README.md</code>.</p>{{end}}
-            </div>
-        </section>
-        {{/* After a regenerate, fetch this page again and swap in only
-             the brief's header and body; the result message stays. */}}
-        <div hidden hx-get="/inbox" hx-trigger="brief-refreshed from:body"
-             hx-select="#brief-body" hx-target="#brief-body" hx-swap="outerHTML"
-             hx-select-oob="#brief-header"></div>
+        {{/* The morning brief as one line: its Today line and the full
+             brief one click away (/brief). Refresh keeps updating in
+             place: the strip is fetched again on brief-refreshed. */}}
+        <div class="brief-strip{{if not .Brief}} empty{{end}}" id="brief-strip">
+            {{if .Brief}}<a class="brief-link" href="/brief"><span class="brief-name">Morning brief</span><span class="brief-today">{{.Brief.Today}}</span><span class="brief-go">Read →</span></a>
+            {{else}}<span class="brief-link"><span class="brief-name">No morning brief yet</span></span>{{end}}
+            <button class="refresh-btn"
+                    hx-post="/api/refresh-brief"
+                    hx-target="#refresh-result"
+                    hx-swap="innerHTML"
+                    hx-indicator="this"
+                    hx-disabled-elt="this"
+                    {{if .Brief}}hx-confirm="Regenerate today's brief? Takes ~10–20s."{{end}}
+                    title="Regenerate the morning brief from the last 24h of captures and Gmail summaries. The 7am cron writes a fresh one daily; this is for on-demand regeneration.">
+                {{if .Brief}}↻ Refresh{{else}}↻ Generate now{{end}}
+            </button>
+        </div>
+        <div id="refresh-result" aria-live="polite"></div>
+        <div hidden hx-trigger="brief-refreshed from:body" hx-get="/inbox"
+             hx-select="#brief-strip" hx-target="#brief-strip" hx-swap="outerHTML"></div>
 
         {{if .ReadingTeaser}}
         <a class="reading-teaser" href="/reading" title="Open the Reading page — today's digest, saved bucket, and interest management">
@@ -1139,116 +890,72 @@
         </div>
         {{end}}
 
-        {{/* The answer to an action from the window: the controls drawn
-             again, then the capture's row for the list behind, swapped
-             out of band by its id (an open capture is an Active row). */}}
-        {{define "capture-window-answer"}}
-        {{template "capture-window-controls" .}}
-        {{if eq (status .FrontMatter) "open"}}{{template "active-row" .}}{{else}}{{template "capture-row" .}}{{end}}
-        {{end}}
-        {{define "capture-row"}}
-        {{$cat := fmField .FrontMatter "category"}}
-        {{$title := .Title}}
-        {{$excerpt := .Excerpt}}
-        <li id="{{rowID .RelPath}}"{{if .OOB}} hx-swap-oob="outerHTML"{{end}} class="cat-{{$cat}}{{if eq (status .FrontMatter) "done"}} done{{end}}" data-mtime="{{.MTimeISO}}" hx-vals='{"row":"bucket"}'>
-            <a href="/item?path={{.RelPath}}" hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-on::after-swap="showDetailModal()" hx-swap="innerHTML">
-                <div class="card-top">
-                    {{with $cat}}<span class="badge cat-{{.}}">{{.}}</span>{{end}}
-                    <span class="mtime">{{.RelativeTime}}</span>
-                </div>
-                <span class="title">{{$title}}</span>
-                {{if and $excerpt (ne $excerpt $title)}}<span class="excerpt">{{$excerpt}}</span>{{end}}
+        {{/* One line per capture (or Gmail summary): the category's dot,
+             the title, then the facts. No controls here: the row opens
+             the capture's window, which has them. A row that waits on
+             the operator leads with a note behind an orange dot. */}}
+        {{define "inbox-row"}}
+        <li id="{{rowID .RelPath}}"{{if .OOB}} hx-swap-oob="outerHTML"{{end}} class="cat-{{if .Cat}}{{.Cat}}{{else}}summary{{end}}{{if .State}} dim {{.State}}{{end}}">
+            <a href="/item?path={{.RelPath}}" hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-swap="innerHTML">
+                <span class="dot" aria-hidden="true"></span>
+                <span class="title">{{.Title}}</span>
+                <span class="meta">{{if .Turn}}<span class="turn">{{.Turn}}</span>{{end}}{{if .Project}}<span class="project">→ {{.Project}}</span>{{end}}{{if .Prio}}<span class="prio {{.Prio}}">{{.Prio}}</span>{{end}}{{if .Due}}<span class="due {{.DueCls}}">due {{.Due}}</span>{{end}}{{if .Msgs}}<span class="msgs">{{.Msgs}} msgs</span>{{end}}{{if .State}}<span class="state">{{.State}}</span>{{end}}<time class="moved" datetime="{{.MTimeISO}}">{{.RelativeTime}}</time></span>
             </a>
-            {{template "capture-controls" .}}
         </li>
         {{end}}
 
-        {{/* An Active row: capture, controls, and the project banner or
-             picker. Takes (activeRow . $.Projects); actions swap the
-             whole row (writeCaptureRow). */}}
-        {{define "active-row"}}
-        {{$cat := fmField .FrontMatter "category"}}
-        {{$title := .Title}}
-        {{$excerpt := .Excerpt}}
-        <li id="{{rowID .RelPath}}"{{if .OOB}} hx-swap-oob="outerHTML"{{end}} class="cat-{{$cat}}{{if eq (status .FrontMatter) "done"}} done{{end}}" data-mtime="{{.MTimeISO}}" hx-vals='{"row":"active"}'>
-            <a href="/item?path={{.RelPath}}" hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-on::after-swap="showDetailModal()" hx-swap="innerHTML">
-                <div class="card-top">
-                    {{with $cat}}<span class="badge cat-{{.}}">{{.}}</span>{{end}}
-                    <span class="mtime">{{.RelativeTime}}</span>
-                </div>
-                <span class="title">{{$title}}</span>
-                {{if and $excerpt (ne $excerpt $title)}}<span class="excerpt">{{$excerpt}}</span>{{end}}
-            </a>
-            {{template "capture-controls" .}}
-            {{template "capture-project" .}}
-        </li>
-        {{end}}
 
-        <div class="search-row">
-            <input type="search" id="capture-search" placeholder="Search captures, projects, briefs…" autocomplete="off" aria-label="Filter visible items by substring">
-            <select id="date-filter" aria-label="Filter visible items by modification date">
-                <option value="all">All time</option>
-                <option value="7">Last 7 days</option>
-                <option value="30">Last 30 days</option>
-                <option value="90">Last 90 days</option>
-                <option value="365">Last year</option>
-            </select>
-            <span class="search-hint" id="search-hint"></span>
+        {{if .Inbox.Total}}
+        {{/* One panel: folder tabs (the views), the filter, the rows.
+             Only the rows (#inbox-rows) are swapped; the tabs come along
+             out of band (their counts follow the filter) and the filter
+             box is never replaced, so it keeps its text and focus while
+             typing. A tab is a real link: the address follows, so Back
+             and bookmarks work; each has an id so keyboard focus stays
+             on it across the swap. */}}
+        <div class="list-panel">
+        <nav class="view-tabs" id="inbox-tabs" aria-label="Inbox view"
+             hx-target="#inbox-rows" hx-select="#inbox-rows" hx-select-oob="#inbox-tabs" hx-swap="outerHTML" hx-push-url="true">
+            {{range .Inbox.Tabs}}<a id="inbox-tab-{{.Key}}" href="{{.Href}}" hx-get="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}} <span class="count">{{.Count}}</span></a>
+            {{end}}
+        </nav>
+        <div class="list-card">
+        <form id="inbox-filter-form" class="project-filter" method="get" action="/inbox" role="search"
+              hx-get="/inbox" hx-trigger="submit" hx-include="#inbox-view"
+              hx-target="#inbox-rows" hx-select="#inbox-rows" hx-select-oob="#inbox-tabs" hx-swap="outerHTML">
+            <input type="search" id="inbox-filter" name="q" value="{{.Inbox.Query}}" maxlength="80"
+                   placeholder="Filter by title" aria-label="Filter captures by title" autocomplete="off"
+                   hx-get="/inbox" hx-trigger="input changed delay:250ms, search" hx-include="#inbox-view"
+                   hx-target="#inbox-rows" hx-select="#inbox-rows" hx-select-oob="#inbox-tabs" hx-swap="outerHTML">
+        </form>
+        {{/* A quick capture changes the list; fetch the view the
+             operator is on again. */}}
+        <div hidden hx-get="/inbox" hx-include="#inbox-view, #inbox-filter" hx-trigger="captures-changed from:body"
+             hx-select="#inbox-rows" hx-target="#inbox-rows" hx-swap="outerHTML" hx-select-oob="#inbox-tabs" hx-push-url="false"></div>
+        <div id="inbox-rows" hx-target="#inbox-rows" hx-select="#inbox-rows" hx-select-oob="#inbox-tabs" hx-swap="outerHTML" hx-push-url="true">
+        <input type="hidden" id="inbox-view" name="view" value="{{.Inbox.View}}" form="inbox-filter-form">
+        {{range .Inbox.Groups}}
+        <section class="group">
+            {{if .Heading}}<h2>{{.Label}} <span class="count">{{len .Rows}}</span></h2>{{end}}
+            <ul class="rows" aria-label="{{.Label}}">
+                {{range .Rows}}{{template "inbox-row" .}}{{end}}
+            </ul>
+        </section>
+        {{end}}
+        {{if not .Inbox.Groups}}
+        <p class="list-note" role="status">
+            {{.Inbox.Empty}}
+            {{if and .Inbox.Query (not .Inbox.Elsewhere)}}<a href="{{.Inbox.ClearHref}}" hx-get="{{.Inbox.ClearHref}}">Clear the filter</a>{{end}}
+            {{range $i, $t := .Inbox.Elsewhere}}{{if $i}} · {{end}}<a href="{{$t.Href}}" hx-get="{{$t.Href}}">{{$t.Label}}</a>{{end}}
+        </p>
+        {{end}}
         </div>
-
-        {{/* A quick capture adds a row somewhere in the sorted Active
-             list, so the whole section is fetched again. */}}
-        <div hidden hx-get="/inbox" hx-trigger="captures-changed from:body"
-             hx-select="#active-section" hx-target="#active-section" hx-swap="outerHTML"></div>
-        <section class="list-section" id="active-section">
-            <h2>Active <span class="count">{{len .Active}} open</span></h2>
-            {{if .Active}}
-            <ul class="item-list">
-                {{range .Active}}{{template "active-row" (activeRow . $.Projects)}}{{end}}
-            </ul>
-            {{else}}
-            <p class="empty">No open captures.</p>
-            {{end}}
-        </section>
-
-        {{if .Parked}}
-        <details class="bucket">
-            <summary>Parked <span class="count">{{len .Parked}} deferred / future / tbd</span></summary>
-            <ul class="item-list">
-                {{range .Parked}}{{template "capture-row" .}}{{end}}
-            </ul>
-        </details>
+        </div>
+        </div>
+        <p class="list-foot"><a href="/help#captures">How captures work</a></p>
+        {{else}}
+        <p class="empty">No captures yet. Type one in the box above; it lands here.</p>
         {{end}}
-
-        {{if .Done}}
-        <details class="bucket">
-            <summary>Done <span class="count">{{len .Done}} completed</span></summary>
-            <ul class="item-list">
-                {{range .Done}}{{template "capture-row" .}}{{end}}
-            </ul>
-        </details>
-        {{end}}
-
-        <section class="list-section">
-            <h2>Recent Gmail summaries <span class="count">{{len .Summaries}} in last 7 days</span></h2>
-            {{if .Summaries}}
-            <ul class="item-list">
-                {{range .Summaries}}
-                <li>
-                    <a href="/item?path={{.RelPath}}" hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-on::after-swap="showDetailModal()" hx-swap="innerHTML">
-                        <div class="card-top">
-                            {{with fmField .FrontMatter "message_count"}}<span class="badge">{{.}} msgs</span>{{end}}
-                            <span class="mtime">{{.RelativeTime}}</span>
-                        </div>
-                        <span class="title">{{.Title}}</span>
-                    </a>
-                </li>
-                {{end}}
-            </ul>
-            {{else}}
-            <p class="empty">Nothing in the last 7 days.</p>
-            {{end}}
-        </section>
 
         <div id="detail-modal" class="detail-modal" hidden aria-hidden="true">
             <div class="detail-backdrop" onclick="closeDetailModal()"></div>
@@ -1328,45 +1035,6 @@
             });
         })();
 
-        // Client-side filters. Two axes composed: substring search
-        // (search-hidden class) and date-range preset (date-hidden class).
-        // Both hide via CSS: `li.search-hidden, li.date-hidden { display: none }`.
-        // Bounded to whatever the page has already loaded — full-vault
-        // search would need a server endpoint. Tracked as phase-2 polish.
-        (function () {
-            var input = document.getElementById('capture-search');
-            var dateFilter = document.getElementById('date-filter');
-            var hint = document.getElementById('search-hint');
-            if (!input) return;
-            function run() {
-                var q = input.value.toLowerCase().trim();
-                var days = dateFilter && dateFilter.value !== 'all' ? parseInt(dateFilter.value, 10) : 0;
-                var cutoff = days > 0 ? Date.now() - days * 86400000 : 0;
-                var items = document.querySelectorAll('ul.item-list > li');
-                var total = items.length;
-                var shown = 0;
-                items.forEach(function (li) {
-                    var textMatch = !q || li.textContent.toLowerCase().indexOf(q) !== -1;
-                    var dateMatch = true;
-                    if (cutoff > 0) {
-                        var iso = li.getAttribute('data-mtime');
-                        var mtime = iso ? Date.parse(iso) : NaN;
-                        dateMatch = !isNaN(mtime) && mtime >= cutoff;
-                    }
-                    li.classList.toggle('search-hidden', !textMatch);
-                    li.classList.toggle('date-hidden', !dateMatch);
-                    if (textMatch && dateMatch) shown++;
-                });
-                var parts = [];
-                if (q) parts.push('“' + q + '”');
-                if (days > 0) parts.push('last ' + days + 'd');
-                hint.textContent = parts.length ? (shown + ' of ' + total + ' · ' + parts.join(', ')) : '';
-            }
-            input.addEventListener('input', run);
-            if (dateFilter) dateFilter.addEventListener('change', run);
-            // Re-run after htmx swaps (status flips, capture posts, etc.)
-            document.body.addEventListener('htmx:afterSettle', run);
-        })();
     </script>
 </body>
 </html>
