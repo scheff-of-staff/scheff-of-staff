@@ -553,7 +553,7 @@ them. Setting it up, once:
    `/healthz` (`runs` on, the sandbox's engine version and slots) and
    the proxy's counts.
 
-**A task, on the dashboard.** *Projects → New coding task*: a title,
+**A task, on the dashboard.** *Projects → + New → Coding task*: a title,
 the repository (from the allowlist), the base branch, the brief (what
 to change and how you'll know it's done, 20 to 4000 characters), the
 budget per run and for the whole thread, and the time per run. Propose

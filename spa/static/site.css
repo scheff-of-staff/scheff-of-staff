@@ -82,7 +82,7 @@ ul.item-list .project-link {
     .capture-controls button.quick { width: 44px; height: 44px; }
     .resolve-banner details summary,
     .link-to-project > summary,
-    details.new-research > summary,
+    details.new-item > summary,
     details.rename-slug > summary {
         padding-top: 10px;
         padding-bottom: 10px;

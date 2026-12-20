@@ -34,7 +34,7 @@ and Python 3. See [demo/README.md](demo/README.md).
 
 ## Research network
 
-Email `yourname+research@…`, use **Projects → + New research**, or the
+Email `yourname+research@…`, use **Projects → + New → Research**, or the
 OpenWebUI **Start Research** tool. An agent gathers sources and writes a
 cited report into the project, and the report is published to OpenWebUI
 as chat context. When the request is unclear, or its reviewer still
