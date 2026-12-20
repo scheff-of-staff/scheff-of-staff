@@ -599,9 +599,14 @@ scheff-reader @ main · build · 2 runs · $1.70 of $20 · last run 4m10s
   the brief (saved with **Save**, or by **Approve** before it approves),
   and in your turn, beside the reply. The models are the settings'
   `models` list (gateway aliases; the default `model` is always one;
-  a list of one is named, not offered);
-  the efforts are the engine's levels, `low` to `max`, and *default*,
-  which leaves it to the engine and sends nothing. Never while a run is
+  a list of one is named, not offered). The gateway has four tiers:
+  `coding-fast` (Haiku 5.5, small mechanical tasks), `coding-best`
+  (Sonnet 5.5, everyday coding, the default), `coding-deep` (Opus 5.5,
+  hard tasks) and `coding-prototype` (Fable 5.2, ideation and
+  prototyping; long turns, best started at `high` effort). The efforts
+  are the engine's levels, `low` to `max`, and *default*, which leaves
+  it to the engine and sends nothing (Opus 5.5 and Haiku 5.5 then think
+  at `medium`, Sonnet 5.5 at `high`). Never while a run is
   queued or on: a run keeps what it started with. The engine gets the
   effort by environment (`CLAUDE_CODE_EFFORT_LEVEL`, with
   `CLAUDE_CODE_ALWAYS_ENABLE_EFFORT=1` since the model is an alias it
