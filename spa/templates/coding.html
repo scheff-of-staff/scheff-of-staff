@@ -205,6 +205,17 @@
         .reply-spent { font-family: var(--font-mono); font-size: 0.8rem; color: var(--color-text-muted); }
         .reply-row .send { margin-left: auto; }
         .coding-hint { margin: 0; font-size: 0.85rem; color: var(--color-text-muted); }
+        /* The next run's model and effort: two selects beside the brief or
+           the reply, never while a run works. */
+        .run-settings { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); font-size: 0.85rem; color: var(--color-text-muted); }
+        .run-settings label { display: inline-flex; align-items: center; gap: var(--space-2); }
+        .run-settings select {
+            font: inherit; font-family: var(--font-mono); font-size: 0.85rem;
+            color: var(--color-text-main); background: var(--color-bg-base);
+            border: 1px solid var(--color-border); border-radius: var(--radius-sm);
+            padding: var(--space-1) var(--space-2); min-height: 2.25rem;
+        }
+        .run-settings select:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 
         .coding-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-4) 0 0; }
         .coding-actions form { display: inline; margin: 0; }
@@ -289,6 +300,7 @@
         <span>{{if .RepoURL}}<a href="{{.RepoURL}}" target="_blank" rel="noopener noreferrer">{{.Repo}}</a>{{else}}{{.Repo}}{{end}} @ {{.Base}}</span>
         <span>{{.Runs}} run{{if ne .Runs 1}}s{{end}}</span>
         <span title="What the thread's runs have spent (the gateway's figure), against the thread's budget.">{{.SpendLine}}</span>
+        {{if .ModelLine}}<span class="coding-model" title="The model and effort the next run uses">{{.ModelLine}}</span>{{end}}
         {{if .PRURL}}<a class="pr" href="{{.PRURL}}" target="_blank" rel="noopener noreferrer">draft PR #{{.PRNumber}} ↗</a>{{end}}
     </p>
     {{if .Note}}<p class="coding-note" role="status">{{.Note}}</p>{{end}}
@@ -296,14 +308,16 @@
     {{if .Proposed}}
     <form class="coding-form" hx-post="/api/coding/request" hx-target="#coding-task" hx-swap="outerHTML" hx-disabled-elt="find button">
         <input type="hidden" name="slug" value="{{.Slug}}">
+        <input type="hidden" name="prompt_was" value="{{.Brief}}">
         <label class="field" for="coding-brief">Brief</label>
         <textarea id="coding-brief" name="prompt" required minlength="20" maxlength="4000" rows="8">{{.Brief}}</textarea>
         <p class="coding-hint">You can change it until you approve it. From then on it is the record of what ran.</p>
-        <div class="coding-actions"><button type="submit" class="secondary">Save the brief</button></div>
+        {{if .Tune}}{{template "coding-run-settings" .}}{{end}}
+        <div class="coding-actions"><button type="submit" class="secondary">{{if .Tune}}Save{{else}}Save the brief{{end}}</button></div>
     </form>
     <span class="coding-result" aria-live="polite"></span>
     <div class="coding-actions">
-        <form hx-post="/api/coding/approve" hx-target="#coding-task" hx-swap="outerHTML" hx-include="#coding-brief" hx-disabled-elt="find button"
+        <form hx-post="/api/coding/approve" hx-target="#coding-task" hx-swap="outerHTML" hx-include="#coding-brief{{if .Tune}}, #coding-model, #coding-effort, #coding-model-was, #coding-effort-was{{end}}" hx-disabled-elt="find button"
               hx-confirm="Approve and start? The agent works on {{.Repo}} from {{.Base}}, up to ${{.RunBudgetText}} a run and ${{.BudgetText}} for the whole thread.">
             <input type="hidden" name="slug" value="{{.Slug}}">
             <input type="hidden" name="prompt_was" value="{{.Brief}}">
@@ -351,6 +365,7 @@
             <input type="hidden" name="slug" value="{{.Slug}}">
             <label class="field" for="coding-reply">Your reply</label>
             <textarea id="coding-reply" name="message" required maxlength="4000" rows="4" placeholder="{{.ReplyHint}}"></textarea>
+            {{if .Tune}}{{template "coding-run-settings" .}}{{end}}
             <div class="reply-row">
                 <label class="reply-budget">Thread budget, $
                     <input type="text" name="thread_budget_usd" inputmode="decimal" autocomplete="off" placeholder="{{.BudgetText}}"
@@ -375,6 +390,22 @@
     {{if .Closed}}<p class="coding-hint">Closed. The branch and the pull request stay on GitHub.</p>{{end}}
     {{end}}
 </section>
+{{end}}
+
+{{/* The next run's model and effort, inside the brief's form while the
+     task is proposed and the reply's on the operator's turn. The _was
+     inputs carry what the page showed, so only a change is sent. */}}
+{{define "coding-run-settings"}}
+<div class="run-settings">
+    <label title="The gateway model the next run uses">Model
+        <select name="model" id="coding-model">{{range .Models}}<option value="{{.}}"{{if eq . $.Model}} selected{{end}}>{{.}}</option>{{end}}</select>
+    </label>
+    <label title="How hard the engine thinks; default leaves it to the engine">Effort
+        <select name="effort" id="coding-effort">{{range .Efforts}}<option value="{{.Value}}"{{if eq .Value $.Effort}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+    </label>
+    <input type="hidden" id="coding-model-was" name="model_was" value="{{.Model}}">
+    <input type="hidden" id="coding-effort-was" name="effort_was" value="{{.Effort}}">
+</div>
 {{end}}
 
 {{/* The run under way, as the thread's last node. It fetches itself

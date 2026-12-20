@@ -88,7 +88,8 @@ Mirror rule: `status` = `done` when `research_status` is `done`;
 | `coding_status` | `proposed\|approved\|preparing\|working\|awaiting-input\|pushing\|review\|blocked\|failed\|done` | creator (`proposed`), the operator's approval (`approved`), the coding agent (rest) |
 | `repo`, `base` | `owner/name` (in the agent's allowlist), branch name | creator |
 | `branch` | `coder/<slug>` | coding agent |
-| `model` | alias (`coding-best`) | creator |
+| `model` | alias (`coding-best`), one of the agent's `models` | creator; the operator, before approval or in their turn (scheff-coder 0.4.0) |
+| `effort` | `low\|medium\|high\|xhigh\|max`, or absent or `""` for the engine's default; optional | creator (the agent's `effort` setting); the operator, before approval or in their turn (scheff-coder 0.4.0) |
 | `budget_usd`, `time_limit_min` | number, within the agent's ceilings | creator |
 | `spend_usd`, `commits`, `files_changed`, `run_id`, `started`, `finished` | | coding agent |
 | `pr_url`, `pr_number` | quoted string, int | coding agent, once a draft pull request is open |
