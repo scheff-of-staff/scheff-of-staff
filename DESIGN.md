@@ -427,13 +427,20 @@ signature at low volume.
 - **Mobile:** Nav wraps to a second row; no hamburger menu. The operator's usage
   is desktop-first with occasional phone use on the same tailnet; the wrap
   is honest, a hamburger is showmanship.
-- **View tabs** (Projects): a row of plain links above a list, each a view
-  of the same page (Active, Paused, Done, All) with its count in the mono
-  label size. Muted grey at rest; the current one is Trail Blue, weight 600,
-  with a 2px Trail Blue rule on the list's hairline. Never orange (nothing
-  in a tab asks for action) and never a chip. A tab is a real link: it
-  swaps the list in place and updates the address, so Back and bookmarks
-  work, and it opens in a new tab like any other link.
+- **View tabs** (Projects): folder tabs on a list panel, each a view of
+  the same page (Active, Paused, Done, All) with its count in the mono
+  label size. The panel is a white card with a hairline border; the
+  current tab is part of it (white, no bottom border, a 3px Trail Blue
+  rule along its top, Trail Blue weight 600), the others sit behind it in
+  a pale grey with muted text. The filter heads the panel, full width,
+  above the rows, so it reads as the list's own tool. Never orange
+  (nothing in a tab asks for action) and never a chip. A tab is a real
+  link: it swaps the list in place and updates the address, so Back and
+  bookmarks work, and it opens in a new tab like any other link.
+- **New button** (Projects): one secondary "+ New" beside the title, not
+  one button per kind. Open, it takes the row under the title; with more
+  than one kind on, a small two-way choice (Research, Coding task) shows
+  one form at a time, without a script.
 - **List rows** (Projects): title in sans 500, then one line of facts in the
   mono label size (kind and state, open captures, when it last moved). At
   phone width the facts go under the title. A row that waits on the

@@ -31,7 +31,7 @@ minutes later I have a cited report I can read, share and keep using.*
 | Time | Do | Say |
 |---|---|---|
 | 0:00 | Gmail: compose to `yourname+research@gmail.com`, subject `[standard] How do e-ink displays achieve colour?`, two lines of body, send | "This is the whole interface: an email. The tag sets how deep it goes." |
-| 0:30 | SPA **Projects → + New research** (same topic, *brief*) → Start | "Or from my dashboard, if I'm already here. Same pipeline." Click the returned link. |
+| 0:30 | SPA **Projects → + New → Research** (same topic, *brief*) → Start | "Or from my dashboard, if I'm already here. Same pipeline." Click the returned link. |
 | 1:00 | Show the project page: `research · requested` → refresh → `researching` | "It's planning search queries now, then reading the web for me." |
 | 1:30 | While it runs, open the **fallback** project's report | "Here's one from earlier. A second AI reviewed every claim against its sources: this banner shows the score, and the Validation section shows what it threw out and why." Scroll to Validation, then References. |
 | 2:30 | Point at the Log on the fallback project | "Every step is logged: queries, sources, findings, and cost. That one cost about ten cents." |

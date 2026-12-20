@@ -419,7 +419,7 @@ func TestPropose_AnEmptyAllowlistOffersNoForm(t *testing.T) {
 	// never a free-text box that invites a repository it would refuse).
 	srv, f := codingServerRepos(t, "", nil)
 	body := pageBody(t, srv.URL+"/projects")
-	mustContain(t, body, "+ New coding task", "No repositories on the coding allowlist yet")
+	mustContain(t, body, `<p class="new-kind-one">Coding task</p>`, "No repositories on the coding allowlist yet")
 	for _, unwanted := range []string{`hx-post="/api/coding/propose"`, `name="repo"`} {
 		if strings.Contains(body, unwanted) {
 			t.Errorf("an empty allowlist still renders %s", unwanted)

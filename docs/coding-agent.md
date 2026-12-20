@@ -285,7 +285,7 @@ The contract goes into [contracts.md](contracts.md) when it is built.
 
 ## The flow
 
-1. **Propose.** The dashboard's *New coding task* form (repository from
+1. **Propose.** The dashboard's *+ New → Coding task* form (repository from
    the allowlist, base branch, prompt, budget, time limit) posts to the
    service's `POST /propose`, which validates it and writes the project
    file. A file dropped in the vault with `kind: coding` is picked up by
@@ -616,7 +616,7 @@ scheff-reader @ main · build · 2 runs · $1.70 of $20 · last run 4m10s
 
 Around the page:
 
-- **New coding task** form (repository, base branch, mode, template,
+- **+ New → Coding task** form (repository, base branch, mode, template,
   brief, budget per run, budget for the thread, time limit) →
   `POST /propose`. Validation: repository in the allowlist, base a
   plain branch name, brief 20–4000 characters, budgets within their

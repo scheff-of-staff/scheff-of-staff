@@ -60,7 +60,7 @@ it `Scheff/Research`; intake polls every 5 minutes).
 - A line `budget: $5` overrides the default budget.
 - A line `validate: no` skips the independent review for this project.
 
-**2. SPA** → **Projects → + New research**. Title, request, depth,
+**2. SPA** → **Projects → + New → Research**. Title, request, depth,
 optional budget cap, an **Independent review** checkbox (on by
 default), optional seed URLs (one per line). Creates the
 project instantly and links to it.

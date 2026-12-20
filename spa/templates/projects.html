@@ -66,17 +66,18 @@
             flex: 1 0 100%;
             order: 4;
         }
-        form.project-filter { flex: 0 1 18rem; min-width: 9rem; margin: 0; }
+        /* The filter heads the list panel, full width, a glass at its left. */
+        form.project-filter { margin: 0 0 var(--space-2); }
         form.project-filter input {
             box-sizing: border-box;
             width: 100%;
             font: inherit;
             font-size: 0.9rem;
             color: var(--color-text-main);
-            background: var(--color-bg-base);
+            background: var(--color-bg-base) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235C6776' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 10px 50%;
             border: 1px solid var(--color-border);
             border-radius: var(--radius-sm);
-            padding: 0 var(--space-3);
+            padding: 0 var(--space-3) 0 34px;
             height: 2.25rem;
             -webkit-appearance: none;
             appearance: none;
@@ -88,34 +89,40 @@
             border-color: var(--color-primary);
         }
 
-        /* View tabs: links to the same page with one status showing.
-           Plain text with a count, the current one in navy with a navy
-           rule. Not chips, and not orange: nothing here asks for action. */
+        /* View tabs: folder tabs on the list panel. Each is a real link
+           to the same page with one status showing. The current one is
+           the white card the panel grows out of, with a navy rule on top;
+           the others sit behind it in grey. Never orange: nothing here
+           asks for action. */
         nav.view-tabs {
             display: flex;
             flex-wrap: wrap;
-            column-gap: var(--space-6);
-            row-gap: 0;
-            border-bottom: 1px solid var(--color-border);
-            margin: 0 0 var(--space-1);
+            gap: var(--space-1);
+            position: relative;
+            z-index: 1;
+            margin: 0;
         }
         nav.view-tabs a {
             display: inline-flex;
             align-items: baseline;
             gap: var(--space-2);
-            padding: var(--space-3) 0;
+            padding: var(--space-2) var(--space-4);
             margin-bottom: -1px;
-            border-bottom: 2px solid transparent;
+            background: var(--color-tab-rest);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-md) var(--radius-md) 0 0;
             color: var(--color-text-muted);
             font-size: 0.9rem;
             text-decoration: none;
         }
-        nav.view-tabs a:hover { color: var(--color-primary); }
-        nav.view-tabs a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
+        nav.view-tabs a:hover { color: var(--color-primary); background: var(--color-bg-sec); }
+        nav.view-tabs a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
         nav.view-tabs a[aria-current="page"] {
             color: var(--color-primary);
             font-weight: var(--font-weight-heading);
-            border-bottom-color: var(--color-primary);
+            background: var(--color-card-bg);
+            border-bottom-color: var(--color-card-bg);
+            box-shadow: inset 0 3px 0 var(--color-primary);
         }
         nav.view-tabs .count {
             font-family: var(--font-mono);
@@ -123,6 +130,16 @@
             font-weight: 400;
             color: var(--color-text-muted);
         }
+        .list-panel { --color-tab-rest: #F1F4F8; }
+        .list-card {
+            border: 1px solid var(--color-border);
+            border-radius: 0 var(--radius-md) var(--radius-md) var(--radius-md);
+            background: var(--color-card-bg);
+            box-shadow: 0 1px 3px rgba(18, 44, 66, 0.06);
+            padding: var(--space-4) var(--space-5) var(--space-2);
+        }
+        .list-card ul.project-list:last-child li:last-child { border-bottom: none; }
+        .list-card section.bucket:first-of-type h2 { margin-top: var(--space-3); }
 
         section.bucket { margin-bottom: var(--space-8); }
         section.bucket:last-of-type { margin-bottom: 0; }
@@ -210,12 +227,12 @@
         p.list-note a:focus-visible, p.list-foot a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
         p.list-foot { margin: var(--space-6) 0 0; font-size: 0.85rem; }
         p.empty { color: var(--color-text-muted); font-style: italic; }
-        /* New research and New coding task: two buttons beside the
-           title. Closed, each is a secondary button. Open, it takes the
-           full row under the title and its label becomes the heading,
-           so the form lands in view at the click. */
-        details.new-research { margin: 0; }
-        details.new-research > summary {
+        /* One New button beside the title. Closed, a secondary button.
+           Open, it takes the full row under the title and its label
+           becomes the heading, so the form lands in view at the click.
+           With both kinds on, a two-way choice shows one form at a time. */
+        details.new-item { margin: 0; }
+        details.new-item > summary {
             display: inline-flex;
             align-items: center;
             list-style: none;
@@ -231,10 +248,10 @@
             -webkit-user-select: none;
             user-select: none;
         }
-        details.new-research > summary::-webkit-details-marker { display: none; }
-        details.new-research > summary:hover { background: var(--color-bg-sec); }
-        details.new-research > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-        details.new-research[open] {
+        details.new-item > summary::-webkit-details-marker { display: none; }
+        details.new-item > summary:hover { background: var(--color-bg-sec); }
+        details.new-item > summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+        details.new-item[open] {
             flex: 1 1 100%;
             min-width: 0;
             order: 3;
@@ -244,14 +261,49 @@
             padding: var(--space-3) var(--space-4) var(--space-4);
             background: var(--color-card-bg);
         }
-        details.new-research[open] > summary {
+        details.new-item[open] > summary {
             border-color: transparent;
             padding-left: 0;
             font-size: 1rem;
             font-weight: var(--font-weight-heading);
             color: var(--color-primary);
         }
-        details.new-research[open] > summary:hover { background: none; }
+        details.new-item[open] > summary:hover { background: none; }
+        fieldset.new-kinds {
+            display: inline-flex;
+            gap: 2px;
+            margin: var(--space-2) 0 0;
+            padding: 3px;
+            border: none;
+            border-radius: var(--radius-md);
+            background: var(--color-bg-sec);
+        }
+        fieldset.new-kinds legend {
+            position: absolute; width: 1px; height: 1px; overflow: hidden;
+            clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+        }
+        fieldset.new-kinds input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+        fieldset.new-kinds label {
+            display: inline-flex;
+            align-items: center;
+            min-height: 2rem;
+            padding: 0 var(--space-4);
+            border-radius: 6px;
+            font-size: 0.9rem;
+            color: var(--color-text-muted);
+            cursor: pointer;
+        }
+        fieldset.new-kinds label:hover { color: var(--color-primary); }
+        fieldset.new-kinds input:checked + label {
+            background: var(--color-bg-base);
+            color: var(--color-primary);
+            font-weight: var(--font-weight-heading);
+            box-shadow: 0 1px 2px rgba(18, 44, 66, 0.18);
+        }
+        fieldset.new-kinds input:focus-visible + label { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+        details.new-item:has(#new-kind-coding:checked) .new-form[data-kind="research"],
+        details.new-item:has(#new-kind-research:checked) .new-form[data-kind="coding"] { display: none; }
+        p.new-kind-one { margin: var(--space-1) 0 0; font-size: 0.85rem; color: var(--color-text-muted); }
         .nr-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin-top: var(--space-4); }
         .nr-form label { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); font-size: 0.85rem; color: var(--color-text-muted); }
         .nr-form input, .nr-form select, .nr-form textarea {
@@ -299,11 +351,11 @@
                column), so they start at the left. */
             ul.project-list .meta { justify-content: flex-start; }
             ul.project-list li a { padding: var(--space-2) 0; min-height: 44px; box-sizing: border-box; }
-            nav.view-tabs a { min-height: 44px; box-sizing: border-box; align-items: center; }
-            nav.view-tabs { column-gap: var(--space-5); }
-            form.project-filter { flex: 1 1 9rem; }
+            nav.view-tabs a { min-height: 44px; box-sizing: border-box; align-items: center; padding: 0 var(--space-3); }
+            .list-card { padding: var(--space-3) var(--space-3) var(--space-1); }
             form.project-filter input { height: 44px; }
-            details.new-research > summary { min-height: 44px; }
+            details.new-item > summary { min-height: 44px; }
+            fieldset.new-kinds label { min-height: 40px; }
         }
     </style>
     <link rel="stylesheet" href="/static/site.css">
@@ -326,21 +378,22 @@
     <main>
         <div class="page-head">
         <h1 class="page-title">Projects</h1>
-        {{if .Total}}
-        {{/* The filter sits outside the swapped list so the box keeps its
-             text and focus while the list changes under it. */}}
-        <form id="project-filter-form" class="project-filter" method="get" action="/projects" role="search"
-              hx-get="/projects" hx-trigger="submit" hx-include="#project-status"
-              hx-target="#project-buckets" hx-select="#project-buckets" hx-swap="outerHTML">
-            <input type="search" id="project-filter" name="q" value="{{.Query}}" maxlength="80"
-                   placeholder="Filter by name" aria-label="Filter projects by name" autocomplete="off"
-                   hx-get="/projects" hx-trigger="input changed delay:250ms, search" hx-include="#project-status"
-                   hx-target="#project-buckets" hx-select="#project-buckets" hx-swap="outerHTML">
-        </form>
-        {{end}}
-        {{if .ResearchEnabled}}
-        <details class="new-research" name="new-item">
-            <summary>+ New research</summary>
+        {{if or .ResearchEnabled .CodingEnabled}}
+        {{/* One New button. Open, it takes the row under the title; with
+             both kinds on, a choice picks which form shows (CSS :has, no
+             script). Each form is the same one the page had before. */}}
+        <details class="new-item">
+            <summary>+ New</summary>
+            {{if and .ResearchEnabled .CodingEnabled}}
+            <fieldset class="new-kinds">
+                <legend>What to start</legend>
+                <input type="radio" name="new-kind" id="new-kind-research" value="research" checked><label for="new-kind-research">Research</label>
+                <input type="radio" name="new-kind" id="new-kind-coding" value="coding"><label for="new-kind-coding">Coding task</label>
+            </fieldset>
+            {{end}}
+            {{if .ResearchEnabled}}
+            <div class="new-form" data-kind="research">
+            {{if not .CodingEnabled}}<p class="new-kind-one">Research</p>{{end}}
             <form class="nr-form" hx-post="/api/research-create" hx-target="#nr-result" hx-swap="innerHTML"
                   hx-indicator="find .nr-actions"
                   hx-on::after-request="if (event.detail.successful && document.querySelector('#nr-result .ok')) { this.reset(); }">
@@ -375,15 +428,13 @@
                 <p class="nr-hint">Same as emailing your +research address: the project appears below as <em>requested</em> and the runner starts within a couple of minutes.</p>
                 <div id="nr-result" aria-live="polite"></div>
             </form>
-        </details>
-        {{else}}
-        <p class="page-hint">Research isn't set up here: it needs the research network (forager and scheff-runner), which fetches the live web. See <code>docs/research-network.md</code>.</p>
-        {{end}}
-        {{if .CodingEnabled}}
-        {{/* C3a: a new coding task is proposed here and approved on its own
-             page, after a look at the brief (docs/coding-agent.md). */}}
-        <details class="new-research new-coding" name="new-item">
-            <summary>+ New coding task</summary>
+            </div>
+            {{end}}
+            {{if .CodingEnabled}}
+            {{/* C3a: a new coding task is proposed here and approved on its own
+                 page, after a look at the brief (docs/coding-agent.md). */}}
+            <div class="new-form" data-kind="coding">
+            {{if not .ResearchEnabled}}<p class="new-kind-one">Coding task</p>{{end}}
             {{if not .CodingRepos}}
             <p class="nr-hint">{{.CodingNoRepos}}</p>
             {{else}}
@@ -425,25 +476,44 @@
                 <div id="nc-result" aria-live="polite"></div>
             </form>
             {{end}}
+            </div>
+            {{end}}
         </details>
+        {{end}}
+        {{if not .ResearchEnabled}}
+        <p class="page-hint">Research isn't set up here: it needs the research network (forager and scheff-runner), which fetches the live web. See <code>docs/research-network.md</code>.</p>
         {{end}}
         </div>
 
         {{/* A new research request or coding task changes the list;
              fetch the view the operator is on again. */}}
         <div hidden hx-get="/projects" hx-include="#project-status, #project-filter" hx-trigger="projects-changed from:body"
-             hx-select="#project-buckets" hx-target="#project-buckets" hx-swap="outerHTML" hx-push-url="false"></div>
-        {{/* Tabs and the links in the notes fetch this page for another
-             view and swap this block; the address follows, so Back and
+             hx-select="#project-buckets" hx-target="#project-buckets" hx-swap="outerHTML" hx-select-oob="#project-tabs" hx-push-url="false"></div>
+        {{if .Total}}
+        {{/* One panel: folder tabs, the filter, the rows. Only the rows
+             (#project-buckets) are swapped; the tabs come along out of
+             band (their counts follow the filter) and the filter box is
+             never replaced, so it keeps its text and focus while typing.
+             A tab is a real link: the address follows, so Back and
              bookmarks work. Each tab has an id so that keyboard focus
              stays on it across the swap (htmx puts focus back by id). */}}
-        <div id="project-buckets" hx-target="#project-buckets" hx-select="#project-buckets" hx-swap="outerHTML" hx-push-url="true">
-        {{if .Total}}
-        <input type="hidden" id="project-status" name="status" value="{{.Status}}" form="project-filter-form">
-        <nav class="view-tabs" aria-label="Project status">
+        <div class="list-panel">
+        <nav class="view-tabs" id="project-tabs" aria-label="Project status"
+             hx-target="#project-buckets" hx-select="#project-buckets" hx-select-oob="#project-tabs" hx-swap="outerHTML" hx-push-url="true">
             {{range .Tabs}}<a id="projects-tab-{{.Key}}" href="{{.Href}}" hx-get="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}} <span class="count">{{.Count}}</span></a>
             {{end}}
         </nav>
+        <div class="list-card">
+        <form id="project-filter-form" class="project-filter" method="get" action="/projects" role="search"
+              hx-get="/projects" hx-trigger="submit" hx-include="#project-status"
+              hx-target="#project-buckets" hx-select="#project-buckets" hx-select-oob="#project-tabs" hx-swap="outerHTML">
+            <input type="search" id="project-filter" name="q" value="{{.Query}}" maxlength="80"
+                   placeholder="Filter by name" aria-label="Filter projects by name" autocomplete="off"
+                   hx-get="/projects" hx-trigger="input changed delay:250ms, search" hx-include="#project-status"
+                   hx-target="#project-buckets" hx-select="#project-buckets" hx-select-oob="#project-tabs" hx-swap="outerHTML">
+        </form>
+        <div id="project-buckets" hx-target="#project-buckets" hx-select="#project-buckets" hx-select-oob="#project-tabs" hx-swap="outerHTML" hx-push-url="true">
+        <input type="hidden" id="project-status" name="status" value="{{.Status}}" form="project-filter-form">
         {{range .Groups}}
         <section class="bucket">
             {{if .Heading}}<h2>{{.Label}} <span class="count">{{len .Rows}}</span></h2>{{end}}
@@ -467,11 +537,15 @@
             {{range $i, $t := .Elsewhere}}{{if $i}} · {{end}}<a href="{{$t.Href}}" hx-get="{{$t.Href}}">{{$t.Label}}</a>{{end}}
         </p>
         {{end}}
+        </div>
+        </div>
+        </div>
         <p class="list-foot"><a href="/help#projects">How projects work</a></p>
         {{else}}
+        <div id="project-buckets">
         <p class="empty">No projects yet. Capture something from the <a href="/inbox">inbox</a> and resolve its project suggestion to create the first one.</p>
-        {{end}}
         </div>
+        {{end}}
     </main>
     <script src="/static/htmx.min.js"></script>
 </body>

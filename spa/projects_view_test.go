@@ -77,7 +77,8 @@ func projectsPage(t *testing.T, query string) string {
 	return pageBody(t, srv.URL+"/projects"+query)
 }
 
-// listPart is the swapped region: tabs, rows and the empty notes.
+// listPart is the swapped region: rows and the empty notes (the tabs
+// are swapped beside it, out of band).
 func listPart(t *testing.T, page string) string {
 	t.Helper()
 	i := strings.Index(page, `id="project-buckets"`)
@@ -169,7 +170,7 @@ func TestProjects_AnUnknownStatusFallsBackToActive(t *testing.T) {
 }
 
 func TestProjects_TabsCarryCountsAndMarkTheCurrentOne(t *testing.T) {
-	page := listPart(t, projectsPage(t, "?status=done"))
+	page := projectsPage(t, "?status=done")
 	nav := between(t, page, `<nav class="view-tabs"`, "</nav>")
 	for _, want := range []string{
 		`aria-label="Project status"`,
@@ -264,7 +265,7 @@ func TestProjects_FilterNarrowsByTitleOrSlugAnyCase(t *testing.T) {
 }
 
 func TestProjects_TabCountsFollowTheFilter(t *testing.T) {
-	page := listPart(t, projectsPage(t, "?q=study"))
+	page := between(t, projectsPage(t, "?q=study"), `<nav class="view-tabs"`, "</nav>")
 	for _, want := range []string{
 		`href="/projects?q=study" hx-get="/projects?q=study" aria-current="page">Active <span class="count">1</span>`,
 		`href="/projects?q=study&amp;status=done" hx-get="/projects?q=study&amp;status=done">Done <span class="count">0</span>`,
