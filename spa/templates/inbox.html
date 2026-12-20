@@ -312,6 +312,16 @@
             white-space: nowrap;
         }
         ul.item-list .project-link:hover { text-decoration: underline; }
+        #detail-actions .project-link {
+            font-size: 0.85rem;
+            color: var(--color-accent-ink);
+            text-decoration: none;
+            padding: 0.15em 0.5em;
+            background: var(--color-bg-sec);
+            border-radius: var(--radius-sm);
+            font-family: var(--font-mono);
+        }
+        #detail-actions .project-link:hover { text-decoration: underline; }
 
         /* Per-capture controls row (status select + quick actions).
            Footer of the card, separated by a subtle top divider.
@@ -681,6 +691,13 @@
             top: -1px;
         }
 
+        /* The capture's controls in the detail window: pills, status
+           actions and the project forms, under the title. */
+        #detail-actions { margin: 0 0 var(--space-4); padding-bottom: var(--space-4); border-bottom: 1px solid var(--color-border); }
+        #detail-actions .card-pills { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
+        #detail-actions .card-pills:empty { display: none; }
+        #detail-actions .resolve-banner, #detail-actions .link-to-project { margin-top: var(--space-3); }
+
         /* Detail modal — htmx loads /item content into #detail-content
            inside a viewport-centered modal shell. Previously the
            panel rendered at the bottom of the page, which put it
@@ -966,29 +983,29 @@
             {{/* Quick action buttons — one-click status flips for the
                  common cases. Status select stays for the 5-value full set. */}}
             {{if eq $st "done"}}
-                <form class="quick-action" hx-post="/api/update-capture" hx-target="closest li" hx-swap="outerHTML">
+                <form class="quick-action" hx-post="/api/update-capture" hx-target="{{or .Target "closest li"}}" hx-swap="outerHTML">
                     <input type="hidden" name="capture_path" value="{{.RelPath}}">
                     <button type="submit" name="status" value="open" class="quick reopen" title="Reopen (back to Active)" aria-label="Reopen">↺</button>
                 </form>
             {{else}}
-                <form class="quick-action" hx-post="/api/update-capture" hx-target="closest li" hx-swap="outerHTML">
+                <form class="quick-action" hx-post="/api/update-capture" hx-target="{{or .Target "closest li"}}" hx-swap="outerHTML">
                     <input type="hidden" name="capture_path" value="{{.RelPath}}">
                     <button type="submit" name="status" value="done" class="quick done" title="Mark done" aria-label="Mark done">✓</button>
                 </form>
                 {{if eq $st "open"}}
-                <form class="quick-action" hx-post="/api/update-capture" hx-target="closest li" hx-swap="outerHTML">
+                <form class="quick-action" hx-post="/api/update-capture" hx-target="{{or .Target "closest li"}}" hx-swap="outerHTML">
                     <input type="hidden" name="capture_path" value="{{.RelPath}}">
                     <button type="submit" name="status" value="deferred" class="quick defer" title="Defer (set aside)" aria-label="Defer">⏸</button>
                 </form>
                 {{else}}
-                <form class="quick-action" hx-post="/api/update-capture" hx-target="closest li" hx-swap="outerHTML">
+                <form class="quick-action" hx-post="/api/update-capture" hx-target="{{or .Target "closest li"}}" hx-swap="outerHTML">
                     <input type="hidden" name="capture_path" value="{{.RelPath}}">
                     <button type="submit" name="status" value="open" class="quick reopen" title="Reopen (back to Active)" aria-label="Reopen">↺</button>
                 </form>
                 {{end}}
             {{end}}
             <form hx-post="/api/update-capture"
-                  hx-target="closest li"
+                  hx-target="{{or .Target "closest li"}}"
                   hx-swap="outerHTML"
                   hx-trigger="change">
                 <input type="hidden" name="capture_path" value="{{.RelPath}}">
@@ -1004,40 +1021,13 @@
         </div>
         {{end}}
 
-        {{define "capture-row"}}
-        {{$cat := fmField .FrontMatter "category"}}
-        {{$title := .Title}}
-        {{$excerpt := .Excerpt}}
-        <li class="cat-{{$cat}}{{if eq (status .FrontMatter) "done"}} done{{end}}" data-mtime="{{.MTimeISO}}" hx-vals='{"row":"bucket"}'>
-            <a href="/item?path={{.RelPath}}" hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-on::after-swap="showDetailModal()" hx-swap="innerHTML">
-                <div class="card-top">
-                    {{with $cat}}<span class="badge cat-{{.}}">{{.}}</span>{{end}}
-                    <span class="mtime">{{.RelativeTime}}</span>
-                </div>
-                <span class="title">{{$title}}</span>
-                {{if and $excerpt (ne $excerpt $title)}}<span class="excerpt">{{$excerpt}}</span>{{end}}
-            </a>
-            {{template "capture-controls" .}}
-        </li>
-        {{end}}
 
-        {{/* An Active row: capture, controls, and the project banner or
-             picker. Takes (activeRow . $.Projects); actions swap the
-             whole row (writeCaptureRow). */}}
-        {{define "active-row"}}
-        {{$cat := fmField .FrontMatter "category"}}
-        {{$title := .Title}}
-        {{$excerpt := .Excerpt}}
-        <li class="cat-{{$cat}}{{if eq (status .FrontMatter) "done"}} done{{end}}" data-mtime="{{.MTimeISO}}" hx-vals='{"row":"active"}'>
-            <a href="/item?path={{.RelPath}}" hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-on::after-swap="showDetailModal()" hx-swap="innerHTML">
-                <div class="card-top">
-                    {{with $cat}}<span class="badge cat-{{.}}">{{.}}</span>{{end}}
-                    <span class="mtime">{{.RelativeTime}}</span>
-                </div>
-                <span class="title">{{$title}}</span>
-                {{if and $excerpt (ne $excerpt $title)}}<span class="excerpt">{{$excerpt}}</span>{{end}}
-            </a>
-            {{template "capture-controls" .}}
+        {{/* The project a capture belongs to, or the ways to give it one:
+             the classifier's suggestion (link, create, dismiss, pick
+             another), or a picker when there was no suggestion. Nothing
+             once it is linked (the link is in the pills). Takes a rowView;
+             actions aim at .Target (the row, or the window). */}}
+        {{define "capture-project"}}
             {{if needsResolve .FrontMatter}}
             {{$sugType := fmField .FrontMatter "project_suggestion_type"}}
             {{$sugSlug := fmField .FrontMatter "project_suggestion_slug"}}
@@ -1051,7 +1041,7 @@
                     {{end}}
                 </div>
                 <form hx-post="/api/resolve-capture"
-                      hx-target="closest li"
+                      hx-target="{{or .Target "closest li"}}"
                       hx-swap="outerHTML">
                     <input type="hidden" name="capture_path" value="{{.RelPath}}">
                     <input type="hidden" name="slug" value="{{$sugSlug}}">
@@ -1067,7 +1057,7 @@
                     <summary>Change…</summary>
                     <form class="picker"
                           hx-post="/api/resolve-capture"
-                          hx-target="closest li"
+                          hx-target="{{or .Target "closest li"}}"
                           hx-swap="outerHTML">
                         <input type="hidden" name="capture_path" value="{{.RelPath}}">
                         {{/* `Projects` is pre-filtered in the handler to active + paused
@@ -1099,7 +1089,7 @@
                 <div class="picker-body">
                     {{if .Projects}}
                     <form hx-post="/api/resolve-capture"
-                          hx-target="closest li"
+                          hx-target="{{or .Target "closest li"}}"
                           hx-swap="outerHTML">
                         <input type="hidden" name="capture_path" value="{{.RelPath}}">
                         <select name="slug" required title="Link this capture to an existing active or paused project.">
@@ -1113,7 +1103,7 @@
                     <hr>
                     {{end}}
                     <form hx-post="/api/resolve-capture"
-                          hx-target="closest li"
+                          hx-target="{{or .Target "closest li"}}"
                           hx-swap="outerHTML"
                           title="Create a brand-new project file in 04_Projects/ and link this capture to it.">
                         <input type="hidden" name="capture_path" value="{{.RelPath}}">
@@ -1137,6 +1127,60 @@
                 </div>
             </details>
             {{end}}
+        {{end}}
+
+        {{/* The capture's controls in its detail window: the same status
+             actions and project forms as the row, aimed at this block.
+             The forms inherit the row name from the block. */}}
+        {{define "capture-window-controls"}}
+        <div id="detail-actions" hx-vals='{"row":"window"}' hx-target="#detail-actions" hx-swap="outerHTML">
+            {{template "capture-controls" .}}
+            {{template "capture-project" .}}
+        </div>
+        {{end}}
+
+        {{/* The answer to an action from the window: the controls drawn
+             again, then the capture's row for the list behind, swapped
+             out of band by its id (an open capture is an Active row). */}}
+        {{define "capture-window-answer"}}
+        {{template "capture-window-controls" .}}
+        {{if eq (status .FrontMatter) "open"}}{{template "active-row" .}}{{else}}{{template "capture-row" .}}{{end}}
+        {{end}}
+        {{define "capture-row"}}
+        {{$cat := fmField .FrontMatter "category"}}
+        {{$title := .Title}}
+        {{$excerpt := .Excerpt}}
+        <li id="{{rowID .RelPath}}"{{if .OOB}} hx-swap-oob="outerHTML"{{end}} class="cat-{{$cat}}{{if eq (status .FrontMatter) "done"}} done{{end}}" data-mtime="{{.MTimeISO}}" hx-vals='{"row":"bucket"}'>
+            <a href="/item?path={{.RelPath}}" hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-on::after-swap="showDetailModal()" hx-swap="innerHTML">
+                <div class="card-top">
+                    {{with $cat}}<span class="badge cat-{{.}}">{{.}}</span>{{end}}
+                    <span class="mtime">{{.RelativeTime}}</span>
+                </div>
+                <span class="title">{{$title}}</span>
+                {{if and $excerpt (ne $excerpt $title)}}<span class="excerpt">{{$excerpt}}</span>{{end}}
+            </a>
+            {{template "capture-controls" .}}
+        </li>
+        {{end}}
+
+        {{/* An Active row: capture, controls, and the project banner or
+             picker. Takes (activeRow . $.Projects); actions swap the
+             whole row (writeCaptureRow). */}}
+        {{define "active-row"}}
+        {{$cat := fmField .FrontMatter "category"}}
+        {{$title := .Title}}
+        {{$excerpt := .Excerpt}}
+        <li id="{{rowID .RelPath}}"{{if .OOB}} hx-swap-oob="outerHTML"{{end}} class="cat-{{$cat}}{{if eq (status .FrontMatter) "done"}} done{{end}}" data-mtime="{{.MTimeISO}}" hx-vals='{"row":"active"}'>
+            <a href="/item?path={{.RelPath}}" hx-get="/item?path={{.RelPath}}" hx-target="#detail-content" hx-on::after-swap="showDetailModal()" hx-swap="innerHTML">
+                <div class="card-top">
+                    {{with $cat}}<span class="badge cat-{{.}}">{{.}}</span>{{end}}
+                    <span class="mtime">{{.RelativeTime}}</span>
+                </div>
+                <span class="title">{{$title}}</span>
+                {{if and $excerpt (ne $excerpt $title)}}<span class="excerpt">{{$excerpt}}</span>{{end}}
+            </a>
+            {{template "capture-controls" .}}
+            {{template "capture-project" .}}
         </li>
         {{end}}
 

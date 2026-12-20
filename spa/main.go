@@ -6,7 +6,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"html/template"
@@ -370,6 +372,20 @@ type listView struct {
 	// shown in the row's result slot after an in-place swap. Empty on
 	// a normal page render.
 	Note template.HTML
+	// Target is where the row's actions put their answer: the row
+	// itself when empty ("closest li"), or the detail window's block.
+	Target string
+	// OOB marks the row as an out-of-band swap: it rides along with
+	// the window's answer and replaces the row with its id in the list.
+	OOB bool
+}
+
+// captureRowID is the stable id of a capture's row, from its path, so
+// an answer from elsewhere (the detail window) can replace the row out
+// of band. Short, and safe in markup whatever the path holds.
+func captureRowID(relPath string) string {
+	sum := sha256.Sum256([]byte(relPath))
+	return "cap-" + hex.EncodeToString(sum[:6])
 }
 
 // rowView is an Active inbox row: a capture plus the projects its
@@ -1045,14 +1061,27 @@ func (a *app) handleItem(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	// A capture gets its controls in the window: status, and the
+	// project it belongs to (or the ways to give it one).
+	var capture *rowView
+	if strings.HasPrefix(rel, "00_Inbox/") {
+		if it, err := a.scanner.ItemByRelPath(rel); err != nil {
+			log.Printf("capture for window %q: %v", filepath.Base(rel), err)
+		} else {
+			capture = &rowView{listView: toListViews([]vault.Item{*it})[0], Projects: a.pickableProjects()}
+			capture.Target = "#detail-actions"
+		}
+	}
 	if err := a.templates.ExecuteTemplate(w, "item.html", struct {
 		Title       string
 		FrontMatter map[string]any
 		HTML        template.HTML
+		Capture     *rowView
 	}{
 		Title:       body.Title,
 		FrontMatter: body.FrontMatter,
 		HTML:        html,
+		Capture:     capture,
 	}); err != nil {
 		log.Printf("execute item.html: %v", err)
 	}
@@ -1481,7 +1510,8 @@ func writeRowError(w http.ResponseWriter, resultClass, msg string) {
 // change by the time it answers), so it swaps in place: same spot in
 // the list, new state, note in its result slot. row picks the row
 // template: active (inbox Active, with the link pickers), project
-// (a project page), or anything else for the inbox's Parked/Done.
+// (a project page), window (the detail window's controls plus the
+// row out of band), or anything else for the inbox's Parked/Done.
 func (a *app) writeCaptureRow(w http.ResponseWriter, row, relPath, note, resultClass string) {
 	it, err := a.scanner.ItemByRelPath(relPath)
 	if err != nil {
@@ -1497,6 +1527,11 @@ func (a *app) writeCaptureRow(w http.ResponseWriter, row, relPath, note, resultC
 	switch row {
 	case "active":
 		a.writeFragmentTemplate(w, "active-row", rowView{listView: lv, Projects: a.pickableProjects()}, resultClass)
+	case "window":
+		// From the detail window: its controls again (the note in
+		// them), then the row for the list behind, out of band.
+		lv.Target, lv.OOB = "#detail-actions", true
+		a.writeFragmentTemplate(w, "capture-window-answer", rowView{listView: lv, Projects: a.pickableProjects()}, resultClass)
 	case "project":
 		a.writeFragmentTemplate(w, "project-capture-row", lv, resultClass)
 	default:
@@ -1621,6 +1656,8 @@ var templateFuncs = template.FuncMap{
 	"activeRow": func(lv listView, projects []vault.ProjectMeta) rowView {
 		return rowView{listView: lv, Projects: projects}
 	},
+	// rowID is a capture row's stable id ({{rowID .RelPath}}).
+	"rowID": captureRowID,
 	// dict builds a map from alternating key/value args so we can pass
 	// keyword-style params into sub-templates ({{template "x" (dict
 	// "Label" "Active" "Items" .Active)}}). Standard html/template

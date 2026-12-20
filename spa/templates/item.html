@@ -3,4 +3,5 @@
     <button class="close-btn" aria-label="Close (Esc)" title="Close (Esc)"
             onclick="closeDetailModal()">×</button>
 </div>
+{{if .Capture}}{{template "capture-window-controls" .Capture}}{{end}}
 <div class="markdown-body">{{.HTML}}</div>
