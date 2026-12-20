@@ -932,7 +932,9 @@
              operator is on again. */}}
         <div hidden hx-get="/inbox" hx-include="#inbox-view, #inbox-filter" hx-trigger="captures-changed from:body"
              hx-select="#inbox-rows" hx-target="#inbox-rows" hx-swap="outerHTML" hx-select-oob="#inbox-tabs" hx-push-url="false"></div>
-        <div id="inbox-rows" hx-target="#inbox-rows" hx-select="#inbox-rows" hx-select-oob="#inbox-tabs" hx-swap="outerHTML" hx-push-url="true">
+        {{/* Nothing htmx on this box itself: the rows' links open the
+             window and must not inherit the panel's select/push. */}}
+        <div id="inbox-rows">
         <input type="hidden" id="inbox-view" name="view" value="{{.Inbox.View}}" form="inbox-filter-form">
         {{range .Inbox.Groups}}
         <section class="group">
@@ -943,7 +945,8 @@
         </section>
         {{end}}
         {{if not .Inbox.Groups}}
-        <p class="list-note" role="status">
+        <p class="list-note" role="status"
+           hx-target="#inbox-rows" hx-select="#inbox-rows" hx-select-oob="#inbox-tabs" hx-swap="outerHTML" hx-push-url="true">
             {{.Inbox.Empty}}
             {{if and .Inbox.Query (not .Inbox.Elsewhere)}}<a href="{{.Inbox.ClearHref}}" hx-get="{{.Inbox.ClearHref}}">Clear the filter</a>{{end}}
             {{range $i, $t := .Inbox.Elsewhere}}{{if $i}} · {{end}}<a href="{{$t.Href}}" hx-get="{{$t.Href}}">{{$t.Label}}</a>{{end}}

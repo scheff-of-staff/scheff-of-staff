@@ -208,13 +208,19 @@ func TestInbox_RowsAreOneLineAndOpenTheWindow(t *testing.T) {
 func TestInbox_TabsAndFilterSwapTheRowsInPlace(t *testing.T) {
 	srv, _ := inboxServer(t)
 	page := inboxPage(t, srv, "?view=week&q=ca")
+	empty := inboxPage(t, srv, "?view=notices&q=zzz")
 	const oob = `hx-select-oob="#inbox-tabs"`
 	tags := map[string]string{
 		"tabs":      between(t, page, `<nav class="view-tabs" id="inbox-tabs"`, ">"),
-		"rows":      between(t, page, `<div id="inbox-rows"`, ">"),
+		"note":      between(t, empty, `<p class="list-note"`, ">"),
 		"box":       between(t, page, `<input type="search" id="inbox-filter"`, ">"),
 		"form":      between(t, page, `<form id="inbox-filter-form"`, ">"),
 		"refresher": between(t, page, `<div hidden hx-get="/inbox"`, ">"),
+	}
+	// The rows' links open the window; they must inherit none of the
+	// panel's select or push from their box.
+	if box := between(t, page, `<div id="inbox-rows"`, ">"); strings.Contains(box, "hx-") {
+		t.Errorf("the rows' box carries htmx attributes its links would inherit:\n%s", box)
 	}
 	for name, tag := range tags {
 		for _, want := range []string{oob, `hx-target="#inbox-rows"`, `hx-select="#inbox-rows"`, `hx-swap="outerHTML"`} {
