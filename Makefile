@@ -1,4 +1,4 @@
-.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials litellm-env-login coder-spike deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch coding-up coding-down coding-reload coding-logs coding-status coder-task coder-app coder-install coder-repo pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
+.PHONY: help up down logs ps restart test security-scan backup restore-check healthcheck drift pg-passwords litellm-keys litellm-upgrade litellm-credentials litellm-env-login coder-spike deploy build-spa restart-litellm research-up research-logs writer-up writer-logs reader-up reader-logs intake-up intake-logs intake-status intake-poll intake-check intake-switch coding-up coding-down coding-reload coding-logs coding-status coder-task coder-app coder-maker-app coder-install coder-repo pii-scan demo demo-check demo-down demo-reset vault-init vault-fill vault-edit vault-check release-export \
 	secrets secrets-set secrets-generate secrets-render secrets-init secrets-fill secrets-recover secrets-import \
 	secrets-switch secrets-restore secrets-copy secrets-delete settings-init
 
@@ -61,6 +61,7 @@ help:
 	@echo "  make coding-status  [server]     The coding agent's health: runs on or off, the sandbox, the proxy's counts"
 	@echo "  make coder-task     [server]     A coding task: title, request in your editor, approve to run (APPROVE=<slug> for one left proposed)"
 	@echo "  make coder-app ORG=… [controller] The coding agent's GitHub App: two clicks in the browser; key to the store, ids to settings.yml"
+	@echo "  make coder-maker-app ORG=… [controller] The maker App for new projects: a second App with Administration on that organisation; key to the store, ids and the new-project owner to settings.yml"
 	@echo "  make coder-install ORG=… [controller] The same App on another organisation; its installation id to settings.yml"
 	@echo "  make coder-repo NAME=owner/repo CHECK=… [controller] A repository ready for the agent: created if new (private), base protected, allowlist; check the App's access on the page it names"
 	@echo "  make vault-fill     [controller]  Before the switch: generate missing keys in the vault"
@@ -313,6 +314,13 @@ intake-switch:
 # goes to the server's store over SSH, the ids into settings.yml.
 coder-app:
 	@python3 scripts/coder_app.py --org "$(ORG)" $(if $(APP),--name "$(APP)") $(if $(REPLACE),--replace)
+
+# The maker App (new projects, C7): the same flow for a second App with
+# Administration, installed on all repositories of the organisation new
+# projects are created in. Its key to the store as CODER_MAKER_APP_KEY;
+# its ids and the organisation (scheff_coder_new_repo_owner) to settings.yml.
+coder-maker-app:
+	@python3 scripts/coder_app.py --maker --org "$(ORG)" $(if $(APP),--name "$(APP)") $(if $(REPLACE),--replace)
 
 # On the controller, with gh signed in as you: one App serves every
 # owner (scripts/coder_github.py). coder-install puts it on another

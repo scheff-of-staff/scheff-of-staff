@@ -149,11 +149,12 @@ def test_the_images_are_the_loop(repo_root: pathlib.Path, coding: dict[str, dict
     with its thread), which scheff-coder has from 0.2.0; private
     repositories and an App on several owners need 0.3.0; a task's model
     and effort (POST /settings) need 0.4.0; 0.4.1's run key also allows
-    the engine's small model."""
+    the engine's small model; new projects (POST /projects, GET /repos,
+    GET /stacks) need 0.5.0."""
     for name, svc in coding.items():
-        assert svc["image"].endswith(":${CODER_IMAGE_TAG:-0.4.1}"), name
+        assert svc["image"].endswith(":${CODER_IMAGE_TAG:-0.5.0}"), name
     env = (repo_root / "ansible/roles/scheff_layout/templates/env.j2").read_text()
-    assert "CODER_IMAGE_TAG={{ scheff_coder_image_tag | default('0.4.1') }}" in env
+    assert "CODER_IMAGE_TAG={{ scheff_coder_image_tag | default('0.5.0') }}" in env
 
 
 def test_the_model_aliases_exist(repo_root: pathlib.Path) -> None:
@@ -180,6 +181,37 @@ def test_coding_up_waits_until_everything_answers(repo_root: pathlib.Path, codin
     mk = (repo_root / "Makefile").read_text()
     up = next(line for line in mk.splitlines() if "--profile coding up" in line)
     assert "--wait" in up and "--wait-timeout" in up, "coding-up returns only when the containers are healthy"
+
+
+def test_new_projects_reach_the_service_alone(compose_doc: dict[str, Any], coding: dict[str, dict[str, Any]], repo_root: pathlib.Path) -> None:
+    """New projects (C7, scheff-coder 0.5.0): the maker App's id,
+    installation and key reach the service and nothing else, and the
+    service's own data folder (repos.json, the allowlist's second
+    source) is not the sandbox's data/coder, so model-written code
+    never sees, let alone widens, the allowlist."""
+    service = _env(coding["scheff-coder"])
+    assert service["CODER_MAKER_APP_ID"] == "${CODER_MAKER_APP_ID:-}"
+    assert service["CODER_MAKER_INSTALLATION_ID"] == "${CODER_MAKER_INSTALLATION_ID:-}"
+    assert service["CODER_MAKER_APP_KEY"] == "${CODER_MAKER_APP_KEY:-}", "unset means new projects are off, not an error"
+    assert service["CODER_DATA"] == "/data"
+    for name, svc in compose_doc["services"].items():
+        if name != "scheff-coder":
+            assert "CODER_MAKER" not in str(_env(svc)), f"{name} gets the maker App"
+    mounts = _mounts(coding["scheff-coder"])
+    assert "../data/coder-service:/data" in mounts, "repos.json lives on the service's own volume"
+    assert not any(m.startswith("../data/coder:") for m in mounts), "../data/coder is the sandbox's folder"
+    for name in ("scheff-coder-sandbox", "scheff-coder-egress"):
+        assert not any("coder-service" in m for m in _mounts(coding[name])), f"{name} sees the service's data"
+    defaults = (repo_root / "ansible/roles/scheff_layout/defaults/main.yml").read_text()
+    assert "\n  - coder-service\n" in defaults, "data/coder-service must be pre-created as uid 1000 for the service"
+    env = (repo_root / "ansible/roles/scheff_layout/templates/env.j2").read_text()
+    assert "\nCODER_MAKER_APP_ID={{ scheff_coder_maker_app_id | default('') }}\n" in env
+    assert "\nCODER_MAKER_INSTALLATION_ID={{ scheff_coder_maker_installation_id | default('') }}\n" in env
+    tpl = (repo_root / "ansible/roles/scheff_layout/templates/coder.json.j2").read_text()
+    assert "{%- if scheff_coder_new_repo_owner is defined %}" in tpl, "an older image pinned in settings must still start"
+    assert '"new_repo_owner": {{ scheff_coder_new_repo_owner | to_json }}' in tpl
+    example = (repo_root / ".env.example").read_text()
+    assert "\nCODER_MAKER_APP_ID=\n" in example and "\nCODER_MAKER_INSTALLATION_ID=\n" in example
 
 
 def test_make_targets(repo_root: pathlib.Path) -> None:

@@ -75,6 +75,24 @@ def test_thread_settings_render_only_when_set(tmp_path):
     assert (s["default_thread_budget_usd"], s["thread_budget_ceiling_usd"], s["max_auto_runs"]) == (15, 40, 2)
 
 
+# New projects (scheff-coder 0.5.0): the organisation every new
+# repository is created in. Rendered only when set, for the same reason;
+# `make coder-maker-app` writes the setting.
+PROJECT_KEYS = {"new_repo_owner"}
+
+
+@needs_ansible
+def test_new_repo_owner_renders_only_when_set(tmp_path):
+    assert not set(render(tmp_path)) & PROJECT_KEYS
+    s = render(tmp_path, scheff_coder_new_repo_owner="my-org")
+    assert set(s) == KEYS | PROJECT_KEYS
+    assert s["new_repo_owner"] == "my-org"
+    text = TEMPLATE.read_text()
+    assert '"new_repo_owner"' in text and "coder-maker-app" in text, "the header shows the operator the setting"
+    sh = (ROOT / "scripts" / "backup.sh").read_text()
+    assert "coder-service" in sh, "repos.json, the allowlist's second source, is in the backup"
+
+
 def test_the_example_settings_name_the_keys():
     """The template's header shows the operator how to set the allowlist."""
     text = TEMPLATE.read_text()
