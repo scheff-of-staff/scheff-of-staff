@@ -208,7 +208,8 @@
         /* The next run's model and effort: two selects beside the brief or
            the reply, never while a run works. */
         .run-settings { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); font-size: 0.85rem; color: var(--color-text-muted); }
-        .run-settings label { display: inline-flex; align-items: center; gap: var(--space-2); }
+        .run-settings label, .run-settings-model { display: inline-flex; align-items: center; gap: var(--space-2); }
+        .run-settings-model code { font-family: var(--font-mono); color: var(--color-text-main); }
         .run-settings select {
             font: inherit; font-family: var(--font-mono); font-size: 0.85rem;
             color: var(--color-text-main); background: var(--color-bg-base);
@@ -397,13 +398,14 @@
      inputs carry what the page showed, so only a change is sent. */}}
 {{define "coding-run-settings"}}
 <div class="run-settings">
-    <label title="The gateway model the next run uses">Model
+    {{if .OneModel}}<span class="run-settings-model" title="The gateway model the next run uses; the coder's settings list no other">Model <code>{{.Model}}</code></span>
+    {{else}}<label title="The gateway model the next run uses">Model
         <select name="model" id="coding-model">{{range .Models}}<option value="{{.}}"{{if eq . $.Model}} selected{{end}}>{{.}}</option>{{end}}</select>
-    </label>
+    </label>{{end}}
     <label title="How hard the engine thinks; default leaves it to the engine">Effort
         <select name="effort" id="coding-effort">{{range .Efforts}}<option value="{{.Value}}"{{if eq .Value $.Effort}} selected{{end}}>{{.Label}}</option>{{end}}</select>
     </label>
-    <input type="hidden" id="coding-model-was" name="model_was" value="{{.Model}}">
+    {{if not .OneModel}}<input type="hidden" id="coding-model-was" name="model_was" value="{{.Model}}">{{end}}
     <input type="hidden" id="coding-effort-was" name="effort_was" value="{{.Effort}}">
 </div>
 {{end}}

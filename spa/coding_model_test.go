@@ -136,3 +136,40 @@ func TestCodingSettings_RefusesWhatIsNotOnTheList(t *testing.T) {
 		t.Errorf("a refused form reached the service: %v", c)
 	}
 }
+
+// One model on the coder's list leaves nothing to choose: the page
+// names it as text, sends no model, and still offers the effort.
+func TestCodingPage_OneModelIsNamedNotOffered(t *testing.T) {
+	srv, f := codingServer(t, "")
+	withChoices(f)
+	for _, d := range f.tasks {
+		d.Choices.Models = []string{"coding-best"}
+	}
+	for _, slug := range []string{"fresh", "hub-tidy"} {
+		_, body := getBody(t, http.DefaultClient, srv.URL+"/project?slug="+slug)
+		if strings.Contains(body, `<select name="model"`) || strings.Contains(body, `name="model_was"`) {
+			t.Errorf("%s: a one-entry model list", slug)
+		}
+		mustContain(t, body,
+			`<span class="run-settings-model" title="The gateway model the next run uses; the coder's settings list no other">Model <code>coding-best</code></span>`,
+			`<select name="effort"`, `name="effort_was" value="high"`)
+	}
+	// The one entry isn't the task's model (the list changed since the
+	// task was proposed): the select stays, so the task can move to it.
+	f.tasks["fresh"].Task.Model = "coding-old"
+	_, body := getBody(t, http.DefaultClient, srv.URL+"/project?slug=fresh")
+	mustContain(t, body, `<select name="model"`, `name="model_was" value="coding-old"`)
+
+	// Saving with no model field sends the effort alone.
+	brief := "Add an Undo affordance after a card is collapsed."
+	srv, f = codingServer(t, "")
+	withChoices(f)
+	resp, _ := htmxPost(t, srv.URL+"/api/coding/request", url.Values{"slug": {"fresh"}, "prompt": {brief}, "prompt_was": {brief},
+		"effort": {"max"}, "effort_was": {"high"}})
+	if resp.StatusCode != 200 || strings.Join(f.called(), ",") != "/settings fresh" {
+		t.Fatalf("effort alone: %d %v", resp.StatusCode, f.called())
+	}
+	if sent := f.bodies[len(f.bodies)-1]; sent["model"] != nil || sent["effort"] != "max" {
+		t.Errorf("sent %v", sent)
+	}
+}
