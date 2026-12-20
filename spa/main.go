@@ -219,9 +219,12 @@ type app struct {
 	runner *runner.Client
 	// coder is scheff-coder's client with the dashboard's token (C3a);
 	// nil when CODER_DASHBOARD_TOKEN isn't set. coderRepos are the
-	// allowlist's names for the New coding task form.
+	// allowlist's names from the deploy, the New coding task form's
+	// fallback when the service doesn't answer; catalog is what the
+	// service says (the allowlist, the stacks, new projects; C7).
 	coder      *coder.Client
 	coderRepos []string
+	catalog    codingCatalog
 	// reader asks scheff-reader what to read next, with the picks token
 	// (reading_picks.go); nil when READER_PICKS_TOKEN isn't set.
 	reader *reader.Client

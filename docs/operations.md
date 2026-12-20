@@ -585,6 +585,33 @@ If the service isn't up (`make coding-up`), the page says so and shows
 the vault's copy of the brief. Without `CODER_DASHBOARD_TOKEN` in
 `secrets.env` the page and the form are off.
 
+**A new project, on the dashboard.** *Projects → + New → New project*
+(scheff-coder 0.5.0 or later; the kind appears once the service
+answers, and says so when the maker App isn't set up:
+`make coder-maker-app ORG=…`, "The maker App" above). The form asks
+the repository's name (lower-case letters, digits and hyphens), one
+line on what it is, who it is for, its persona, the stack (Go, Node,
+Python, a static site) and what to leave alone. The dashboard fills
+`CLAUDE.md` from the answers as you type, your words in a fixed frame
+of headings with no model call, in a box you can edit; once edited it
+is yours until *Fill from the answers*. An optional first task is a
+title and a brief (20 to 4000 characters). **Create** sends the name,
+the one line, the stack and the guide to the service (`POST
+/projects`), which makes the repository private under
+`scheff_coder_new_repo_owner`, writes the README, `CLAUDE.md`, a
+`.gitignore` (with `.local/`), a Makefile whose `make check` passes
+and the stack's first files, protects `main` (pull requests only,
+administrators included), puts the repository on its own allowlist
+(`repos.json` on its data volume) and proposes the first task, which
+waits for Approve like any other. The answer lists every step as
+done, skipped, failed or pending. A step that fails stops there, with
+GitHub's words; Create again with the same name goes on from it, and
+nothing is ever deleted. A name that exists already and isn't the
+service's is refused. The new repository is in the coding task form's
+list at once: that list comes from the service (`GET /repos`, one
+reading kept half a minute), the deploy's `SCHEFF_CODER_REPOS`
+standing in when the service doesn't answer.
+
 **A task, from the server:** `make coder-task`. It asks for a title, opens your editor (`$VISUAL`,
 `$EDITOR`, nano or vi) for the request — what to change and how you'll
 know it's done, 20 to 4000 bytes — proposes it through the service
