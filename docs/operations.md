@@ -522,6 +522,10 @@ them. Setting it up, once:
    ```
 
    Optional: `scheff_coder_model` (`coding-best`),
+   `scheff_coder_models` (the aliases the coding page may switch a task
+   to, such as `[coding-best, coding-fast]`; unset offers only the
+   default) and `scheff_coder_effort` (a new task's effort, `low` to
+   `max`; unset leaves it to the engine), both scheff-coder 0.4.0;
    `scheff_coder_default_budget_usd` / `_budget_ceiling_usd` (5 / 10),
    `scheff_coder_default_time_limit_min` / `_max_time_limit_min`
    (60 / 120), `scheff_coder_max_runs` (1), `scheff_coder_max_turns`

@@ -105,7 +105,17 @@ type codingView struct {
 	Note                            string
 	Error                           string
 	FallbackHTML                    template.HTML
+	// The model and effort the next run uses, and what they may be set
+	// to; Tune when the page may change them (before approval or on the
+	// operator's turn, with a service that sends choices).
+	Model, Effort, ModelLine string
+	Models                   []string
+	Efforts                  []effortOption
+	Tune                     bool
 }
+
+// effortOption is one entry of the effort select: "" reads "default".
+type effortOption struct{ Value, Label string }
 
 // money writes a whole number of dollars without cents.
 func money(v float64) string {
@@ -255,7 +265,56 @@ func codingViewOf(d *coder.Detail, note string) codingView {
 	if v.Running {
 		v.Live = toCodingLive(t.Slug, t.CodingStatus, d.Live)
 	}
+	v.Model, v.Effort = t.Model, t.Effort
+	if v.Model != "" {
+		v.ModelLine = v.Model + " · effort " + effortLabel(v.Effort)
+	}
+	if d.Choices != nil && len(d.Choices.Models) > 0 && (v.Proposed || v.YourTurn) {
+		v.Tune, v.Models = true, d.Choices.Models
+		for _, e := range d.Choices.Efforts {
+			v.Efforts = append(v.Efforts, effortOption{Value: e, Label: effortLabel(e)})
+		}
+	}
 	return v
+}
+
+func effortLabel(e string) string {
+	if e == "" {
+		return "default"
+	}
+	return e
+}
+
+// codingModelRe and codingEfforts check a form's choice before it goes
+// to the service, which checks it against its own list as well.
+var (
+	codingModelRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$`)
+	codingEfforts = map[string]bool{"": true, "low": true, "medium": true, "high": true, "xhigh": true, "max": true}
+)
+
+// runSettingsFrom reads the form's model and effort and keeps only what
+// changed from the values the page was drawn with (model_was,
+// effort_was). A form without the selects changes nothing. The message
+// is for a refusal.
+func runSettingsFrom(r *http.Request) (coder.RunSettings, string) {
+	var rs coder.RunSettings
+	if vals, ok := r.PostForm["model"]; ok {
+		if m := strings.TrimSpace(vals[0]); m != r.PostFormValue("model_was") {
+			if !codingModelRe.MatchString(m) {
+				return rs, "Pick a model from the list."
+			}
+			rs.Model = &m
+		}
+	}
+	if vals, ok := r.PostForm["effort"]; ok {
+		if e := strings.TrimSpace(vals[0]); e != r.PostFormValue("effort_was") {
+			if !codingEfforts[e] {
+				return rs, "Pick an effort from the list."
+			}
+			rs.Effort = &e
+		}
+	}
+	return rs, ""
 }
 
 func codingErrText(err error) string {
@@ -409,7 +468,12 @@ func (a *app) handleCodingReply(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	if err := a.coder.Reply(ctx, slug, msg, budget); err != nil {
+	rs, bad := runSettingsFrom(r)
+	if bad != "" {
+		writeRowError(w, "coding-result", bad)
+		return
+	}
+	if err := a.coder.ReplyWith(ctx, slug, msg, budget, rs); err != nil {
 		writeRowError(w, "coding-result", codingErrText(err))
 		return
 	}
@@ -427,13 +491,24 @@ func (a *app) handleCodingApprove(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
+	rs, bad := runSettingsFrom(r)
+	if bad != "" {
+		writeRowError(w, "coding-result", bad+" Nothing was approved.")
+		return
+	}
 	prompt := strings.TrimSpace(r.PostFormValue("prompt"))
-	if prompt != "" && prompt != strings.TrimSpace(r.PostFormValue("prompt_was")) {
+	if prompt != "" && !sameBrief(prompt, r.PostFormValue("prompt_was")) {
 		if n := len(prompt); n < codingMinPrompt || n > codingMaxPrompt {
 			writeRowError(w, "coding-result", fmt.Sprintf("The brief is %d to %d characters; nothing was approved.", codingMinPrompt, codingMaxPrompt))
 			return
 		}
 		if err := a.coder.SetRequest(ctx, slug, prompt); err != nil {
+			writeRowError(w, "coding-result", codingErrText(err))
+			return
+		}
+	}
+	if !rs.Empty() {
+		if err := a.coder.SetSettings(ctx, slug, rs); err != nil {
 			writeRowError(w, "coding-result", codingErrText(err))
 			return
 		}
@@ -456,13 +531,37 @@ func (a *app) handleCodingRequest(w http.ResponseWriter, r *http.Request) {
 		writeRowError(w, "coding-result", fmt.Sprintf("The brief is %d to %d characters.", codingMinPrompt, codingMaxPrompt))
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-	defer cancel()
-	if err := a.coder.SetRequest(ctx, slug, prompt); err != nil {
-		writeRowError(w, "coding-result", codingErrText(err))
+	rs, bad := runSettingsFrom(r)
+	if bad != "" {
+		writeRowError(w, "coding-result", bad)
 		return
 	}
-	a.writeCodingTask(w, r, slug, "Brief saved.")
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	// A form drawn by this page says what the brief was; one without
+	// prompt_was always saves the brief.
+	_, drawn := r.PostForm["prompt_was"]
+	briefChanged := !drawn || !sameBrief(prompt, r.PostFormValue("prompt_was"))
+	if briefChanged {
+		if err := a.coder.SetRequest(ctx, slug, prompt); err != nil {
+			writeRowError(w, "coding-result", codingErrText(err))
+			return
+		}
+	}
+	if !rs.Empty() {
+		if err := a.coder.SetSettings(ctx, slug, rs); err != nil {
+			writeRowError(w, "coding-result", codingErrText(err))
+			return
+		}
+	}
+	note := "Saved."
+	if briefChanged && rs.Empty() {
+		note = "Brief saved."
+	}
+	if !briefChanged && rs.Empty() {
+		note = "Nothing changed."
+	}
+	a.writeCodingTask(w, r, slug, note)
 }
 
 // positive parses an optional form number: 0 when empty.
@@ -594,4 +693,11 @@ func (a *app) codingRoutes(mux *http.ServeMux) {
 	post("/api/coding/approve", a.handleCodingApprove)
 	post("/api/coding/stop", a.codingAction("stop", (*coder.Client).Stop, "Stopping. The run commits its work and comes back."))
 	post("/api/coding/close", a.codingAction("close", (*coder.Client).Close, "Closed. The branch and the pull request stay."))
+}
+
+// sameBrief says whether the brief in the box is the one the page drew,
+// ignoring the line endings a browser may rewrite.
+func sameBrief(now, was string) bool {
+	norm := func(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")) }
+	return norm(now) == norm(was)
 }

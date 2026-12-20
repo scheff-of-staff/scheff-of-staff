@@ -13,7 +13,13 @@
    only when set, so an older image pinned in settings still starts:
      scheff_coder_default_thread_budget_usd: 15   # "default_thread_budget_usd"
      scheff_coder_thread_budget_ceiling_usd: 40   # "thread_budget_ceiling_usd"
-     scheff_coder_max_auto_runs: 3                # "max_auto_runs" #}
+     scheff_coder_max_auto_runs: 3                # "max_auto_runs"
+   A task's model and effort (scheff-coder 0.4.0), also only when set:
+     scheff_coder_models: [coding-best, coding-fast]   # "models": the
+       gateway aliases the coding page may switch a task to; the default
+       model is always one. Add an alias in config/litellm/config.yaml first.
+     scheff_coder_effort: high   # "effort": a new task's (low, medium,
+       high, xhigh, max); unset leaves it to the engine #}
 {
   "repos": {{ (scheff_coder_repos | default([])) | to_json }},
   "model": {{ (scheff_coder_model | default('coding-best')) | to_json }},
@@ -33,6 +39,12 @@
 {%- endif %}
 {%- if scheff_coder_max_auto_runs is defined %},
   "max_auto_runs": {{ scheff_coder_max_auto_runs | int }}
+{%- endif %}
+{%- if scheff_coder_models is defined %},
+  "models": {{ scheff_coder_models | to_json }}
+{%- endif %}
+{%- if scheff_coder_effort is defined %},
+  "effort": {{ scheff_coder_effort | to_json }}
 {%- endif %}
 
 }

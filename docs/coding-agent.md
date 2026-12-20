@@ -576,8 +576,8 @@ scheff-reader @ main · build · 2 runs · $1.70 of $20 · last run 4m10s
 
 - **Header:** title, state badge (with **your turn** for the four
   states that wait on the operator), repository @ base, mode, runs,
-  spend against the thread's budget (the gateway's figure), the pull
-  request.
+  spend against the thread's budget (the gateway's figure), the model
+  and effort the next run uses, the pull request.
 - **Thread:** the conversation, oldest first. The first entry is the
   brief: editable only while `proposed`, in a plain text area saved
   through the service (`POST /request`), and read-only from approval on,
@@ -585,14 +585,28 @@ scheff-reader @ main · build · 2 runs · $1.70 of $20 · last run 4m10s
   ([Guides and prompt files](#guides-and-prompt-files-c5)) can fill it. Each run's answer is rendered
   with its outcome and marked as model output; beneath it, folded, the
   run's metadata: commits, files changed, the checks, spend, turns, the
-  tool calls it was refused, the reason it stopped.
+  model and effort it ran with, the tool calls it was refused, the
+  reason it stopped.
 - **The live run** (while `preparing`, `working` or `pushing`): an entry
   at the bottom with turns, spend and the checks so far, polled from
   `GET /tasks/{slug}` every few seconds. Metadata only, never the
   transcript.
-- **Reply** (in your turn): the message, the mode for the next run, and
-  the thread's budget, which can be raised up to the ceiling. **Send**
-  posts to `POST /reply`.
+- **Reply** (in your turn): the message, the mode for the next run, the
+  model and effort for the next run, and the thread's budget, which can
+  be raised up to the ceiling. **Send** posts to `POST /reply`; a model
+  or effort is sent only when changed.
+- **Model and effort** (scheff-coder 0.4.0): while `proposed`, beside
+  the brief (saved with **Save**, or by **Approve** before it approves),
+  and in your turn, beside the reply. The models are the settings'
+  `models` list (gateway aliases; the default `model` is always one);
+  the efforts are the engine's levels, `low` to `max`, and *default*,
+  which leaves it to the engine and sends nothing. Never while a run is
+  queued or on: a run keeps what it started with. The engine gets the
+  effort by environment (`CLAUDE_CODE_EFFORT_LEVEL`, with
+  `CLAUDE_CODE_ALWAYS_ENABLE_EFFORT=1` since the model is an alias it
+  does not recognise); an engine too old for it ignores it. Whether a
+  given provider model honours an effort is the gateway's and the
+  provider's business; the run's entry records what was asked.
 - **Actions:** **Approve** (with confirmation) while `proposed`;
   **Stop** while a run works (`POST /stop`); **Close** in your turn
   (`POST /close`).
@@ -878,6 +892,7 @@ files) weakens every later run if it is wrong. So:
 | `GET /tasks` | dashboard token | every coding project with its state (for the dashboard's lists) |
 | `GET /tasks/{slug}` | dashboard token | one project's state, spend, turns, refused tool calls and checks: the Run tab (C2) |
 | `POST /request` `{"slug","prompt"}` | dashboard token | replaces the brief while `proposed` (409 otherwise) (C2) |
+| `POST /settings` `{"slug","model"?,"effort"?}` | dashboard token | the next run's model (from the settings' `models`) and effort, while `proposed` or in your turn (409 otherwise); `POST /reply` takes the same two (scheff-coder 0.4.0) |
 | `POST /stop` `{"slug"}` | dashboard token | stops a working run; it ends `blocked` with what it has, reason `stopped` (new in C2) |
 | `POST /reply` `{"slug","message","mode"?,"thread_budget_usd"?}` | dashboard token | in your turn: adds the message to the thread and queues the next run; a switch from `plan` to `build` goes back to `proposed` instead; 409 in any other state (C3) |
 | `POST /close` `{"slug"}` | dashboard token | your turn → `done` (C3) |

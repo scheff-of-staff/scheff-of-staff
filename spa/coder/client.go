@@ -44,6 +44,10 @@ type Task struct {
 	Head            string  `json:"head"`
 	YourTurn        bool    `json:"your_turn"`
 	YourTurnSince   string  `json:"your_turn_since"`
+	// What the next run uses: a gateway alias and the engine's effort
+	// ("" for its default). Empty from a service older than 0.4.0.
+	Model  string `json:"model"`
+	Effort string `json:"effort"`
 }
 
 // Entry is one entry of a task's thread: the brief, an operator's
@@ -75,11 +79,14 @@ type Live struct {
 // Detail is GET /tasks/{slug}: the row, the brief, the thread and, while
 // a run works, its live numbers.
 type Detail struct {
-	Task     Task    `json:"task"`
-	Request  string  `json:"request"`
-	YourTurn bool    `json:"your_turn"`
-	Thread   []Entry `json:"thread"`
-	Live     *Live   `json:"live"`
+	Task Task `json:"task"`
+	// Choices are what the model and effort may be set to; nil from a
+	// service older than 0.4.0, which cannot change them.
+	Choices  *Choices `json:"choices"`
+	Request  string   `json:"request"`
+	YourTurn bool     `json:"your_turn"`
+	Thread   []Entry  `json:"thread"`
+	Live     *Live    `json:"live"`
 }
 
 // Proposal is a new task, as POST /propose takes it. Zero values are
@@ -212,6 +219,39 @@ func (c *Client) Close(ctx context.Context, slug string) error {
 // Stop asks the sandbox to stop a working run.
 func (c *Client) Stop(ctx context.Context, slug string) error { return c.slugOnly(ctx, "/stop", slug) }
 
+// Choices are the models (gateway aliases) and efforts a task may use.
+type Choices struct {
+	Models  []string `json:"models"`
+	Efforts []string `json:"efforts"`
+}
+
+// RunSettings changes the model, the effort or both for the next run;
+// nil leaves one as it is.
+type RunSettings struct {
+	Model  *string
+	Effort *string
+}
+
+// Empty says whether there is nothing to change.
+func (rs RunSettings) Empty() bool { return rs.Model == nil && rs.Effort == nil }
+
+func (rs RunSettings) into(body map[string]any) {
+	if rs.Model != nil {
+		body["model"] = *rs.Model
+	}
+	if rs.Effort != nil {
+		body["effort"] = *rs.Effort
+	}
+}
+
+// SetSettings sets the next run's model and effort, before approval or
+// on the operator's turn.
+func (c *Client) SetSettings(ctx context.Context, slug string, rs RunSettings) error {
+	body := map[string]any{"slug": slug}
+	rs.into(body)
+	return c.do(ctx, http.MethodPost, "/settings", body, nil)
+}
+
 // SetRequest replaces a proposed task's brief.
 func (c *Client) SetRequest(ctx context.Context, slug, prompt string) error {
 	return c.do(ctx, http.MethodPost, "/request", map[string]string{"slug": slug, "prompt": prompt}, nil)
@@ -220,9 +260,15 @@ func (c *Client) SetRequest(ctx context.Context, slug, prompt string) error {
 // Reply is the operator's message on their turn; threadBudget, when
 // above zero, sets the thread's budget too.
 func (c *Client) Reply(ctx context.Context, slug, message string, threadBudget float64) error {
+	return c.ReplyWith(ctx, slug, message, threadBudget, RunSettings{})
+}
+
+// ReplyWith is Reply that also changes the next run's model or effort.
+func (c *Client) ReplyWith(ctx context.Context, slug, message string, threadBudget float64, rs RunSettings) error {
 	body := map[string]any{"slug": slug, "message": message}
 	if threadBudget > 0 {
 		body["thread_budget_usd"] = threadBudget
 	}
+	rs.into(body)
 	return c.do(ctx, http.MethodPost, "/reply", body, nil)
 }
