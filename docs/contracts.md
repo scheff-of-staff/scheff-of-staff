@@ -202,7 +202,7 @@ reference deployment) by **alias**, never by concrete model:
 |---|---|
 | `research-utility` | cheap extraction, scoring, query planning, story extraction |
 | `claude-best` (default research / validate / report model) | synthesis, validation, reporting |
-| `coding-best`, `coding-fast` | the coding engine's work, and its small model for its own housekeeping; each coding run's virtual key is bound to these |
+| `coding-fast`, `coding-best`, `coding-deep`, `coding-prototype` | the coding engine's work, on the tier a task chooses (`coding-best` by default): Haiku 5.5, Sonnet 5.5, Opus 5.5, Fable 5.2; `coding-fast` is also the engine's small model for its own housekeeping; each coding run's virtual key is bound to the alias it runs on |
 
 Costs are read from `x-litellm-response-cost` when present.
 
