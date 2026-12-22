@@ -15,7 +15,8 @@ tests pin the wiring that makes that true:
 - the package is told the same gateway and subnet compose gives the
   network, and the login from the deploy's settings;
 - the login is a setting, never a value in a tracked file, and only
-  these two services get it.
+  these two services and the dashboard get it (the dashboard's wiring:
+  test_dashboard_sign_in_wiring.py).
 """
 from __future__ import annotations
 
@@ -98,9 +99,9 @@ def test_the_package_is_told_what_compose_built(compose_doc: dict[str, Any]) -> 
         assert env[f"{prefix}_TAILNET_LOGIN"] == "${" + LOGIN + ":-}", "unset leaves the tailnet sign-in off"
 
 
-def test_only_the_two_packages_get_the_login(compose_doc: dict[str, Any]) -> None:
+def test_only_the_signed_in_services_get_the_login(compose_doc: dict[str, Any]) -> None:
     for name, svc in compose_doc["services"].items():
-        if name in PACKAGES:
+        if name in PACKAGES or name == "spa":
             continue
         env = _env(svc)
         assert not any(LOGIN in v for v in env.values()), f"{name} gets the operator's login"
