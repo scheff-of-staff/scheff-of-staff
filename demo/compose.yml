@@ -129,6 +129,9 @@ services:
       SCHEFF_READER_API_URL: "http://scheff-reader:8446"
       READER_PICKS_TOKEN: ${READER_PICKS_TOKEN}
       SCHEFF_OPENWEBUI_URL: ""
+      # Sign-in off: the demo has no Tailscale Serve in front to name the
+      # visitor, it holds made-up data, and it listens on loopback only.
+      SCHEFF_SIGN_IN: "off"
     volumes:
       - ./run/vault/ScheffVault:/vault/ScheffVault:ro
     healthcheck:
