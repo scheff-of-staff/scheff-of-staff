@@ -860,10 +860,11 @@ they are (contents and pull requests).
   adds a delete or a settings call fails CI.
 - The coding App must reach the new repository: an installation on
   all of the organisation's repositories does (the organisation holds
-  only the coder's projects), or the maker adds it to a selected-only
-  installation. *Open, to check when C7 starts:* whether GitHub adds a
-  repository an App creates to that App's own selected-only
-  installation, and which of the two the operator wants.
+  only the coder's projects). *Decided when C7 started (2026-12-20):*
+  both Apps are installed on **all repositories** of that
+  organisation; the service checks the coding App has an installation
+  for the organisation before it creates anything (`reach`, the first
+  step), and never edits an installation's repository list.
 
 ## The agent on its own code
 

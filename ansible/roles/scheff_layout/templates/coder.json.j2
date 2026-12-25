@@ -19,7 +19,11 @@
        gateway aliases the coding page may switch a task to; the default
        model is always one. Add an alias in config/litellm/config.yaml first.
      scheff_coder_effort: high   # "effort": a new task's (low, medium,
-       high, xhigh, max); unset leaves it to the engine #}
+       high, xhigh, max); unset leaves it to the engine
+   New projects (scheff-coder 0.5.0), also only when set; `make
+   coder-maker-app ORG=…` writes it:
+     scheff_coder_new_repo_owner: your-org   # "new_repo_owner": the
+       organisation every new project is created in #}
 {
   "repos": {{ (scheff_coder_repos | default([])) | to_json }},
   "model": {{ (scheff_coder_model | default('coding-best')) | to_json }},
@@ -45,6 +49,9 @@
 {%- endif %}
 {%- if scheff_coder_effort is defined %},
   "effort": {{ scheff_coder_effort | to_json }}
+{%- endif %}
+{%- if scheff_coder_new_repo_owner is defined %},
+  "new_repo_owner": {{ scheff_coder_new_repo_owner | to_json }}
 {%- endif %}
 
 }
