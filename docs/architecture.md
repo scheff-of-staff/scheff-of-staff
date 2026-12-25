@@ -50,7 +50,7 @@ flowchart TD
 | Service | Responsibility | Network | Persistence |
 |---|---|---|---|
 | Tailscale Serve | TLS termination (Tailscale-issued certs) and proxy to loopback-bound services (replaced Caddy) | host | none |
-| Scheff SPA | Dashboard, inbox, projects (status, rename; bodies link to the writer), research reports; `/reading` redirects to the reader, and the reading strip shows the queue's picks, which the reader hands out; vault read-only, writes via n8n webhooks | `scheff-net` + `127.0.0.1:8444` | none (reads vault) |
+| Scheff SPA | Dashboard, inbox, projects (status, rename; bodies link to the writer), research reports; `/reading` redirects to the reader, and the reading strip shows the queue's picks, which the reader hands out; vault read-only, writes via n8n webhooks; opens only for the operator's tailnet login | `scheff-net` + `scheff-spa-front` (Serve's path) + `127.0.0.1:8444` | none (reads vault) |
 | scheff-runner | Research orchestration; writes only `04_Projects/<slug>.md` + its `research/` subtree | `scheff-net`, `research` profile | vault |
 | scheff-reader | Reading list (queue, saved library, interests manager, the gather, started by n8n's 06:30 schedule, newsletters from intake); writes only `07_Reading/` and, on an operator action, `06_Reference/interests.md` | `scheff-net` + `scheff-reader-front` (Serve's path) + `127.0.0.1:8446`, `reader` profile | vault |
 | scheff-writer | Writing surface (editor, Transform, chat, revisions, sources by URL via forager / pasted text / PDF upload); writes only a project's body, `revisions/`, `sources/`, `attachments/` and `chat.md` | `scheff-net` + `scheff-writer-front` (Serve's path) + `127.0.0.1:8445`, `writer` profile | vault |

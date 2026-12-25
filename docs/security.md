@@ -26,6 +26,7 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
 - Open WebUI: signup disabled, admin = the operator.
 - n8n: built-in auth; reachable only behind Caddy on Tailscale.
 - Cockpit: PAM via the operator system user (`scheff_user` in the deploy's settings); bound to `tailscale0`.
+- Dashboard: the operator's tailnet login through Tailscale Serve, and nothing else (*Dashboard sign-in* below).
 
 ### Secrets
 - No plaintext secret is stored on the controller or in git (the controller keeps only encrypted copies: `secrets-backup/`, and the retired vault after `make secrets-switch`). The deploy's settings
@@ -203,6 +204,45 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
   the reader's own address, and shows the reader's text escaped: item
   titles and summaries come from the web.
 
+### Dashboard sign-in
+
+The dashboard used to have no sign-in of its own: anyone who reached
+its address on the tailnet could use every page and action, including
+research and the brief (which spend) and coding replies.
+
+- **The operator's login, or nothing.** Every page and action needs the
+  operator's tailnet login, believed only on Serve's path, as for the
+  reader and writer below: the dashboard has its own front network
+  (`scheff-spa-front`, a fixed /29 only it joins, highest
+  `gw_priority`). It has no token to fall back to. Anyone else gets a
+  403 page that says why (no login set, not through Serve, no login
+  sent, someone else) and never whose login it wanted; an htmx request
+  is told to reload so that page shows.
+- **Denied by default.** With `scheff_operator_tailnet_login` unset the
+  dashboard turns everyone away. `scheff_dashboard_sign_in: false`
+  (`SCHEFF_SIGN_IN=off`) lets anyone who reaches it in: a rollback
+  switch, logged as a warning at every start. The demo uses it: it has
+  no Serve in front, listens on loopback and holds made-up data. Only a
+  plain false turns it off; a typo keeps the sign-in.
+- **Open without sign-in:** the container's health check (`/healthz`)
+  and the static files (`/static/`, the favicon), reads only, on clean
+  paths only. They are in the public repo already.
+- **No cross-site writes, anywhere.** The login is ambient: the browser
+  sends it with requests another site starts, and Serve names the
+  operator on those too. So every write passes Go's
+  `CrossOriginProtection`, with sign-in on or off. The coding page's
+  writes always did. The other ten (capture and its updates, project
+  status and rename, new research, answers to the researcher, the brief
+  refresh, search and the re-index) used to accept a post that another
+  site made through the operator's browser.
+- **Logs:** one line per turned-away request (`signin: turned away`),
+  with the method, the path's first two segments, the reason, the
+  browser's `Sec-Fetch-Site` and the kind of device. Never the login.
+- **Accepted:** as for the reader and writer, a process on the host can
+  reach the published port and set the header (the host is the admin
+  boundary), and a device signed in to the operator's tailnet opens the
+  dashboard with no further step.
+
 ### Tailnet sign-in (reader and writer)
 
 Off unless `scheff_operator_tailnet_login` is set. Then the reader
@@ -337,6 +377,22 @@ the egress proxy.
   the service mints them only for repositories in the allowlist, on the
   installation settings name for each owner
   (`scheff_coder_github_installations`).
+- **A second App for new projects (C7, scheff-coder 0.5.0).**
+  Creating a repository needs GitHub's *Administration* permission,
+  which also covers deleting one and changing its settings; there is no
+  create-only permission. So it belongs to a second App, the maker,
+  private to the one organisation new projects are created in
+  (`scheff_coder_new_repo_owner`), and the coding App that runs the
+  engine's output never holds it (the service refuses to start when
+  both ids name one App). Its key (`CODER_MAKER_APP_KEY`) stays in the
+  service, is used by `POST /projects` alone, never by a run, and
+  mints a token per step with that step's permission only, scoped to
+  the one repository once it exists. The code calls no GitHub route
+  that deletes anything; a test pins the routes it may call. The
+  repositories it created are the allowlist's second source
+  (`repos.json`), written by that code path only, on a volume of the
+  service's own (`data/coder-service`) that the sandbox never mounts:
+  model-written code cannot widen the allowlist.
 - **Nothing starts without approval.** A proposal (the dashboard's
   form, `make coder-task` or a vault file) is `proposed`; only
   `approved` runs, and the approval is the operator's: Approve on the
@@ -410,7 +466,10 @@ A separate stack for trying Scheff on fictional data
 - **Credentials:** none are real. `scripts/demo.py` generates random
   tokens into `demo/.env` (mode 0600, gitignored, never printed).
 - **Logins:** the writer and reader skip their login page
-  (`*_ALLOW_NO_AUTH=1`); their APIs still require tokens.
+  (`*_ALLOW_NO_AUTH=1`); their APIs still require tokens. The
+  dashboard runs with sign-in off (`SCHEFF_SIGN_IN=off`): there is no
+  Tailscale Serve in front of it to name anyone. Writes still refuse
+  other sites.
 - **Users:** containers that write the vault run as the invoking user.
 - **Left out:** no Gmail, no Open WebUI and no web fetching (forager is
   absent), so the demo can't reach or leak anything beyond the

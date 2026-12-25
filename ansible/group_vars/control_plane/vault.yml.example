@@ -123,6 +123,9 @@ vault_coder_token: "change-me"
 vault_coder_dashboard_token: "change-me"
 vault_coder_sandbox_token: "change-me"
 vault_coder_github_app_key: ""
+# The maker App's key (New project, scheff-coder 0.5.0): `make
+# coder-maker-app ORG=…` stores it; empty keeps new projects off.
+vault_coder_maker_app_key: ""
 
 # ─── LLM provider keys (OpenAI and Anthropic live in LiteLLM since S2d) ─
 vault_huggingface_api_key: ""
