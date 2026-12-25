@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Not signed in · Scheff of Staff</title>
+    <link rel="icon" href="/static/favicon.png">
+    <link rel="stylesheet" href="/static/tokens.css">
+    <style>
+        body {
+            font-family: var(--font-sans);
+            background: var(--color-page-bg);
+            color: var(--color-text-main);
+            margin: 0;
+            min-height: 100vh;
+            line-height: 1.55;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: var(--space-6);
+            box-sizing: border-box;
+        }
+        main.signed-out {
+            max-width: 32rem;
+            background: var(--color-card-bg);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-md);
+            box-shadow: var(--shadow-card);
+            padding: var(--space-8);
+        }
+        main.signed-out h1 {
+            font-size: 1.5rem;
+            line-height: 1.25;
+            font-weight: var(--font-weight-heading);
+            margin: 0 0 var(--space-3);
+        }
+        main.signed-out p { margin: 0; }
+        main.signed-out code { font-family: var(--font-mono); overflow-wrap: anywhere; }
+        @media (max-width: 600px) {
+            body { padding: var(--space-4); }
+            main.signed-out { padding: var(--space-6); }
+        }
+    </style>
+    <link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+<main class="signed-out">
+{{- if eq .Reason "no-login-set"}}
+    <h1>This dashboard has no sign-in yet.</h1>
+    <p>It opens only for its operator's tailnet login, and none is set. Put yours in <code>settings.yml</code> as <code>scheff_operator_tailnet_login</code>, then deploy.</p>
+{{- else if eq .Reason "not-via-serve"}}
+    <h1>Open the dashboard at its tailnet address.</h1>
+    <p>It opens only through Tailscale Serve, at its https address on your tailnet, not by any other route to the server.</p>
+{{- else if eq .Reason "no-login"}}
+    <h1>Your tailnet didn't say who you are.</h1>
+    <p>Tailscale names the person only on their own devices. A tagged or shared device can't open the dashboard; use one of yours.</p>
+{{- else}}
+    <h1>This dashboard opens only for its operator.</h1>
+    <p>You're signed in to the tailnet as someone else.</p>
+{{- end}}
+</main>
+</body>
+</html>

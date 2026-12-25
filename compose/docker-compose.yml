@@ -17,12 +17,20 @@ networks:
   scheff-net:
     driver: bridge
     name: scheff-net
-  # The reader's and writer's front networks (docs/security.md, "Tailnet
-  # sign-in"). Tailscale Serve reaches each package through its own
-  # bridge, so the tailnet login Serve adds is believed only on that
-  # path: from the gateway (the host), arriving on this subnet. Nothing
-  # else joins: a container on the same bridge could answer for the
-  # gateway. The subnets can be moved if they clash with the host's.
+  # The dashboard's, reader's and writer's front networks
+  # (docs/security.md, "Tailnet sign-in"). Tailscale Serve reaches each
+  # through its own bridge, so the tailnet login Serve adds is believed
+  # only on that path: from the gateway (the host), arriving on this
+  # subnet. Nothing else joins: a container on the same bridge could
+  # answer for the gateway. The subnets can be moved if they clash with
+  # the host's.
+  spa-front:
+    driver: bridge
+    name: scheff-spa-front
+    ipam:
+      config:
+        - subnet: ${SPA_FRONT_SUBNET:-172.30.244.0/29}
+          gateway: ${SPA_FRONT_GATEWAY:-172.30.244.1}
   reader-front:
     driver: bridge
     name: scheff-reader-front
@@ -381,13 +389,27 @@ services:
       # Scheff site nav gets a "Chat ↗" link. Empty string hides the
       # link entirely — no fallback, no guess.
       SCHEFF_OPENWEBUI_URL: ${SCHEFF_OPENWEBUI_URL:-}
+      # Sign-in (docs/security.md, "Dashboard sign-in"): every page and
+      # action needs the operator's tailnet login, believed only on
+      # Serve's path through spa-front. With no login set the dashboard
+      # turns everyone away and says how to set one. SCHEFF_SIGN_IN=off
+      # (settings: scheff_dashboard_sign_in: false) lets anyone who
+      # reaches it in: a rollback switch, logged at start.
+      SCHEFF_SIGN_IN: ${SCHEFF_SIGN_IN:-tailnet}
+      SCHEFF_TAILNET_LOGIN: ${OPERATOR_TAILNET_LOGIN:-}
+      SCHEFF_TAILNET_PROXY: ${SPA_FRONT_GATEWAY:-172.30.244.1}
+      SCHEFF_TAILNET_NETWORK: ${SPA_FRONT_SUBNET:-172.30.244.0/29}
     volumes:
       # Read-only mount: the SPA renders vault content but never writes
       # directly — writes go through the n8n webhooks above, which
       # then produce vault files via their existing pipelines.
       - ../vault/ScheffVault:/vault/ScheffVault:ro
+    # The published port lands on the front network (highest
+    # gw_priority); the stack is reached on scheff-net.
     networks:
-      - scheff-net
+      spa-front:
+        gw_priority: 1
+      scheff-net: {}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8444/healthz"]
       interval: 30s

@@ -80,10 +80,10 @@ for a fresh brief, or polish the draft in the writer.
 
 - **Only your machine can reach the demo.** Every port is bound to
   `127.0.0.1`.
-- **No logins on the writer and reader pages.** The dashboard has none
-  either, as in the real setup. In the real setup, Tailscale guards the
-  dashboard and the writer and reader ask for a login. Their APIs still
-  require their tokens.
+- **No logins.** The writer and reader skip their login page, and the
+  dashboard runs with sign-in off, since no Tailscale Serve is there to
+  say who you are. In the real setup, all three check who you are. The
+  writer's and reader's APIs still require their tokens.
 - **Containers that write the vault run as your user,** not as root.
 - **No real credentials.** The model key is a random demo token, and the
   stub makes no outbound calls.
