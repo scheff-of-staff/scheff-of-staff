@@ -34,6 +34,7 @@ import (
 	"github.com/scheff-of-staff/scheff-of-staff/spa/reader"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/render"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/runner"
+	"github.com/scheff-of-staff/scheff-of-staff/spa/signin"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/vault"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/webhook"
 )
@@ -171,11 +172,30 @@ func main() {
 	} else {
 		log.Print("warn: READER_PICKS_TOKEN not set; the dashboard's reading strip shows saved items, not the queue's picks")
 	}
-	mux := app.routes()
+	// Sign-in (package signin): every page and action needs the
+	// operator's tailnet login, believed only on Serve's path through
+	// the dashboard's front network. A bad setting stops the start.
+	gate, err := signin.New(signin.Config{
+		Mode:    os.Getenv("SCHEFF_SIGN_IN"),
+		Login:   os.Getenv("SCHEFF_TAILNET_LOGIN"),
+		Proxy:   os.Getenv("SCHEFF_TAILNET_PROXY"),
+		Network: os.Getenv("SCHEFF_TAILNET_NETWORK"),
+	}, app.refuse)
+	if err != nil {
+		log.Fatalf("sign-in: %v", err)
+	}
+	switch {
+	case gate.Off():
+		log.Print("WARNING: sign-in is off (SCHEFF_SIGN_IN=off): anyone who reaches the dashboard can use it")
+	case !gate.Configured():
+		log.Print("warn: SCHEFF_TAILNET_LOGIN not set; the dashboard turns everyone away until it is (settings: scheff_operator_tailnet_login)")
+	default:
+		log.Print("sign-in: the operator's tailnet login, through Tailscale Serve")
+	}
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           mux,
+		Handler:           app.handler(gate),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}

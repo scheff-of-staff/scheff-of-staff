@@ -102,7 +102,12 @@ make settings-init
 It asks for your sudo user, timezone, tailnet, host name (the
 `<your-host-name>` above) and SSH public key, checks each, and writes
 `ansible/group_vars/control_plane/settings.yml` (gitignored, since it
-names your machines). No secrets go there. Then provision:
+names your machines). No secrets go there. Add your tailnet login to
+the same file, as the Tailscale admin console shows it under Users:
+`scheff_operator_tailnet_login: "you@example.com"`. The dashboard opens
+only for that login, through Tailscale Serve, and turns everyone away
+until it is set ([security](docs/security.md), *Dashboard sign-in*).
+Then provision:
 
 ```bash
 make deploy
@@ -347,7 +352,7 @@ The stack is reachable only over Tailscale. No public ingress. URLs use the host
 |---|---|
 | `https://<host>.<tailnet>.ts.net/` | Open WebUI |
 | `https://<host>.<tailnet>.ts.net:8443/` | n8n |
-| `https://<host>.<tailnet>.ts.net:8444/` | Scheff SPA |
+| `https://<host>.<tailnet>.ts.net:8444/` | Scheff SPA, the dashboard (opens only for your tailnet login, `scheff_operator_tailnet_login`) |
 | `https://<host>.<tailnet>.ts.net:8445/` | scheff-writer (when `make writer-up` has run; token sign-in, or your tailnet login with `scheff_operator_tailnet_login` set). JSON API under `/api/v1/` with the API token |
 | `https://<host>.<tailnet>.ts.net:8446/` | scheff-reader (when `make reader-up` has run; token sign-in, or your tailnet login with `scheff_operator_tailnet_login` set) |
 | `https://<host>.<tailnet>.ts.net:8448/ui` | LiteLLM admin UI. First sign-in: user `admin`, password `make secrets-copy NAME=LITELLM_UI_PASSWORD`; then make your own admin account and turn that off ([operations](docs/operations.md#litellms-admin-ui-and-provider-credentials)) |

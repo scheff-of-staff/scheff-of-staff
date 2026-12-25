@@ -172,8 +172,36 @@ sent none (a tagged device). The login itself is never logged.
 If the front subnets clash with a network of the host's, move them
 with `READER_FRONT_SUBNET`/`READER_FRONT_GATEWAY` and
 `WRITER_FRONT_SUBNET`/`WRITER_FRONT_GATEWAY` in `.env` (a /29 each;
-the gateway inside it). To turn the tailnet sign-in off, remove the
-setting and deploy.
+the gateway inside it). Removing the setting turns their tailnet
+sign-in off, and locks the dashboard (below).
+
+## The dashboard opens only for your tailnet login
+
+The dashboard has no token: the same `scheff_operator_tailnet_login`
+is its only way in, through Tailscale Serve, on any of your own
+devices. `make deploy` moves it onto its own small network
+(`scheff-spa-front`), which is how it knows a request came through
+Serve. Without the setting it turns everyone away.
+
+Turned away? The page says why, and `make logs` on the server shows a
+`scheff-spa` line starting `signin: turned away`, with the reason:
+
+- `no-login-set`: the setting is missing. Add it and `make deploy`.
+- `not-via-serve`: the request didn't come through Serve's front
+  network. Open the dashboard at its `https://` tailnet address; if you
+  did, the network didn't land (see [runbook](runbook.md#scheff-spa)).
+- `no-login`: Serve named nobody (a tagged or shared device).
+- `other-login`: the login in settings differs from the one Serve sent.
+  Use it exactly as the Tailscale admin console shows it under Users.
+
+If its subnet clashes with a network of the host's, move it with
+`SPA_FRONT_SUBNET`/`SPA_FRONT_GATEWAY` in `.env`, as for the reader
+and writer.
+
+To roll back, set `scheff_dashboard_sign_in: false` in `settings.yml`
+and `make deploy`: anyone who reaches the dashboard gets in again. It
+logs a warning at every start while sign-in is off. Remove the line
+and deploy to turn the sign-in back on.
 
 ## Is everything running what's pinned?
 
