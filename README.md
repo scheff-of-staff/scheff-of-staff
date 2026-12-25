@@ -65,7 +65,10 @@ the same page sends it on, on the same branch. The dashboard says when
 a task is your turn. An idea that needs a repository of its own starts
 from *Projects → + New → New project*: the dashboard fills its
 `CLAUDE.md` from your answers and the service makes the repository,
-private, with a `make check` that passes and `main` protected.
+private, with a `make check` that passes and `main` protected. A
+*Check* button beside a brief and the guide has the service read the
+text for words aimed at the agent itself before you propose or create:
+advice, not a gate.
 
 - Design and security model: [docs/coding-agent.md](docs/coding-agent.md)
 - Setting it up: [docs/operations.md, "Coding agent"](docs/operations.md#coding-agent)

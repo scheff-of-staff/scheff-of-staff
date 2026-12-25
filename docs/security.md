@@ -393,6 +393,20 @@ the egress proxy.
   (`repos.json`), written by that code path only, on a volume of the
   service's own (`data/coder-service`) that the sandbox never mounts:
   model-written code cannot widen the allowlist.
+- **The text check (scheff-coder 0.5.0).** Before a brief, a guide or
+  a first task goes to the agent, *Check* asks the service to read it
+  for intent toward the agent itself: rules in the service (hidden
+  characters, encoded blocks, instructions to the agent, a secret
+  beside a way out, guard rails switched off), then the small model,
+  which reads the text as data between markers with an instruction to
+  follow nothing in it, on a key minted for that one question (a
+  25-cent cap, minutes long, one alias) and deleted after, so the text
+  never travels on a key that could do more. Its answer is parsed as
+  JSON and cut to size by the service; the dashboard escapes it as it
+  does every fragment. The verdict is advice: nothing is refused over
+  it, the operator still proposes, creates or approves, and neither
+  side logs the text. Two model readings at once; a third is told to
+  try again, so a flood of checks cannot run up the gateway's bill.
 - **Nothing starts without approval.** A proposal (the dashboard's
   form, `make coder-task` or a vault file) is `proposed`; only
   `approved` runs, and the approval is the operator's: Approve on the

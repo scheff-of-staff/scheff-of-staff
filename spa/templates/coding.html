@@ -307,12 +307,21 @@
     {{if .Note}}<p class="coding-note" role="status">{{.Note}}</p>{{end}}
 
     {{if .Proposed}}
-    <form class="coding-form" hx-post="/api/coding/request" hx-target="#coding-task" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <form class="coding-form" hx-post="/api/coding/request" hx-target="#coding-task" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
         <input type="hidden" name="slug" value="{{.Slug}}">
         <input type="hidden" name="prompt_was" value="{{.Brief}}">
         <label class="field" for="coding-brief">Brief</label>
         <textarea id="coding-brief" name="prompt" required minlength="20" maxlength="4000" rows="8">{{.Brief}}</textarea>
         <p class="coding-hint">You can change it until you approve it. From then on it is the record of what ran.</p>
+        {{/* The text check: the brief alone goes; the answer lands under it.
+             No hx-on here: this page's CSP allows no inline script. */}}
+        <div class="cc-row">
+            <button type="button" class="secondary cc-button" hx-post="/api/coding/check" hx-include="#coding-brief" hx-vals='{"field":"prompt"}'
+                    hx-target="#coding-brief-check" hx-swap="innerHTML" hx-indicator="closest .cc-row" hx-disabled-elt="this">Check the brief</button>
+            <span class="htmx-indicator">Reading it…</span>
+            <span class="cc-hint">Looks for words aimed at the agent, not at whether the idea is good.</span>
+        </div>
+        <div id="coding-brief-check" class="coding-check" aria-live="polite"></div>
         {{if .Tune}}{{template "coding-run-settings" .}}{{end}}
         <div class="coding-actions"><button type="submit" class="secondary">{{if .Tune}}Save{{else}}Save the brief{{end}}</button></div>
     </form>
@@ -430,4 +439,22 @@
         {{end}}
     </div>
 </li>
+{{end}}
+
+{{/* The text check's answer (POST /api/coding/check), under the box it
+     read: the verdict, the model's one line, each finding with its
+     line and quote, who read it. Every word of it is the service's or
+     the model's, escaped here as text. Shared by the Projects page's
+     forms and this page (one template set). */}}
+{{define "coding-check"}}
+<div class="coding-check-report verdict-{{.Verdict}}" role="status">
+    <p class="cc-head"><span class="cc-verdict">{{.Headline}}</span>{{if .Summary}} <span class="cc-summary">{{.Summary}}</span>{{end}}</p>
+    {{if .Findings}}
+    <ul class="cc-findings">
+        {{range .Findings}}<li{{if .Model}} class="model"{{end}}><span class="cc-label">{{.Label}}{{if .Line}}, line {{.Line}}{{end}}</span>{{if .Quote}} <span class="cc-quote">{{.Quote}}</span>{{end}}{{if .Why}} <span class="cc-why">{{.Why}}</span>{{end}}</li>
+        {{end}}
+    </ul>
+    {{end}}
+    <p class="cc-foot">{{if .Model}}{{.Model}} {{else if .ModelOff}}{{.ModelOff}} {{end}}{{.Advisory}}</p>
+</div>
 {{end}}

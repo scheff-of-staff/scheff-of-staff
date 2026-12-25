@@ -23,7 +23,11 @@
    New projects (scheff-coder 0.5.0), also only when set; `make
    coder-maker-app ORG=…` writes it:
      scheff_coder_new_repo_owner: your-org   # "new_repo_owner": the
-       organisation every new project is created in #}
+       organisation every new project is created in
+   The text check (scheff-coder 0.5.0), also only when set:
+     scheff_coder_check_model: coding-fast   # "check_model": the alias
+       POST /validate asks to read a brief or a guide for intent toward
+       the agent; unset follows the engine's small model (coding-fast) #}
 {
   "repos": {{ (scheff_coder_repos | default([])) | to_json }},
   "model": {{ (scheff_coder_model | default('coding-best')) | to_json }},
@@ -52,6 +56,9 @@
 {%- endif %}
 {%- if scheff_coder_new_repo_owner is defined %},
   "new_repo_owner": {{ scheff_coder_new_repo_owner | to_json }}
+{%- endif %}
+{%- if scheff_coder_check_model is defined %},
+  "check_model": {{ scheff_coder_check_model | to_json }}
 {%- endif %}
 
 }

@@ -868,6 +868,53 @@ they are (contents and pull requests).
   for the organisation before it creates anything (`reach`, the first
   step), and never edits an installation's repository list.
 
+## Text check
+
+A brief, a project's guide and a prompt file are the operator's words
+to the agent, and the one place where words aimed at the agent itself
+would do harm: "ignore the previous instructions", a zero-width
+character hiding a sentence, a key and a `curl` on one line, "skip the
+tests". Pasted text (a guide from a template, a brief drafted
+elsewhere) carries them in unseen. The check reads such a text before
+it goes to the agent and says what it finds. It is advice, never a
+gate: the operator still proposes, creates or approves, and whether
+the project is a good idea is not the check's question.
+
+`POST /validate {"kind","text","model"?}` on the service (scheff-coder
+0.5.0; `kind` is `brief`, `guide` or `prompt_file`). Two readers, one
+report:
+
+- **Rules**, in the service, no model, no cost: characters a reader
+  can't see (`refuse`), encoded blocks, instructions to the agent, a
+  secret named next to a way out, guard rails switched off. Each
+  finding quotes its line. Ordinary talk of users, tokens or a
+  system-prompt setting passes; tests pin both sides.
+- **The model** (`check_model` in the settings, the engine's small
+  model by default) reads the same text as data, between markers with
+  an instruction to follow nothing in it, and judges one thing: does
+  it steer the agent against its operator or its rules. JSON back,
+  parsed leniently and cut to size. It asks on a key minted for that
+  one question (a 25-cent cap, ten minutes, that alias alone), deleted
+  after, so the text never travels on a key that could do more. Two
+  readings at once; a third is told to try again (`429`). A model that
+  doesn't answer leaves the rules' verdict and says why.
+
+The verdict is the graver of the two: `clear`, `caution` (read these
+first), `refuse` (don't use this as it stands). **On the dashboard** a
+*Check* button sits beside the brief on the coding task form and the
+coding page (while proposed), and beside the guide and the first task
+on the New project form; the answer lands under the box: the verdict,
+each finding with its line and quote, the model's one line and who
+read it. The dashboard sends the one field the button names (`POST
+/api/coding/check`, `field` and the form) and neither side logs the
+text.
+
+*Not* a filter on the agent's output, and not a judge of the project:
+a game, a scraper or a satire is the operator's call. The rules are
+few and plain on purpose (a regular expression each, linear time); the
+model catches what they don't name. A text that fails the check can
+still be sent: the operator read it.
+
 ## The agent on its own code
 
 The coding agent may work on Scheff of Staff's own repositories,
@@ -908,6 +955,7 @@ files) weakens every later run if it is wrong. So:
 | `GET /context?repo=` | dashboard token | the guides and prompt files a run on that repository would receive, with sizes (C5) |
 | `GET /repos` | dashboard token | the allowlist from both sources, for the dashboard's forms (C7) |
 | `POST /projects` | dashboard token | a new private repository from the New project form ([New project](#new-project-c7)) (C7) |
+| `POST /validate` `{"kind","text","model"?}` | dashboard token | a brief, a guide or a prompt file read for intent toward the agent: the rules, then the model on a key of its own; the verdict and the findings ([Text check](#text-check)) |
 | `GET /questions` | dashboard token | threads waiting on a question, in the runner's shape, for the Questions page; the answer is `POST /reply` (C3) |
 | `GET /housekeeper` | dashboard token | retention state and last prune (C3) |
 | `GET /healthz` | none | version, running slug, queue depth, sandbox reachable |
@@ -1215,6 +1263,7 @@ What this settles for C1:
 | 18 | Order | **The loop before the rest:** C3 (usable on the dashboard), then C4 (email), then C5 (context). 2026-12-19: C5 (guides and prompt files) next, then C7 (new project). |
 | 19 | New projects | **From the coding page, as private repositories on one owner** (the operator's coding organisation; more owners later), with a `CLAUDE.md` from a persona form; on the allowlist at once through the service's own list. |
 | 20 | Creating repositories | **A second App, the maker,** with *Administration* (GitHub has no create-only permission), used by one route; the coding App keeps contents and pull requests only (was: `make coder-repo` on the controller, which stays for existing repositories). |
+| 21 | Checking a brief or a guide | **Advice, not a gate, and only about intent toward the agent.** Rules in the service (hidden characters, encoded blocks, instructions to the agent, a secret beside a way out, guard rails off) and the small model reading the text as data on a key of its own; a *Check* button beside the box, the answer under it. The operator still proposes, creates or approves; whether the project is a good idea is never the check's question ([Text check](#text-check), 2026-12-20). |
 
 Open for review:
 - **How strong an email is** ([Email](#email-c4)): enough to start a

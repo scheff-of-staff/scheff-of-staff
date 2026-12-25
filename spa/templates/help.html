@@ -206,6 +206,9 @@
                 <strong>New project</strong>, also under <em>+ New</em> there, makes a repository for an idea: its name, one line on what it is, who it is for, its persona, the stack (Go, Node, Python or a static site) and what to leave alone. The dashboard fills the repository's <code>CLAUDE.md</code> from those answers as you type, your words in a fixed frame with no model involved, and you can edit it before <strong>Create</strong>. The coding service then makes the repository, private, under the coding organisation, with a README, the guide, a <code>.gitignore</code> and a Makefile whose <code>make check</code> passes; protects <code>main</code>; puts it on the allowlist at once; and proposes the optional first task, not started. Every step is reported. One that fails stops there, and Create again with the same name goes on from it; nothing is ever deleted. It needs the maker App (<code>make coder-maker-app</code>); without it the kind says so.
             </p>
             <p>
+                <strong>Check</strong>, beside the brief on the coding task form and the coding page, and beside the guide and the first task of a new project, asks the coding service to read that text for words aimed at the agent itself: characters you can't see, instructions to ignore its rules or to keep something from you, a secret next to a way out, tests switched off. A small model then reads it as data and gives one line. The answer lands under the box: a verdict, each finding with its line, and who read it. It is advice before Propose, Create or Approve, never a gate, and it says nothing about whether the idea is good.
+            </p>
+            <p>
                 Don't write <code>## Log</code> as a sub-heading inside your editable body; the workflow will split on the first occurrence and the rest will end up in the preserved-log half.
             </p>
         </section>

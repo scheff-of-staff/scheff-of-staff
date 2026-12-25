@@ -108,3 +108,52 @@ ul.item-list .project-link {
     .report-bar { position: static; }
     .markdown-body code { overflow-wrap: anywhere; }
 }
+
+/* ---- The text check (coding) --------------------------------------- */
+/* A Check button beside a brief or a guide; its answer under the box:
+   the verdict line, the findings, who read it. Shared by the Projects
+   page's forms and the coding page. */
+.cc-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.cc-button {
+    font: inherit;
+    font-size: 0.8rem;
+    padding: 2px var(--space-2);
+    min-height: 2rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-base);
+    color: var(--color-text-main);
+    cursor: pointer;
+}
+.cc-button:hover { background: var(--color-bg-sec); }
+.cc-button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.cc-button[disabled] { opacity: 0.6; cursor: progress; }
+.cc-row .htmx-indicator { display: none; font-size: 0.85rem; color: var(--color-text-muted); }
+.cc-row.htmx-request .htmx-indicator { display: inline; }
+.cc-hint { font-size: 0.8rem; color: var(--color-text-muted); }
+.coding-check:empty { display: none; }
+.coding-check-report {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg-sec);
+    font-size: 0.9rem;
+}
+.coding-check-report.verdict-refuse { border-color: var(--color-accent); background: var(--color-bg-base); }
+.coding-check-report p { margin: 0; }
+.cc-verdict { font-weight: 600; color: var(--color-primary); }
+.verdict-caution .cc-verdict, .verdict-refuse .cc-verdict { color: var(--color-accent-ink); }
+.cc-summary { color: var(--color-text-main); }
+ul.cc-findings { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+ul.cc-findings li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding-left: var(--space-3); border-left: 2px solid var(--color-border); }
+ul.cc-findings li.model { border-left-style: dotted; }
+.cc-label { font-size: 0.8rem; color: var(--color-text-muted); }
+.cc-quote { font-family: var(--font-mono); font-size: 0.82rem; color: var(--color-text-main); overflow-wrap: anywhere; }
+.cc-why { color: var(--color-text-main); }
+.cc-foot { font-size: 0.8rem; color: var(--color-text-muted); }
+@media (max-width: 600px) {
+    .cc-button { min-height: 44px; }
+    .cc-hint { flex: 1 1 100%; }
+}
