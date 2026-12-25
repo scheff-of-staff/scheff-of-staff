@@ -68,7 +68,10 @@ from *Projects → + New → New project*: the dashboard fills its
 private, with a `make check` that passes and `main` protected. A
 *Check* button beside a brief and the guide has the service read the
 text for words aimed at the agent itself before you propose or create:
-advice, not a gate.
+advice, not a gate. *Coding setup* shows what the service and its maker
+App are set to and asks GitHub whether the App's key works; the key
+itself is made on GitHub and kept in the server's secrets store, never
+on the dashboard.
 
 - Design and security model: [docs/coding-agent.md](docs/coding-agent.md)
 - Setting it up: [docs/operations.md, "Coding agent"](docs/operations.md#coding-agent)

@@ -868,6 +868,24 @@ they are (contents and pull requests).
   for the organisation before it creates anything (`reach`, the first
   step), and never edits an installation's repository list.
 
+**The coding setup page** (`/coding/setup`, linked from *New project*
+and Help) shows what the service is set to (version, runs, the
+allowlist, whether new projects and the text check are on) and the
+maker App's status from `GET /maker`: its ids, the owner new projects
+go to, the key as set or not, never its value. *Check on GitHub*
+(`POST /maker/check`) has the service sign in as the App and asks
+GitHub who it is and where it is installed; the answer names what is
+off and links the App's settings page, where keys are made and revoked.
+The page takes no key: the dashboard has no sign-in of its own yet, so
+a form for one would hand that power to anyone on the tailnet with the
+address. A new key reaches the server through its secrets store
+(`make secrets-set NAME=CODER_MAKER_APP_KEY`, PEM or base64), which
+restarts the service with it; the page is where the operator sees that
+it worked. The write path (a pasted key, accepted once GitHub confirms
+it belongs to the configured App, sealed on the service's own volume)
+is written up in the private decision notes and waits for the
+dashboard's sign-in.
+
 ## Text check
 
 A brief, a project's guide and a prompt file are the operator's words
@@ -956,6 +974,8 @@ files) weakens every later run if it is wrong. So:
 | `GET /repos` | dashboard token | the allowlist from both sources, for the dashboard's forms (C7) |
 | `POST /projects` | dashboard token | a new private repository from the New project form ([New project](#new-project-c7)) (C7) |
 | `POST /validate` `{"kind","text","model"?}` | dashboard token | a brief, a guide or a prompt file read for intent toward the agent: the rules, then the model on a key of its own; the verdict and the findings ([Text check](#text-check)) |
+| `GET /maker` | dashboard token | what is set for new projects: the maker App's id and installation id, the owner, the key marked `set`, how many repositories the service made; never the key (C7, scheff-coder 0.5.0) |
+| `POST /maker/check` | dashboard token | signs in as the maker App and asks GitHub who it is (`GET /app`) and where it is installed; the App with its settings page, the installation, and notes on what is off (another owner, a missing permission, selected repositories only); 502 with GitHub's words when it refuses the key (C7) |
 | `GET /questions` | dashboard token | threads waiting on a question, in the runner's shape, for the Questions page; the answer is `POST /reply` (C3) |
 | `GET /housekeeper` | dashboard token | retention state and last prune (C3) |
 | `GET /healthz` | none | version, running slug, queue depth, sandbox reachable |
@@ -1264,6 +1284,7 @@ What this settles for C1:
 | 19 | New projects | **From the coding page, as private repositories on one owner** (the operator's coding organisation; more owners later), with a `CLAUDE.md` from a persona form; on the allowlist at once through the service's own list. |
 | 20 | Creating repositories | **A second App, the maker,** with *Administration* (GitHub has no create-only permission), used by one route; the coding App keeps contents and pull requests only (was: `make coder-repo` on the controller, which stays for existing repositories). |
 | 21 | Checking a brief or a guide | **Advice, not a gate, and only about intent toward the agent.** Rules in the service (hidden characters, encoded blocks, instructions to the agent, a secret beside a way out, guard rails off) and the small model reading the text as data on a key of its own; a *Check* button beside the box, the answer under it. The operator still proposes, creates or approves; whether the project is a good idea is never the check's question ([Text check](#text-check), 2026-12-20). |
+| 22 | The maker key from the dashboard | **Status and a check, no key editor, until the dashboard has a sign-in.** The setup page shows the ids, the owner and whether the key is set, and asks GitHub whether the key works and where the App is installed; keys are made and revoked on GitHub's App page and reach the server through the secrets store, which restarts the service. A form that took a key would be open to anyone on the tailnet with the address (2026-12-20). |
 
 Open for review:
 - **How strong an email is** ([Email](#email-c4)): enough to start a

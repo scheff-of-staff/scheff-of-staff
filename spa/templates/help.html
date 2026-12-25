@@ -209,6 +209,9 @@
                 <strong>Check</strong>, beside the brief on the coding task form and the coding page, and beside the guide and the first task of a new project, asks the coding service to read that text for words aimed at the agent itself: characters you can't see, instructions to ignore its rules or to keep something from you, a secret next to a way out, tests switched off. A small model then reads it as data and gives one line. The answer lands under the box: a verdict, each finding with its line, and who read it. It is advice before Propose, Create or Approve, never a gate, and it says nothing about whether the idea is good.
             </p>
             <p>
+                <a href="/coding/setup">Coding setup</a>, linked from New project, shows what the coding service is set to: its version, the runs, the allowlist, whether new projects and the text check are on, and the maker App's ids and the owner new projects go to, with its key shown as set or not, never its value. <strong>Check on GitHub</strong> has the service sign in as the App and asks GitHub who it is and where it is installed, then lists what is off: an installation on another owner, a missing permission, selected repositories only. Keys are made and revoked on the App's settings page on GitHub, which the check links to; a new key reaches the server through its secrets store (<code>make secrets-set NAME=CODER_MAKER_APP_KEY</code>). The page changes nothing itself.
+            </p>
+            <p>
                 Don't write <code>## Log</code> as a sub-heading inside your editable body; the workflow will split on the first occurrence and the rest will end up in the preserved-log half.
             </p>
         </section>

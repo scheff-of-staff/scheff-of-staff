@@ -1,0 +1,255 @@
+package main
+
+// The coding setup page (/coding/setup; docs/coding-agent.md, "New
+// project"): what the coding service is set to, read with the
+// dashboard's token, and the maker App's status: its ids, the owner new
+// projects go to, whether its key is set, never the key. Check on GitHub
+// has the service sign in as the App and asks GitHub who it is and where
+// it is installed; the answer names what is off and links the App's
+// settings page, where keys are made and revoked. Nothing on this page
+// changes anything: a new key reaches the server through its secrets
+// store. The dashboard has no sign-in of its own yet, so a page that
+// took a key would hand that power to anyone on the tailnet with the
+// address; the write path waits for one (docs/security.md).
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/scheff-of-staff/scheff-of-staff/spa/coder"
+)
+
+const (
+	setupTimeout   = 6 * time.Second
+	makerCheckWait = 35 * time.Second // the service bounds its two GitHub calls at 20 s
+	githubPrefix   = "https://github.com/"
+)
+
+// setupView is the page: the service and the maker, or what stands in
+// their place.
+type setupView struct {
+	Off        string // no coding service on this dashboard
+	Service    *setupService
+	ServiceErr string
+	Maker      *setupMaker
+	MakerErr   string
+	Older      bool // a service older than 0.5.0: no maker status
+}
+
+// setupService is the service's healthz as the page draws it.
+type setupService struct {
+	Version  string
+	Runs     string // "none running · 0 queued · up to 1 at once"
+	Model    string
+	Repos    int
+	Sandbox  string
+	Projects setupState
+	Checks   setupState
+}
+
+// setupState is a feature as healthz reports it: on, off with a reason,
+// or not reported (an older service).
+type setupState struct {
+	On, Known bool
+	Reason    string
+}
+
+func stateOf(s string) setupState {
+	switch {
+	case s == "on":
+		return setupState{On: true, Known: true}
+	case strings.HasPrefix(s, "off: "):
+		return setupState{Known: true, Reason: strings.TrimPrefix(s, "off: ")}
+	case s != "":
+		return setupState{Known: true, Reason: s}
+	}
+	return setupState{}
+}
+
+func runsLine(h *coder.Health) string {
+	var b strings.Builder
+	switch n := len(h.Running); n {
+	case 0:
+		b.WriteString("none running")
+	case 1:
+		b.WriteString(h.Running[0] + " running")
+	default:
+		fmt.Fprintf(&b, "%d running (%s)", n, strings.Join(h.Running, ", "))
+	}
+	fmt.Fprintf(&b, " · %d queued", h.Pending)
+	if h.MaxRuns > 0 {
+		fmt.Fprintf(&b, " · up to %d at once", h.MaxRuns)
+	}
+	return b.String()
+}
+
+// setupMaker is GET /maker as the page draws it.
+type setupMaker struct {
+	On                           bool
+	Off                          string
+	AppID, InstallationID, Owner string
+	KeySet                       bool
+	Created                      int
+}
+
+func setupViewOf(h *coder.Health, herr error, m *coder.MakerStatus, merr error) setupView {
+	var v setupView
+	if herr != nil {
+		v.ServiceErr = codingErrText(herr)
+	} else {
+		v.Service = &setupService{Version: h.Version, Runs: runsLine(h), Model: h.Model, Repos: h.Repos, Sandbox: h.Sandbox,
+			Projects: stateOf(h.Projects), Checks: stateOf(h.Checks)}
+	}
+	switch {
+	case errors.Is(merr, coder.ErrNoMaker):
+		v.Older = true
+	case merr != nil:
+		// One line when the service didn't answer at all.
+		if msg := codingErrText(merr); msg != v.ServiceErr {
+			v.MakerErr = msg
+		}
+	default:
+		v.Maker = &setupMaker{On: m.On, Off: sentence(m.Off), AppID: m.AppID, InstallationID: m.InstallationID, Owner: m.Owner,
+			KeySet: m.Key == "set", Created: m.Created}
+	}
+	return v
+}
+
+// handleCodingSetup is GET /coding/setup. The two readings run at once
+// and the page says what each came back with.
+func (a *app) handleCodingSetup(w http.ResponseWriter, r *http.Request) {
+	var v setupView
+	if a.coder == nil {
+		v.Off = codingOffNote
+	} else {
+		ctx, cancel := context.WithTimeout(r.Context(), setupTimeout)
+		defer cancel()
+		var (
+			wg   sync.WaitGroup
+			h    *coder.Health
+			m    *coder.MakerStatus
+			herr error
+			merr error
+		)
+		wg.Add(2)
+		go func() { defer wg.Done(); h, herr = a.coder.Health(ctx) }()
+		go func() { defer wg.Done(); m, merr = a.coder.Maker(ctx) }()
+		wg.Wait()
+		v = setupViewOf(h, herr, m, merr)
+	}
+	w.Header().Set("Content-Security-Policy", codingCSP)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if err := a.templates.ExecuteTemplate(w, "coding_setup.html", v); err != nil {
+		log.Printf("execute coding_setup.html: %v", err)
+	}
+}
+
+// makerCheckView is Check on GitHub's answer.
+type makerCheckView struct {
+	Class    string // ok | warn | bad
+	Headline string
+	Message  string // a failure's reason, as a sentence
+	App      *makerAppView
+	Inst     *makerInstView
+	Notes    []string
+	Checked  string
+}
+
+type makerAppView struct{ Name, Slug, Owner, URL, SettingsURL, Permissions string }
+
+type makerInstView struct{ Account, Selection, Permissions string }
+
+// permissionsLine writes GitHub's permission map in one line, sorted.
+func permissionsLine(p map[string]string) string {
+	names := make([]string, 0, len(p))
+	for n := range p {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	parts := make([]string, 0, len(names))
+	for _, n := range names {
+		parts = append(parts, n+": "+p[n])
+	}
+	return strings.Join(parts, " · ")
+}
+
+// githubLink keeps a link only when it points at GitHub: the service's
+// answer is trusted for its words, not for where a link may lead.
+func githubLink(u string) string {
+	if strings.HasPrefix(u, githubPrefix) {
+		return u
+	}
+	return ""
+}
+
+func makerAppViewOf(app *coder.MakerApp) *makerAppView {
+	if app == nil {
+		return nil
+	}
+	return &makerAppView{Name: app.Name, Slug: app.Slug, Owner: app.Owner, URL: githubLink(app.URL), SettingsURL: githubLink(app.SettingsURL),
+		Permissions: permissionsLine(app.Permissions)}
+}
+
+func makerCheckViewOf(res *coder.MakerCheck) makerCheckView {
+	v := makerCheckView{Class: "ok", Headline: "GitHub agrees: the key works and the App is installed where new projects go.",
+		App: makerAppViewOf(res.App), Notes: res.Notes, Checked: whenLabel(res.CheckedAt)}
+	if i := res.Installation; i != nil {
+		sel := "all of its repositories"
+		if i.RepositorySelection != "all" {
+			sel = "selected repositories only"
+		}
+		v.Inst = &makerInstView{Account: i.Account, Selection: sel, Permissions: permissionsLine(i.Permissions)}
+	}
+	if n := len(res.Notes); !res.OK || n > 0 {
+		v.Class = "warn"
+		things := "one thing"
+		if n != 1 {
+			things = fmt.Sprintf("%d things", n)
+		}
+		v.Headline = "The key works; " + things + " to look at."
+	}
+	return v
+}
+
+func makerCheckFailedView(f *coder.MakerCheckFailed) makerCheckView {
+	v := makerCheckView{Class: "bad", Headline: "GitHub didn't accept the key.", Message: sentence(f.Reason), App: makerAppViewOf(f.App)}
+	if f.App != nil {
+		v.Headline = "GitHub knows the App, but not the installation."
+	}
+	return v
+}
+
+// handleMakerCheck is POST /api/coding/maker-check: the service asks
+// GitHub and the answer lands under the button.
+func (a *app) handleMakerCheck(w http.ResponseWriter, r *http.Request) {
+	if a.coder == nil {
+		writeFragmentError(w, codingOffNote)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), makerCheckWait)
+	defer cancel()
+	res, err := a.coder.CheckMaker(ctx)
+	var failed *coder.MakerCheckFailed
+	switch {
+	case errors.Is(err, coder.ErrNoMaker):
+		writeFragmentError(w, "The coding service has no maker status yet; it needs scheff-coder 0.5.0 or later.")
+		return
+	case errors.As(err, &failed):
+		log.Printf("coding: maker check: GitHub refused (app known %v)", failed.App != nil)
+		a.writeFragmentTemplate(w, "maker-check", makerCheckFailedView(failed), "setup-result")
+		return
+	case err != nil:
+		writeFragmentError(w, codingErrText(err))
+		return
+	}
+	log.Printf("coding: maker check: ok %v, %d notes", res.OK, len(res.Notes))
+	a.writeFragmentTemplate(w, "maker-check", makerCheckViewOf(res), "setup-result")
+}

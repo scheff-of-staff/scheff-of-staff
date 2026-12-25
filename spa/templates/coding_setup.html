@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Coding setup — Scheff of Staff</title>
+    <link rel="icon" href="/static/favicon.png">
+    <link rel="stylesheet" href="/static/tokens.css">
+    <style>
+        body {
+            font-family: var(--font-sans);
+            background: var(--color-page-bg);
+            color: var(--color-text-main);
+            margin: 0;
+            min-height: 100vh;
+            line-height: 1.55;
+        }
+        header.site {
+            background: var(--color-nav-bg);
+            color: var(--color-nav-text);
+            padding: var(--space-4) var(--space-6);
+            display: flex;
+            align-items: center;
+            gap: var(--space-4);
+        }
+        header.site img.logo { width: 36px; height: 36px; display: block; }
+        header.site h1 {
+            font-size: 1.125rem;
+            font-weight: var(--font-weight-heading);
+            margin: 0;
+            letter-spacing: 0.01em;
+        }
+        header.site nav { margin-left: auto; display: flex; gap: var(--space-4); font-size: 0.9rem; }
+        header.site nav a { color: var(--color-nav-text); text-decoration: none; opacity: 0.85; }
+        header.site nav a:hover { opacity: 1; text-decoration: underline; }
+
+        main {
+            max-width: var(--layout-max-content);
+            margin: 0 auto;
+            padding: var(--space-8) var(--space-6) var(--space-12);
+        }
+        h1.page-title {
+            font-family: var(--font-display);
+            font-size: 2rem;
+            font-weight: 500;
+            letter-spacing: -0.015em;
+            color: var(--color-primary);
+            margin: 0 0 var(--space-2);
+        }
+        p.page-hint {
+            color: var(--color-text-muted);
+            margin: 0 0 var(--space-8);
+            font-size: 0.95rem;
+        }
+        .page-error {
+            padding: var(--space-2) var(--space-3);
+            border: 1px solid var(--color-accent);
+            border-radius: var(--radius-sm);
+            color: var(--color-accent-ink);
+            background: var(--color-bg-base);
+            margin: 0 0 var(--space-6);
+        }
+        a { color: var(--color-primary); }
+        code { font-family: var(--font-mono); font-size: 0.88em; }
+
+        /* One card a subject: the service, the maker App, the key. A
+           definition list inside; the one orange control is Check on
+           GitHub, the page's only action. */
+        section.cs-card {
+            background: var(--color-card-bg);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            padding: var(--space-4) var(--space-6);
+            margin: 0 0 var(--space-6);
+        }
+        section.cs-card h2 {
+            font-family: var(--font-display);
+            font-size: 1.3rem;
+            font-weight: 500;
+            margin: 0 0 var(--space-1);
+        }
+        .cs-lead { margin: 0 0 var(--space-4); color: var(--color-text-muted); font-size: 0.9rem; }
+        dl.cs-dl {
+            display: grid;
+            grid-template-columns: minmax(9rem, max-content) minmax(0, 1fr);
+            gap: var(--space-2) var(--space-6);
+            margin: 0 0 var(--space-4);
+        }
+        dl.cs-dl dt { color: var(--color-text-muted); font-size: 0.9rem; }
+        dl.cs-dl dd { margin: 0; overflow-wrap: anywhere; }
+        .cs-mono { font-family: var(--font-mono); font-size: 0.88rem; }
+        .cs-on::before, .cs-off::before {
+            content: "";
+            display: inline-block;
+            width: 0.5rem; height: 0.5rem;
+            border-radius: var(--radius-full);
+            background: var(--color-primary);
+            margin-right: var(--space-2);
+            vertical-align: 0.05em;
+        }
+        .cs-off { color: var(--color-accent-ink); }
+        .cs-off::before { background: var(--color-accent); }
+        .cs-note { margin: 0 0 var(--space-3); font-size: 0.9rem; }
+        .cs-actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin: var(--space-2) 0 var(--space-3); }
+        .cs-actions button {
+            font: inherit;
+            font-size: 0.9rem;
+            padding: var(--space-2) var(--space-4);
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--color-accent);
+            background: var(--color-accent);
+            color: var(--color-text-light);
+            cursor: pointer;
+        }
+        .cs-actions button:hover { background: var(--color-accent-hover); }
+        .cs-actions button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+        .cs-actions button[disabled] { opacity: 0.6; cursor: progress; }
+        .cs-actions .htmx-indicator { display: none; font-size: 0.85rem; color: var(--color-text-muted); }
+        .cs-actions.htmx-request .htmx-indicator { display: inline; }
+        .cs-hint { font-size: 0.8rem; color: var(--color-text-muted); }
+        .setup-result:empty { display: none; }
+
+        /* GitHub's answer: a headline, the App and the installation, the
+           notes. A refusal takes the accent border, as a refused check does. */
+        .cs-check {
+            display: grid;
+            gap: var(--space-3);
+            padding: var(--space-3) var(--space-4);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            background: var(--color-bg-sec);
+            font-size: 0.92rem;
+        }
+        .cs-check.bad { border-color: var(--color-accent); background: var(--color-bg-base); }
+        .cs-check p { margin: 0; }
+        .cs-check dl.cs-dl { margin: 0; }
+        .cs-check-head { font-weight: 600; color: var(--color-primary); }
+        .cs-check.warn .cs-check-head, .cs-check.bad .cs-check-head { color: var(--color-accent-ink); }
+        ul.cs-notes { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-1); }
+        .cs-foot { font-size: 0.8rem; color: var(--color-text-muted); }
+
+        /* The key: how it is managed, as a list of short steps. */
+        ul.cs-steps { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-3); font-size: 0.92rem; }
+        ul.cs-steps li strong { color: var(--color-primary); }
+
+        @media (max-width: 600px) {
+            main { padding: var(--space-6) var(--space-4); }
+            section.cs-card { padding: var(--space-4); }
+            dl.cs-dl { grid-template-columns: minmax(0, 1fr); gap: var(--space-1) 0; }
+            dl.cs-dl dd { margin: 0 0 var(--space-2); }
+            .cs-actions button { min-height: 44px; }
+        }
+    </style>
+    <link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+    <header class="site">
+        <img class="logo" src="/static/logo.png" alt="">
+        <h1>Scheff of Staff</h1>
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="/inbox">Inbox</a>
+            <a href="/reading">Reading</a>
+            <a href="/projects">Projects</a>
+            <a href="/search">Search</a>
+            <a href="/help">Help</a>
+            {{if openWebUIURL}}<a href="{{openWebUIURL}}" class="nav-external" title="Open the sibling OpenWebUI chat surface">Chat ↗</a>{{end}}
+            {{if writerURL}}<a href="{{writerURL}}/" class="nav-external" title="Open the writer: long-form pieces, Transform, chat and sources">Writer ↗</a>{{end}}
+        </nav>
+    </header>
+    <main>
+        <h1 class="page-title">Coding setup</h1>
+        <p class="page-hint">
+            What the coding service is set to, and whether GitHub agrees about the maker App that makes new projects' repositories.
+            This page reads and asks; it changes nothing. Keys are made and revoked on GitHub and reach the server through its secrets store.
+        </p>
+        {{if .Off}}
+        <p class="page-error">{{.Off}}</p>
+        {{else}}
+
+        <section class="cs-card" id="cs-service">
+            <h2>The service</h2>
+            <p class="cs-lead">scheff-coder, read with the dashboard's token.</p>
+            {{if .ServiceErr}}
+            <p class="page-error">{{.ServiceErr}}</p>
+            {{else}}{{with .Service}}
+            <dl class="cs-dl">
+                <dt>Version</dt><dd>{{.Version}}</dd>
+                <dt>Runs</dt><dd>{{.Runs}}</dd>
+                {{if .Model}}<dt>Default model</dt><dd><span class="cs-mono">{{.Model}}</span></dd>{{end}}
+                <dt>Allowlist</dt><dd>{{.Repos}} {{if eq .Repos 1}}repository{{else}}repositories{{end}}, from settings and made here</dd>
+                {{if .Sandbox}}<dt>Sandbox</dt><dd>{{.Sandbox}}</dd>{{end}}
+                <dt>New projects</dt>
+                <dd>{{if .Projects.On}}<span class="cs-on">On</span>{{else if .Projects.Known}}<span class="cs-off">Off</span>: {{.Projects.Reason}}{{else}}Not in this version (0.5.0 or later).{{end}}</dd>
+                <dt>Text check</dt>
+                <dd>{{if .Checks.On}}<span class="cs-on">On</span>{{else if .Checks.Known}}<span class="cs-off">Off</span>: {{.Checks.Reason}}{{else}}Not in this version (0.5.0 or later).{{end}}</dd>
+            </dl>
+            {{end}}{{end}}
+        </section>
+
+        <section class="cs-card" id="cs-maker">
+            <h2>The maker App</h2>
+            <p class="cs-lead">The second GitHub App, with <em>Administration</em> on one organisation, that <em>New project</em> creates repositories with. Runs never use it.</p>
+            {{if .Older}}
+            <p class="cs-note">This service has no maker status to show; it needs scheff-coder 0.5.0 or later{{with .Service}} (this one is {{.Version}}){{end}}.</p>
+            {{else if .MakerErr}}
+            <p class="page-error">{{.MakerErr}}</p>
+            {{else}}{{with .Maker}}
+            {{if .On}}
+            <dl class="cs-dl">
+                <dt>App id</dt><dd><span class="cs-mono">{{.AppID}}</span></dd>
+                <dt>Installation id</dt><dd><span class="cs-mono">{{.InstallationID}}</span></dd>
+                <dt>New projects go to</dt><dd>{{.Owner}}</dd>
+                <dt>Key</dt><dd>{{if .KeySet}}Set, in the server's secrets store. Its value is never shown here.{{else}}Not set.{{end}}</dd>
+                <dt>Repositories made here</dt><dd>{{.Created}}</dd>
+            </dl>
+            <div class="cs-actions">
+                <button type="button" hx-post="/api/coding/maker-check" hx-target="#maker-check" hx-swap="innerHTML"
+                        hx-indicator="closest .cs-actions" hx-disabled-elt="this">Check on GitHub</button>
+                <span class="htmx-indicator">Asking GitHub…</span>
+                <span class="cs-hint">The service signs in as the App and asks who it is and where it is installed. It reads; nothing changes.</span>
+            </div>
+            <div id="maker-check" class="setup-result" aria-live="polite"></div>
+            {{else}}
+            <p class="cs-note"><span class="cs-off">Off</span>: {{.Off}}</p>
+            <p class="cs-note">Setting it up: <code>make coder-maker-app ORG=…</code> on the controller creates the App, carries its key to the server's store and writes its ids to settings; then deploy (docs/operations.md, "The maker App").</p>
+            {{end}}
+            {{end}}{{end}}
+        </section>
+
+        {{if not .Older}}
+        <section class="cs-card" id="cs-key">
+            <h2>The key</h2>
+            <p class="cs-lead">Where it lives and how to change it. The dashboard has no sign-in of its own yet, so it never holds or takes a key.</p>
+            <ul class="cs-steps">
+                <li><strong>Where it lives.</strong> GitHub keeps the App; the server's secrets store keeps the private key as <code>CODER_MAKER_APP_KEY</code>, read by the service at start and used by one route, <em>New project</em>.</li>
+                <li><strong>A new key.</strong> On the App's settings page on GitHub (the check above links it), <em>Generate a private key</em> downloads a <code>.pem</code>. Put it in the store on the server, <code>make secrets-set NAME=CODER_MAKER_APP_KEY</code> (the PEM or its base64), which restarts the service with it. Then delete the old key on the same page and check here.</li>
+                <li><strong>Revoke.</strong> Delete the key on the App's page. The service's next call to GitHub fails and the check here says so; new projects stop, runs are untouched.</li>
+                <li><strong>Start over, or switch off.</strong> On the controller, <code>make coder-maker-app ORG=… REPLACE=1</code> makes a new App and carries its key; then delete the old App. To turn new projects off for good: delete the App on GitHub, <code>make secrets-delete NAME=CODER_MAKER_APP_KEY</code> on the server, remove the maker settings and deploy (docs/operations.md, "Rotate").</li>
+            </ul>
+        </section>
+        {{end}}
+        {{end}}
+    </main>
+    <script src="/static/htmx.min.js"></script>
+</body>
+</html>
+
+{{define "maker-check"}}
+<div class="cs-check {{.Class}}" role="status">
+    <p class="cs-check-head">{{.Headline}}</p>
+    {{if .Message}}<p>{{.Message}}</p>{{end}}
+    {{with .App}}
+    <dl class="cs-dl">
+        <dt>App</dt><dd>{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{if .Slug}} <span class="cs-mono">{{.Slug}}</span>{{end}}{{if .Owner}}, owned by {{.Owner}}{{end}}</dd>
+        {{if .Permissions}}<dt>Permissions</dt><dd>{{.Permissions}}</dd>{{end}}
+        {{if .SettingsURL}}<dt>Keys</dt><dd><a href="{{.SettingsURL}}" target="_blank" rel="noopener">The App's settings page on GitHub ↗</a>, where keys are made and revoked.</dd>{{end}}
+    </dl>
+    {{end}}
+    {{with .Inst}}
+    <dl class="cs-dl">
+        <dt>Installed on</dt><dd>{{.Account}}, {{.Selection}}</dd>
+        {{if .Permissions}}<dt>Granted</dt><dd>{{.Permissions}}</dd>{{end}}
+    </dl>
+    {{end}}
+    {{if .Notes}}<ul class="cs-notes">{{range .Notes}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    {{if .Checked}}<p class="cs-foot">Checked {{.Checked}}.</p>{{end}}
+</div>
+{{end}}

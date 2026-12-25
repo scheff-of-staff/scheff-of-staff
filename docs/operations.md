@@ -684,6 +684,21 @@ run step's gateway key); without it the rules still answer and the
 box says the model didn't read it. Two model readings run at once; a
 third is asked to try again in a moment. Neither side logs the text.
 
+**The coding setup page** (*Coding setup*, linked from *New project*
+and Help; `/coding/setup`) shows what the service is set to: its
+version, the runs under way and queued, the default model, the
+allowlist's size, whether new projects and the text check are on and
+why not, and the maker App's status: its id, its installation id, the
+owner new projects go to, the key as *set* (never its value) and how
+many repositories the service has made. **Check on GitHub** has the
+service sign in as the App and asks GitHub who the App is and where it
+is installed (two read-only calls); the answer names the App with a
+link to its settings page on GitHub, the installation, and what is
+off: an installation on another owner than `scheff_coder_new_repo_owner`,
+a missing permission, *selected repositories* instead of all. GitHub
+refusing the key shows as such, in its words. The page changes nothing
+and takes no key; the steps below are how a key moves.
+
 **A task, from the server:** `make coder-task`. It asks for a title, opens your editor (`$VISUAL`,
 `$EDITOR`, nano or vi) for the request — what to change and how you'll
 know it's done, 20 to 4000 bytes — proposes it through the service
@@ -734,6 +749,21 @@ key, the simplest is a new App: `make coder-app ORG=… REPLACE=1`, then
 delete the old App in the organisation's settings. GitHub has no API
 for a new key on an existing App. The maker App's key the same way:
 `make coder-maker-app ORG=… REPLACE=1`, then delete the old maker App.
+Or keep the App and change only its key: on its settings page on GitHub
+(*Check on GitHub* on the coding setup page links it), *Generate a
+private key* downloads a `.pem`; put it in the store without it
+touching the screen or a file on the server, from the controller:
+
+```bash
+base64 < ~/Downloads/<the downloaded key>.pem | ssh <user>@<host> 'cd /opt/scheff-of-staff && make secrets-set NAME=CODER_MAKER_APP_KEY'
+```
+
+The service reads PEM or base64, and `secrets-set` recreates it with
+the new key. Then delete the old key on the same GitHub page (it keeps
+working until you do) and *Check on GitHub* to see the new one accepted;
+delete the downloaded file. Deleting the only key on GitHub revokes it:
+new projects stop at their first step and the setup page says GitHub
+didn't accept the key; runs are untouched.
 To turn new projects off for good, delete the maker App on GitHub (its
 key is then worthless), `make secrets-delete NAME=CODER_MAKER_APP_KEY`
 on the server, and remove `scheff_coder_maker_app_id`,
