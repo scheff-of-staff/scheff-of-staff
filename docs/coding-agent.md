@@ -804,7 +804,7 @@ Mac: decided 2026-12-19. For now every new project goes to one owner,
 the operator's coding organisation (`scheff_coder_new_repo_owner` in
 settings); other owners can come later.
 
-**The form** (*New project* on the coding page): the repository's name,
+**The form** (*New project* under *+ New* on the Projects page): the repository's name,
 one line on what it is, who it is for, its persona (how the app looks,
 speaks and feels), the stack, what to leave alone, and optionally a
 first task. The stack (Go, TypeScript, Python, a static site) picks
@@ -814,8 +814,8 @@ template from the answers, with no model call, and shows it for
 editing before *Create*: the operator's text, verbatim, in a fixed
 frame.
 
-**Create** sends the name, the stack and the four files to the coder
-service (`POST /projects`), which:
+**Create** sends the name, the one line, the stack and the guide to the
+coder service (`POST /projects`), which writes the files itself and:
 
 1. checks the name and that the owner has no repository by that name;
 2. creates the repository, private, empty;
@@ -838,7 +838,9 @@ settings) stays as it is; `repos.json` holds the repositories the
 service created, on the new-project owner only, and the service reads
 both (settings win on a name in both). A new project is usable at once:
 no settings edit, no deploy, no restart. The dashboard learns the list
-from the service (`GET /repos`) instead of the deploy's environment.
+from the service (`GET /repos`, one reading kept half a minute) instead
+of the deploy's environment, which stands in when the service doesn't
+answer.
 
 **A second GitHub App, the maker,** because creating a repository needs
 GitHub's *Administration* permission, which also covers deleting a

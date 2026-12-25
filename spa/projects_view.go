@@ -272,15 +272,28 @@ func (a *app) handleProjectsIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	status := projectStatusParam(r.URL.Query().Get("status"))
 	q := cleanProjectFilter(r.URL.Query().Get("q"))
+	// The coding task form's repositories and the New project kind come
+	// from the service (its allowlist grows with every new project), the
+	// deploy's list standing in when it doesn't answer.
+	cat := a.codingCatalog(r.Context())
+	np := newProjectViewOf(cat)
+	kinds := 0
+	for _, on := range []bool{a.forwarder.ResearchCreateToken != "", a.coder != nil, np.Offered} {
+		if on {
+			kinds++
+		}
+	}
 	data := struct {
 		projectsView
 		ResearchEnabled bool
 		CodingEnabled   bool
 		CodingRepos     []string
 		CodingNoRepos   string
+		NewProject      newProjectView
+		Kinds           int
 	}{
 		buildProjectsView(projects, captures, status, q, time.Now()),
-		a.forwarder.ResearchCreateToken != "", a.coder != nil, a.coderRepos, codingNoReposNote,
+		a.forwarder.ResearchCreateToken != "", a.coder != nil, cat.Repos, codingNoReposNote, np, kinds,
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")

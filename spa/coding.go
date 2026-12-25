@@ -585,7 +585,7 @@ func (a *app) handleCodingPropose(w http.ResponseWriter, r *http.Request) {
 		writeFragmentError(w, codingOffNote)
 		return
 	}
-	if len(a.coderRepos) == 0 {
+	if len(a.codingCatalog(r.Context()).Repos) == 0 {
 		writeFragmentError(w, codingNoReposNote)
 		return
 	}
@@ -690,6 +690,8 @@ func (a *app) codingRoutes(mux *http.ServeMux) {
 	cop := http.NewCrossOriginProtection()
 	post := func(path string, h http.HandlerFunc) { mux.Handle("POST "+path, cop.Handler(h)) }
 	post("/api/coding/propose", a.handleCodingPropose)
+	post("/api/coding/project-guide", a.handleProjectGuide)
+	post("/api/coding/project", a.handleCreateProject)
 	post("/api/coding/request", a.handleCodingRequest)
 	post("/api/coding/reply", a.handleCodingReply)
 	post("/api/coding/approve", a.handleCodingApprove)

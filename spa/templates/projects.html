@@ -302,8 +302,80 @@
         }
         fieldset.new-kinds input:focus-visible + label { outline: 2px solid var(--color-primary); outline-offset: 1px; }
         details.new-item:has(#new-kind-coding:checked) .new-form[data-kind="research"],
-        details.new-item:has(#new-kind-research:checked) .new-form[data-kind="coding"] { display: none; }
+        details.new-item:has(#new-kind-research:checked) .new-form[data-kind="coding"],
+        details.new-item:has(#new-kind-coding:checked) .new-form[data-kind="project"],
+        details.new-item:has(#new-kind-research:checked) .new-form[data-kind="project"],
+        details.new-item:has(#new-kind-project:checked) .new-form[data-kind="research"],
+        details.new-item:has(#new-kind-project:checked) .new-form[data-kind="coding"] { display: none; }
         p.new-kind-one { margin: var(--space-1) 0 0; font-size: 0.85rem; color: var(--color-text-muted); }
+        /* New project (C7): the answers, then the guide they fill, then
+           the optional first task. The guide box holds a file, so it is
+           the one monospace box on the page. Create is the one orange
+           button of this form; Fill is secondary. */
+        .np-answers { display: grid; gap: var(--space-3); }
+        .np-guide { display: grid; gap: var(--space-1); }
+        .np-guide-head {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: var(--space-3);
+            flex-wrap: wrap;
+            font-size: 0.85rem;
+            color: var(--color-text-muted);
+        }
+        .np-refill {
+            font: inherit;
+            font-size: 0.8rem;
+            padding: 2px var(--space-2);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            background: var(--color-bg-base);
+            color: var(--color-text-main);
+            cursor: pointer;
+        }
+        .np-refill:hover { background: var(--color-bg-sec); }
+        .np-refill:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+        .np-refill[disabled] { opacity: 0.6; cursor: default; }
+        .nr-form .np-guide textarea {
+            width: 100%;
+            box-sizing: border-box;
+            min-height: 16rem;
+            font-family: var(--font-mono);
+            font-size: 0.82rem;
+            line-height: 1.5;
+        }
+        fieldset.np-task {
+            display: grid;
+            gap: var(--space-3);
+            margin: 0;
+            padding: var(--space-3) var(--space-4) var(--space-4);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+        }
+        fieldset.np-task legend { font-size: 0.85rem; color: var(--color-text-muted); padding: 0 var(--space-1); }
+        .nr-actions button[disabled] { opacity: 0.6; cursor: default; }
+        .np-result p { margin: 0 0 var(--space-2); }
+        .np-result p:last-child { margin-bottom: 0; }
+        ol.np-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 0.85rem; }
+        ol.np-steps li {
+            display: grid;
+            grid-template-columns: 7.5rem 4.5rem minmax(0, 1fr);
+            gap: var(--space-2);
+            align-items: baseline;
+        }
+        /* The steps keep the page's own colours inside a result box: only
+           the one that failed speaks up. */
+        ol.np-steps .what { color: var(--color-text-main); }
+        ol.np-steps .state { font-family: var(--font-mono); font-size: 0.78rem; color: var(--color-text-muted); }
+        ol.np-steps li.failed .state { color: var(--color-accent-ink); font-weight: 600; }
+        ol.np-steps li.pending .what { color: var(--color-text-muted); }
+        ol.np-steps .note { color: var(--color-text-muted); overflow-wrap: anywhere; }
+        .np-guide-head .np-refill { margin-left: auto; }
+        @media (max-width: 600px) {
+            ol.np-steps { gap: var(--space-2); }
+            ol.np-steps li { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
+            ol.np-steps .note { grid-column: 1 / -1; font-size: 0.8rem; }
+        }
         .nr-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin-top: var(--space-4); }
         .nr-form label { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); font-size: 0.85rem; color: var(--color-text-muted); }
         .nr-form input, .nr-form select, .nr-form textarea {
@@ -355,7 +427,8 @@
             .list-card { padding: var(--space-3) var(--space-3) var(--space-1); }
             form.project-filter input { height: 44px; }
             details.new-item > summary { min-height: 44px; }
-            fieldset.new-kinds label { min-height: 40px; }
+            /* Three kinds fit one row when the labels don't break. */
+            fieldset.new-kinds label { min-height: 40px; padding: 0 var(--space-3); white-space: nowrap; }
         }
     </style>
     <link rel="stylesheet" href="/static/site.css">
@@ -380,20 +453,22 @@
         <h1 class="page-title">Projects</h1>
         {{if or .ResearchEnabled .CodingEnabled}}
         {{/* One New button. Open, it takes the row under the title; with
-             both kinds on, a choice picks which form shows (CSS :has, no
-             script). Each form is the same one the page had before. */}}
+             more than one kind on, a choice picks which form shows (CSS
+             :has, no script). Each form is the same one the page had
+             before; New project (C7) joins when the service offers it. */}}
         <details class="new-item">
             <summary>+ New</summary>
-            {{if and .ResearchEnabled .CodingEnabled}}
+            {{if gt .Kinds 1}}
             <fieldset class="new-kinds">
                 <legend>What to start</legend>
-                <input type="radio" name="new-kind" id="new-kind-research" value="research" checked><label for="new-kind-research">Research</label>
-                <input type="radio" name="new-kind" id="new-kind-coding" value="coding"><label for="new-kind-coding">Coding task</label>
+                {{if .ResearchEnabled}}<input type="radio" name="new-kind" id="new-kind-research" value="research" checked><label for="new-kind-research">Research</label>{{end}}
+                {{if .CodingEnabled}}<input type="radio" name="new-kind" id="new-kind-coding" value="coding"{{if not .ResearchEnabled}} checked{{end}}><label for="new-kind-coding">Coding task</label>{{end}}
+                {{if .NewProject.Offered}}<input type="radio" name="new-kind" id="new-kind-project" value="project"><label for="new-kind-project">New project</label>{{end}}
             </fieldset>
             {{end}}
             {{if .ResearchEnabled}}
             <div class="new-form" data-kind="research">
-            {{if not .CodingEnabled}}<p class="new-kind-one">Research</p>{{end}}
+            {{if eq .Kinds 1}}<p class="new-kind-one">Research</p>{{end}}
             <form class="nr-form" hx-post="/api/research-create" hx-target="#nr-result" hx-swap="innerHTML"
                   hx-indicator="find .nr-actions"
                   hx-on::after-request="if (event.detail.successful && document.querySelector('#nr-result .ok')) { this.reset(); }">
@@ -434,7 +509,7 @@
             {{/* C3a: a new coding task is proposed here and approved on its own
                  page, after a look at the brief (docs/coding-agent.md). */}}
             <div class="new-form" data-kind="coding">
-            {{if not .ResearchEnabled}}<p class="new-kind-one">Coding task</p>{{end}}
+            {{if eq .Kinds 1}}<p class="new-kind-one">Coding task</p>{{end}}
             {{if not .CodingRepos}}
             <p class="nr-hint">{{.CodingNoRepos}}</p>
             {{else}}
@@ -446,7 +521,8 @@
                 </label>
                 <div class="nr-row">
                     <label>Repository
-                        <select name="repo" required>
+                        {{/* id: a new project's answer swaps this list, out of band. */}}
+                        <select name="repo" id="nc-repo" required>
                             {{range .CodingRepos}}<option value="{{.}}">{{.}}</option>{{end}}
                         </select>
                     </label>
@@ -474,6 +550,78 @@
                 </div>
                 <p class="nr-hint">Proposed, not started: open the task to check the brief and approve it. Each run is one session on the task's branch; it ends with a question, a result, or more to do.</p>
                 <div id="nc-result" aria-live="polite"></div>
+            </form>
+            {{end}}
+            </div>
+            {{end}}
+            {{if .NewProject.Offered}}
+            {{/* C7: a new project is a private repository with its own
+                 CLAUDE.md, made by the coding service through its maker
+                 App. The guide fills itself from the answers as they are
+                 typed (the answers block posts them, debounced) until the
+                 operator edits the box; Fill starts that again. Create
+                 waits on the service, up to a minute, and shows every
+                 step (docs/coding-agent.md, "New project"). */}}
+            <div class="new-form" data-kind="project">
+            {{if eq .Kinds 1}}<p class="new-kind-one">New project</p>{{end}}
+            {{if .NewProject.Note}}
+            <p class="nr-hint">{{.NewProject.Note}}</p>
+            {{else}}
+            <form class="nr-form" id="np-form" hx-post="/api/coding/project" hx-target="#np-result" hx-swap="innerHTML"
+                  hx-indicator="find .nr-actions" hx-disabled-elt="find button[type=submit]"
+                  hx-on::after-request="if (event.detail.elt === this && event.detail.successful && document.querySelector('#np-result .ok')) { this.reset(); var g = document.getElementById('np-guide'); if (g) { g.value = ''; delete g.dataset.edited; } }">
+                <div class="np-answers" hx-post="/api/coding/project-guide" hx-trigger="input delay:400ms"
+                     hx-target="#np-guide-slot" hx-swap="innerHTML" hx-indicator="this" hx-disabled-elt="this"
+                     hx-on::before-request="var g = document.getElementById('np-guide'); if (g && g.dataset.edited) { event.preventDefault(); }">
+                    <div class="nr-row">
+                        <label>Name
+                            <input name="name" required maxlength="100" pattern="[a-z0-9][a-z0-9-]{0,99}" autocomplete="off" spellcheck="false"
+                                   placeholder="e.g. tide-tables" title="Lower-case letters, digits and hyphens">
+                        </label>
+                        <label>Stack
+                            <select name="stack" required>
+                                {{range .NewProject.Stacks}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
+                            </select>
+                        </label>
+                    </div>
+                    <label>What it is
+                        <input name="description" required maxlength="200" placeholder="One line, for the README.">
+                    </label>
+                    <label>Who it is for
+                        <textarea name="for" maxlength="4000" placeholder="The people it serves and what they come to it for."></textarea>
+                    </label>
+                    <label>Persona
+                        <textarea name="persona" maxlength="4000" placeholder="How it looks, speaks and feels: the voice, the manner, what it never does."></textarea>
+                    </label>
+                    <label>Leave alone
+                        <textarea name="leave_alone" maxlength="4000" placeholder="What the agent must not change or touch (optional)."></textarea>
+                    </label>
+                </div>
+                <div class="np-guide">
+                    <div class="np-guide-head">
+                        <label for="np-guide">CLAUDE.md, the project's guide</label>
+                        <button type="button" class="np-refill" hx-post="/api/coding/project-guide" hx-target="#np-guide-slot" hx-swap="innerHTML"
+                                hx-indicator="this" hx-disabled-elt="this"
+                                hx-on::after-request="var g = document.getElementById('np-guide'); if (g) { delete g.dataset.edited; }">Fill from the answers</button>
+                    </div>
+                    <div id="np-guide-slot">{{template "project-guide-box" .NewProject.Box}}</div>
+                    <p class="nr-hint">Filled from your answers as you type: your words in a fixed frame, no model. Once you edit it here it's yours until you fill it again. It goes into the repository as <code>CLAUDE.md</code>, read first by every run.</p>
+                </div>
+                <fieldset class="np-task">
+                    <legend>First task (optional)</legend>
+                    <label>Title
+                        <input name="first_task_title" maxlength="200" placeholder="defaults to “name: first task”">
+                    </label>
+                    <label>Brief
+                        <textarea name="first_task" minlength="20" maxlength="4000" placeholder="What to build first and how you'll know it's done. Proposed, not started: you approve it on its page."></textarea>
+                    </label>
+                </fieldset>
+                <div class="nr-actions">
+                    <button type="submit">Create</button>
+                    <span class="htmx-indicator">Making the repository… up to a minute</span>
+                </div>
+                <p class="nr-hint">A private repository under the coding organisation with a README, the guide, a <code>.gitignore</code> and a Makefile whose <code>make check</code> passes; <code>main</code> protected; on the allowlist at once. A step that fails stops there, and Create again with the same name goes on from it.</p>
+                <div id="np-result" class="np-result" aria-live="polite"></div>
             </form>
             {{end}}
             </div>
@@ -550,3 +698,29 @@
     <script src="/static/htmx.min.js"></script>
 </body>
 </html>
+
+{{/* C7: the guide's box, drawn empty on the page and filled from the
+     answers as they are typed (POST /api/coding/project-guide). An
+     edit marks it the operator's: the filling stops until Fill. */}}
+{{define "project-guide-box"}}<textarea id="np-guide" name="claude_md" maxlength="16384" spellcheck="false" placeholder="Fills itself from the answers above." hx-on:input="this.dataset.edited = '1'">{{.Text}}</textarea>{{end}}
+
+{{/* Create's answer: what was made and the links, or where it stopped
+     and how to go on, with every step. The coding task form's
+     repository list follows, out of band, when it changed. */}}
+{{define "project-result"}}
+<div class="form-result {{if .OK}}ok{{else}}err{{end}}">
+    {{if .OK}}
+    <p>Created {{if .RepoURL}}<a href="{{.RepoURL}}" target="_blank" rel="noopener noreferrer">{{.Repo}}</a>{{else}}{{.Repo}}{{end}}: private, <code>{{.Base}}</code> protected, on the allowlist.
+        {{if .TaskSlug}}The first task <a href="/project?slug={{.TaskSlug}}">{{.TaskTitle}}</a> is proposed; open it to check the brief and approve it.{{else}}Propose a coding task on it when you're ready.{{end}}</p>
+    {{else}}
+    <p>{{.Message}}{{if .Taken}} Pick another name.{{end}}{{if .Resume}} Create again with the same name to go on from the first step not done; nothing is deleted.{{end}}</p>
+    {{end}}
+    {{if .Steps}}
+    <ol class="np-steps" aria-label="Steps">
+        {{range .Steps}}<li class="{{.State}}"><span class="what">{{.Label}}</span><span class="state">{{.State}}</span>{{if .Note}}<span class="note">{{.Note}}</span>{{end}}</li>
+        {{end}}
+    </ol>
+    {{end}}
+</div>
+{{if .Repos}}<select name="repo" id="nc-repo" required hx-swap-oob="true">{{range .Repos}}<option value="{{.}}">{{.}}</option>{{end}}</select>{{end}}
+{{end}}

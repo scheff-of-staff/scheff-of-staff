@@ -123,36 +123,52 @@ func New(base, token string) *Client {
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
+	status, raw, err := c.send(ctx, c.HTTP, method, path, body)
+	if err != nil {
+		return err
+	}
+	return interpret(status, raw, out)
+}
+
+// send makes one request with hc (the client's own, or one with a
+// longer timeout) and returns the status and the body, up to 1 MiB.
+func (c *Client) send(ctx context.Context, hc *http.Client, method, path string, body any) (int, []byte, error) {
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
-			return err
+			return 0, nil, err
 		}
 		rd = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.Base+path, rd)
 	if err != nil {
-		return err
+		return 0, nil, err
 	}
 	req.Header.Set("X-Coder-Token", c.Token)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := c.HTTP.Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
-		return errors.New("the coding service isn't answering (is the coding profile up?)")
+		return 0, nil, errors.New("the coding service isn't answering (is the coding profile up?)")
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	switch resp.StatusCode {
+	return resp.StatusCode, raw, nil
+}
+
+// interpret turns the service's answer into out, or into the error the
+// page shows: a refusal's reason, not found, the token, or the status.
+func interpret(status int, raw []byte, out any) error {
+	switch status {
 	case http.StatusBadRequest, http.StatusConflict, http.StatusServiceUnavailable:
 		var e struct {
 			Error string `json:"error"`
 		}
 		_ = json.Unmarshal(raw, &e)
 		if e.Error == "" {
-			e.Error = fmt.Sprintf("the coding service refused it (HTTP %d)", resp.StatusCode)
+			e.Error = fmt.Sprintf("the coding service refused it (HTTP %d)", status)
 		}
 		return &Refused{Reason: e.Error}
 	case http.StatusNotFound:
@@ -160,8 +176,8 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 	case http.StatusUnauthorized:
 		return errors.New("the coding service refused the dashboard's token (CODER_DASHBOARD_TOKEN)")
 	}
-	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("the coding service answered HTTP %d", resp.StatusCode)
+	if status/100 != 2 {
+		return fmt.Errorf("the coding service answered HTTP %d", status)
 	}
 	if out != nil {
 		if err := json.Unmarshal(raw, out); err != nil {
