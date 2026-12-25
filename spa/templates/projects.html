@@ -309,10 +309,42 @@
         details.new-item:has(#new-kind-project:checked) .new-form[data-kind="coding"] { display: none; }
         p.new-kind-one { margin: var(--space-1) 0 0; font-size: 0.85rem; color: var(--color-text-muted); }
         /* New project (C7): the answers, then the guide they fill, then
-           the optional first task. The guide box holds a file, so it is
-           the one monospace box on the page. Create is the one orange
-           button of this form; Fill is secondary. */
+           the optional first task. The guide and the project brief hold
+           files, so theirs are the page's two monospace boxes. Create is
+           the one orange button of this form; Fill is secondary. */
         .np-answers { display: grid; gap: var(--space-3); }
+        .nr-form #np-brief {
+            min-height: 10rem;
+            font-family: var(--font-mono);
+            font-size: 0.82rem;
+            line-height: 1.5;
+        }
+        /* The brief's file picker: a quiet button like Check beside it,
+           with the browser's own words for the file. */
+        .nr-form input[type="file"] {
+            max-width: 100%;
+            padding: 0;
+            border: 0;
+            background: none;
+            font-size: 0.8rem;
+            color: var(--color-text-muted);
+        }
+        .nr-form input[type="file"]::file-selector-button {
+            font: inherit;
+            margin-right: var(--space-2);
+            padding: 2px var(--space-2);
+            min-height: 2rem;
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            background: var(--color-bg-base);
+            color: var(--color-text-main);
+            cursor: pointer;
+        }
+        .nr-form input[type="file"]::file-selector-button:hover { background: var(--color-bg-sec); }
+        .nr-form input[type="file"]:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+        @media (max-width: 600px) {
+            .nr-form input[type="file"]::file-selector-button { min-height: 44px; }
+        }
         .np-guide { display: grid; gap: var(--space-1); }
         .np-guide-head {
             display: flex;
@@ -578,7 +610,7 @@
             {{else}}
             <form class="nr-form" id="np-form" hx-post="/api/coding/project" hx-target="#np-result" hx-swap="innerHTML"
                   hx-indicator="find .nr-actions" hx-disabled-elt="find button[type=submit]"
-                  hx-on::after-request="if (event.detail.elt === this && event.detail.successful && document.querySelector('#np-result .ok')) { this.reset(); var g = document.getElementById('np-guide'); if (g) { g.value = ''; delete g.dataset.edited; } }">
+                  hx-on::after-request="if (event.detail.elt === this && event.detail.successful && document.querySelector('#np-result .ok')) { this.reset(); var g = document.getElementById('np-guide'); if (g) { g.value = ''; delete g.dataset.edited; } var n = document.getElementById('np-brief-note'); if (n) { n.textContent = ''; } }">
                 <div class="np-answers" hx-post="/api/coding/project-guide" hx-trigger="input delay:400ms"
                      hx-target="#np-guide-slot" hx-swap="innerHTML" hx-indicator="this" hx-disabled-elt="this"
                      hx-on::before-request="var g = document.getElementById('np-guide'); if (g && g.dataset.edited) { event.preventDefault(); }">
@@ -605,7 +637,30 @@
                     <label>Leave alone
                         <textarea name="leave_alone" maxlength="4000" placeholder="What the agent must not change or touch (optional)."></textarea>
                     </label>
+                    {{if .NewProject.Brief}}
+                    <label>Project brief
+                        <textarea id="np-brief" name="project_brief" maxlength="65536" spellcheck="false" placeholder="Your longer spec, if you have one: paste it or load a file. It goes into the repository as docs/brief.md, and the guide points every run at it (optional)."></textarea>
+                    </label>
+                    {{end}}
                 </div>
+                {{if .NewProject.Brief}}
+                {{/* The brief's row stays outside the answers: their
+                     request, and their hold while the guide is edited,
+                     are theirs alone. The picker has no name, so the file
+                     never goes with the form, only the text it puts in
+                     the box; loading it fills the guide as typing does. */}}
+                <div class="cc-row">
+                    <input type="file" id="np-brief-file" accept=".md,.markdown,.txt,text/markdown,text/plain" aria-label="Load the project brief from a file"
+                           hx-on:change="var pick = this, f = pick.files[0], box = document.getElementById('np-brief'), note = document.getElementById('np-brief-note'); if (!f) { return; } pick.value = ''; if (65536 &lt; f.size) { note.textContent = f.name + ' is over 64 KB: shorten it, or keep the rest for a later task.'; return; } f.text().then(function (t) { box.value = t.replace(/\r\n/g, '\n'); note.textContent = 'Loaded ' + f.name + '.'; box.dispatchEvent(new Event('input', {bubbles: true})); }, function () { note.textContent = 'Could not read ' + f.name + '.'; });">
+                    <button type="button" class="cc-button" hx-post="/api/coding/check" hx-include="closest form" hx-vals='{"field":"project_brief"}'
+                            hx-target="next .coding-check" hx-swap="innerHTML" hx-indicator="closest .cc-row" hx-disabled-elt="this">Check the project brief</button>
+                    <span class="htmx-indicator">Reading it…</span>
+                    <span id="np-brief-note" class="cc-hint" aria-live="polite"></span>
+                </div>
+                <div class="coding-check" aria-live="polite"></div>
+                {{else if .NewProject.BriefNote}}
+                <p class="nr-hint">{{.NewProject.BriefNote}}</p>
+                {{end}}
                 <div class="np-guide">
                     <div class="np-guide-head">
                         <label for="np-guide">CLAUDE.md, the project's guide</label>

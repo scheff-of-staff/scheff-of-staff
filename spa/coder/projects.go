@@ -61,6 +61,10 @@ type Project struct {
 	Stack          string `json:"stack"`
 	FirstTaskTitle string `json:"first_task_title,omitempty"`
 	FirstTask      string `json:"first_task,omitempty"`
+	// ProjectBrief is the operator's longer spec, committed as
+	// docs/brief.md (scheff-coder 0.6.0). Sent only when there is one: an
+	// older service refuses a field it doesn't know.
+	ProjectBrief string `json:"project_brief,omitempty"`
 }
 
 // Step is one step of making a project and how it went: done, skipped

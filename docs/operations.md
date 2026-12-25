@@ -645,14 +645,22 @@ answers, and says so when the maker App isn't set up:
 `make coder-maker-app ORG=…`, "The maker App" above). The form asks
 the repository's name (lower-case letters, digits and hyphens), one
 line on what it is, who it is for, its persona, the stack (Go, Node,
-Python, a static site) and what to leave alone. The dashboard fills
+Python, a static site) and what to leave alone. An optional **project
+brief** is the operator's longer spec, typed, pasted or loaded from a
+`.md` or `.txt` file (up to 64 KB; scheff-coder 0.6.0, and the form
+says so on an older service). The dashboard fills
 `CLAUDE.md` from the answers as you type, your words in a fixed frame
 of headings with no model call, in a box you can edit; once edited it
-is yours until *Fill from the answers*. An optional first task is a
-title and a brief (20 to 4000 characters). **Create** sends the name,
-the one line, the stack and the guide to the service (`POST
+is yours until *Fill from the answers*. With a brief, the guide gains a
+*Brief* section: read `docs/brief.md` first, and the guide wins where
+the two differ. An optional first task is a
+title and a brief (20 to 4000 characters); with a project brief it
+can be as short as "Read docs/brief.md and do the first milestone".
+**Create** sends the name, the one line, the stack, the guide and the
+project brief to the service (`POST
 /projects`), which makes the repository private under
-`scheff_coder_new_repo_owner`, writes the README, `CLAUDE.md`, a
+`scheff_coder_new_repo_owner`, writes the README, `CLAUDE.md`,
+`docs/brief.md` when there is a brief, a
 `.gitignore` (with `.local/`), a Makefile whose `make check` passes
 and the stack's first files, protects `main` (pull requests only,
 administrators included), puts the repository on its own allowlist
@@ -668,8 +676,10 @@ standing in when the service doesn't answer.
 
 **Checking a text before it goes to the agent.** A *Check* button sits
 beside the brief on the coding task form and on the coding page (while
-the task is proposed), and beside the guide and the first task on the
-New project form (scheff-coder 0.5.0). It sends that one text to the
+the task is proposed), and beside the guide, the project brief and
+the first task on the New project form (scheff-coder 0.5.0; the
+project brief reads as a note on the repository, `prompt_file`). It
+sends that one text to the
 service (`POST /validate`), which reads it for words aimed at the agent
 itself, not at whether the idea is good: rules first (characters a
 reader can't see, encoded blocks, "ignore the previous instructions",
