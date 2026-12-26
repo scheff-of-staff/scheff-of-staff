@@ -445,6 +445,13 @@
         .form-result.ok { background: var(--color-bg-sec); color: var(--color-primary); }
         .form-result.ok a { color: var(--color-accent-ink); font-weight: 600; }
         .form-result.err { background: var(--color-bg-base); color: var(--color-accent-ink); border: 1px solid var(--color-accent); }
+        /* The page styles its links one place at a time; these places had
+           none and showed the browser's blue. A page on GitHub named in
+           the service's words reads in the text's own colour, told apart
+           by its underline. */
+        .nr-hint a { color: var(--color-primary); }
+        .form-result.err a, ol.np-steps .note a { color: inherit; font-weight: inherit; }
+        .nr-hint a:focus-visible, .form-result a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
         .nr-row-3 { grid-template-columns: 1fr 1fr 1fr; }
         @media (max-width: 600px) { .nr-row, .nr-row-3 { grid-template-columns: minmax(0, 1fr); } }
 
@@ -778,19 +785,21 @@
 {{define "project-guide-box"}}<textarea id="np-guide" name="claude_md" maxlength="16384" spellcheck="false" placeholder="Fills itself from the answers above." hx-on:input="this.dataset.edited = '1'">{{.Text}}</textarea>{{end}}
 
 {{/* Create's answer: what was made and the links, or where it stopped
-     and how to go on, with every step. The coding task form's
-     repository list follows, out of band, when it changed. */}}
+     and how to go on, with every step. A page on GitHub named in the
+     service's words is a link ("note-words", coding_setup.html). The
+     coding task form's repository list follows, out of band, when it
+     changed. */}}
 {{define "project-result"}}
 <div class="form-result {{if .OK}}ok{{else}}err{{end}}">
     {{if .OK}}
     <p>Created {{if .RepoURL}}<a href="{{.RepoURL}}" target="_blank" rel="noopener noreferrer">{{.Repo}}</a>{{else}}{{.Repo}}{{end}}: private, <code>{{.Base}}</code> protected, on the allowlist.
         {{if .TaskSlug}}The first task <a href="/project?slug={{.TaskSlug}}">{{.TaskTitle}}</a> is proposed; open it to check the brief and approve it.{{else}}Propose a coding task on it when you're ready.{{end}}</p>
     {{else}}
-    <p>{{.Message}}{{if .Taken}} Pick another name.{{end}}{{if .Resume}} Create again with the same name to go on from the first step not done; nothing is deleted.{{end}}</p>
+    <p>{{template "note-words" .Message}}{{if .Taken}} Pick another name.{{end}}{{if .Resume}} Create again with the same name to go on from the first step not done; nothing is deleted.{{end}}</p>
     {{end}}
     {{if .Steps}}
     <ol class="np-steps" aria-label="Steps">
-        {{range .Steps}}<li class="{{.State}}"><span class="what">{{.Label}}</span><span class="state">{{.State}}</span>{{if .Note}}<span class="note">{{.Note}}</span>{{end}}</li>
+        {{range .Steps}}<li class="{{.State}}"><span class="what">{{.Label}}</span><span class="state">{{.State}}</span>{{if .Note}}<span class="note">{{template "note-words" .Note}}</span>{{end}}</li>
         {{end}}
     </ol>
     {{end}}

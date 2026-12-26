@@ -263,7 +263,14 @@
         {{if .Permissions}}<dt>Granted</dt><dd>{{.Permissions}}</dd>{{end}}
     </dl>
     {{end}}
-    {{if .Notes}}<ul class="cs-notes">{{range .Notes}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    {{if .Notes}}<ul class="cs-notes">{{range .Notes}}<li>{{template "note-words" .}}</li>{{end}}</ul>{{end}}
     {{if .Checked}}<p class="cs-foot">Checked {{.Checked}}.</p>{{end}}
 </div>
 {{end}}
+
+{{/* A note from the coding service: its words, with a page on GitHub
+     among them drawn as a link (noteParts says what counts as one, and
+     nothing else in a note is ever a link or markup). Check on GitHub's
+     notes above use it, and so does New project's result
+     (projects.html). */}}
+{{define "note-words"}}{{range noteParts .}}{{if .Href}}<a href="{{.Href}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}{{end}}

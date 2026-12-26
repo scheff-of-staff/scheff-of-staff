@@ -413,7 +413,13 @@ the egress proxy.
   the service sign in as the App and ask GitHub who it is and where it
   is installed (two read-only calls, bounded, cross-origin protected
   like every coding POST). No route on either side takes or returns a
-  key, and the page draws only links that point at GitHub. The
+  key, and the page draws only links that point at GitHub: the App's
+  pages from the service's answer and, in the words of a note, an
+  address on `https://github.com/` that is nothing but a path and
+  stands as a word of its own (the page where an installation's
+  repository access is set, say). The same holds for the words of a
+  *New project* that stopped. Anything else in those words, another
+  host, a query, markup, stays text and is escaped. The
   dashboard is Tailscale-only and has no sign-in of its own yet, so a
   form that took a key would hand *Administration* on the coding
   organisation to anyone on the tailnet with the address; keys are made
