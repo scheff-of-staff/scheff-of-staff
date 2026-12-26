@@ -351,7 +351,8 @@ services:
       SCHEFF_N8N_VAULT_REINDEX_TOKEN: ${N8N_VAULT_REINDEX_WEBHOOK_TOKEN}
       SCHEFF_N8N_RESEARCH_CREATE_TOKEN: ${N8N_RESEARCH_CREATE_WEBHOOK_TOKEN}
       # R4 Questions page: lists what the research runner is waiting on
-      # and sends the answers. The answer-only token can't start a job.
+      # and sends the answers. A stopped project's page uses the same
+      # token for Run again. It can't create a project or call /jobs.
       # Without the research profile the page says the runner isn't
       # answering; everything else works.
       SCHEFF_RUNNER_URL: "http://scheff-runner:8080"
@@ -468,7 +469,8 @@ services:
     environment:
       RUNNER_LISTEN: ":8080"
       RUNNER_TOKEN: ${RUNNER_TOKEN}
-      # R4: the dashboard's token, accepted on the questions routes only.
+      # The dashboard's token, accepted only on the dashboard's routes:
+      # questions, answers, the housekeeper's summary and /retry.
       RUNNER_ANSWER_TOKEN: ${RUNNER_ANSWER_TOKEN}
       RUNNER_VAULT_PATH: /vault/ScheffVault
       # R4: where a paused project's work is kept until it's answered

@@ -214,8 +214,9 @@ for planning or gathering twice. `questions: no` on a project, or
 `RUNNER_QUESTIONS=off`, turns the pauses off.
 
 **R1 addition:** `failed` (mirrored to `status: paused`) for runs that
-error out; the stage and reason go in the project Log. Retry = fix the
-cause and set `research_status: requested`. **R1 design note:** the
+error out; the stage and reason go in the project Log. To run it
+again, fix the cause and press **Run again** on the project's page
+(§5), or set `research_status: requested` by hand. **R1 design note:** the
 vault *is* the queue — the runner scans for `requested` projects every
 2 minutes and the intake's `POST /jobs` is only a nudge, so the SQLite
 queue in §4 was not needed.
@@ -307,6 +308,8 @@ forbids email send, and the Gmail credential is read-only. Instead
 `research_publish.json` writes one **Inbox capture** per outcome
 (done / failed / parked-budget), linked to the project via
 `project_resolved` and deduped by `notified_status` on the project.
+Because of that, a project that is run again and stops the same way
+gets no second capture: its page and its Log show it.
 A push channel (for example ntfy over the tailnet) would need
 explicit approval.
 
@@ -339,10 +342,23 @@ stops. It has a raise-hand capability, never a send capability.
   an Inbox capture when a project pauses, then one a day while it
   waits (`awaiting_reminded_at` on the project). A project waits until
   answered; nothing times out.
+- **Run again.** A project that stopped (`failed`, or
+  `parked-budget`) goes back in the queue from its own page: the
+  research panel shows the budget and a **Run again** button, and the
+  dashboard calls the runner's `POST /retry` (scheff-runner 0.5.5)
+  with the slug and the budget in the box (none when it is empty). The
+  runner owns the change: it sets `research_status: requested`, the
+  new `budget_usd` and a Log line, and queues the project. It refuses
+  anything but a stopped project, a budget that isn't above what was
+  spent, and a budget over 100; the refusal is shown at the form, and
+  the panel is swapped in place either way.
 - **Tokens.** The SPA holds `RUNNER_ANSWER_TOKEN`, which the runner
-  accepts only on `GET /questions`, `GET /questions/{slug}` and
-  `POST /answer`; starting a job needs `RUNNER_TOKEN`, which only n8n
-  holds. The runner ignores an answer token equal to the job token.
+  accepts only on the dashboard's routes: `GET /questions`,
+  `GET /questions/{slug}`, `POST /answer`, `GET /housekeeper` and
+  `POST /retry`. Creating a project is n8n's (the research-create
+  webhook), and `POST /jobs` and `GET /status` need `RUNNER_TOKEN`,
+  which only n8n holds. The runner ignores an answer token equal to
+  the job token.
 - **Answers are data.** They're appended to the request under a
   heading that says so, never as instructions to the model, and kept
   in `questions.md` next to the questions.

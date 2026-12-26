@@ -200,7 +200,11 @@ Look at the project's **Log** first. Every failure names the stage.
 | stuck on `requested` | runner not running: `make research-up` on the server |
 | `failed at plan: … Invalid model name` | LiteLLM is missing an alias: `make restart-litellm` after a config change |
 | `failed at gather: no usable sources` | add seed URLs, or check the Tavily key and forager logs |
-| `parked-budget` | raise `budget_usd` in the project file, set `research_status: requested` |
+| `failed` (any stage) | fix what the Log names, then open the project and press **Run again** |
+| `parked-budget` | open the project, give it a higher budget (at most 100) and press **Run again** |
+| Run again: "this research runner can't run a project again" | the runner is older than 0.5.5: bump its tag, `make deploy`, then `make research-up` on the server |
+| a stopped project's page has no **Run again**, and names `RUNNER_ANSWER_TOKEN` | the dashboard has no token for the runner: check it with `make secrets` on the server, then `make deploy` and `make research-up` |
+| a stopped project's page says it can't be queued again | it has spent 100, the most a budget can be: start a new research project |
 | `awaiting-input` | the researcher has questions: answer them on the dashboard's **Questions** page |
 | Questions page: "the research runner isn't answering" | runner not running: `make research-up` on the server |
 | Questions page: "refused the dashboard's token" | `RUNNER_ANSWER_TOKEN` differs between the dashboard and the runner, or equals `RUNNER_TOKEN` (the runner ignores it then): `make secrets` on the server, then `make deploy` and `make research-up` |
@@ -208,8 +212,25 @@ Look at the project's **Log** first. Every failure names the stage.
 | `done` but **not reviewed** | the Log says why: `validation failed: …` (model error; re-run), `validation skipped: budget reached` (raise `budget_usd`, re-run), or `validation turned off …` (you opted out) |
 | chat tool answers instead of starting research | the tool isn't enabled in that chat (no chip in the input box), or the model ignored it. Use `claude-best` |
 
-**To retry** anything: fix the cause, then edit the project file's
-front matter to `research_status: requested`.
+**To run a stopped project again** (`failed` or `parked-budget`): fix
+the cause, open the project on the dashboard and press **Run again** in
+its research panel (scheff-runner 0.5.5 or later).
+
+- The box beside the button is the project's budget. Leave it, or
+  change it: more than 0 and at most 100, the limit for a new project.
+- What the project spent before still counts. One that has spent its
+  budget would stop again at once, so the page asks for a higher one
+  and suggests a figure with as much room again.
+- The new run starts within a couple of minutes, from planning. It
+  keeps your answers to the researcher's questions as long as the
+  earlier run's saved work exists (the housekeeper prunes it after 14
+  days).
+- The runner decides. If it says no (the project isn't stopped any
+  more, the budget is too low), its reason shows beside the button and
+  nothing changes.
+
+Editing the project file by hand still works: set
+`research_status: requested`, and raise `budget_usd` if it was spent.
 
 ## Operating it
 
@@ -258,7 +279,7 @@ gets a line in its Log.
 All in the secrets store on the server (`make secrets` lists them;
 [secrets.md](secrets.md)): `FORAGER_RUNNER_TOKEN`, `FORAGER_WRITER_TOKEN`,
 `FORAGER_READING_TOKEN`, `RUNNER_TOKEN`, `RUNNER_ANSWER_TOKEN` (the
-dashboard's, for questions and answers only),
+dashboard's: questions, answers and **Run again**),
 `N8N_RESEARCH_CREATE_WEBHOOK_TOKEN`, `TAVILY_API_KEY`,
 `OPENWEBUI_API_KEY`. The OpenWebUI tool's **Token** valve holds a copy
 of the research-create token: `make secrets-copy

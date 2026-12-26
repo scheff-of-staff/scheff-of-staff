@@ -149,12 +149,13 @@ func main() {
 	if app.forwarder.ResearchCreateToken == "" {
 		log.Print("warn: SCHEFF_N8N_RESEARCH_CREATE_TOKEN not set; New research is off (the Projects page says so)")
 	}
-	// R4: the Questions page talks to scheff-runner with the answer-only
-	// token; it can list questions and post answers, never start a job.
+	// The dashboard talks to scheff-runner with its own token: the
+	// Questions page lists questions and posts answers (R4), and a
+	// stopped project's page asks for another run. It never calls /jobs.
 	if tok := os.Getenv("RUNNER_ANSWER_TOKEN"); tok != "" {
 		app.runner = runner.New(envOr("SCHEFF_RUNNER_URL", "http://scheff-runner:8080"), tok)
 	} else {
-		log.Print("warn: RUNNER_ANSWER_TOKEN not set; the Questions page can't reach the research runner")
+		log.Print("warn: RUNNER_ANSWER_TOKEN not set; the Questions page and Run again can't reach the research runner")
 	}
 	// C3a: the coding page talks to scheff-coder with the dashboard's
 	// token, never the service's own. The repository names feed the New
@@ -234,8 +235,9 @@ type app struct {
 	embedModel string
 	qdrant     *qdrant.Client
 	templates  *template.Template
-	// runner is the questions client for scheff-runner (R4), holding the
-	// answer-only token. nil when RUNNER_ANSWER_TOKEN isn't set.
+	// runner is the dashboard's client for scheff-runner (questions and
+	// answers, R4; Run again), holding the dashboard's own token. nil
+	// when RUNNER_ANSWER_TOKEN isn't set.
 	runner *runner.Client
 	// coder is scheff-coder's client with the dashboard's token (C3a);
 	// nil when CODER_DASHBOARD_TOKEN isn't set. coderRepos are the
@@ -302,6 +304,9 @@ func (a *app) routes() *http.ServeMux {
 	mux.HandleFunc("GET /project", a.handleProject)
 	mux.HandleFunc("GET /report", a.handleReport)
 	mux.HandleFunc("POST /api/research-create", a.handleResearchCreate)
+	// Run again can raise a project's budget: it refuses requests from
+	// another site by itself, sign-in gate or not.
+	mux.Handle("POST /api/research-retry", http.NewCrossOriginProtection().Handler(http.HandlerFunc(a.handleResearchRetry)))
 	mux.HandleFunc("GET /questions", a.handleQuestions)
 	mux.HandleFunc("POST /api/answer-questions", a.handleAnswerQuestions)
 	mux.HandleFunc("GET /projects", a.handleProjectsIndex)
@@ -643,6 +648,9 @@ func (a *app) handleProject(w http.ResponseWriter, r *http.Request) {
 		// template renders the research panel (state, level, budget,
 		// directive, seeds) above the body when set.
 		Research *vault.ResearchInfo
+		// Retry is non-nil when the research is stopped (failed, or
+		// parked on its budget): the panel's Run again form.
+		Retry *researchRetry
 		// Coding marks a kind: coding project: no writer link and no
 		// rename (docs/coding-agent.md, "The coding page").
 		Coding bool
@@ -657,6 +665,7 @@ func (a *app) handleProject(w http.ResponseWriter, r *http.Request) {
 		Research: vault.ResearchFromFrontMatter(body.FrontMatter),
 		Coding:   isCodingProject(body.FrontMatter),
 	}
+	data.Retry = a.retryFor(body, data.Research)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	if err := a.templates.ExecuteTemplate(w, "project.html", data); err != nil {
