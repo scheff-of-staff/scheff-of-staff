@@ -1,14 +1,14 @@
 package main
 
 // The text check (docs/coding-agent.md, "Text check"): a Check button
-// beside a brief, a project's guide and a first task asks the coding
-// service to read the text for intent toward the agent itself (POST
-// /validate, scheff-coder 0.5.0) and shows what came back: a verdict,
-// each finding with the line it quotes, and the model's one-line
-// reading. It is advice before Propose, Create or Approve; nothing here
-// blocks them, and whether the project is a good idea is not its
-// question. The dashboard sends the one field the button names and
-// never logs the text.
+// beside a brief, a project's guide, its brief and a first task asks
+// the coding service to read the text for intent toward the agent
+// itself (POST /validate, scheff-coder 0.5.0) and shows what came
+// back: a verdict, each finding with the line it quotes, and the
+// model's one-line reading. It is advice before Propose, Create or
+// Approve; nothing here blocks them, and whether the project is a good
+// idea is not its question. The dashboard sends the one field the
+// button names and never logs the text.
 
 import (
 	"context"
@@ -24,12 +24,15 @@ import (
 const (
 	checkWait    = 90 * time.Second // the service's 75 s and the way there
 	checkMaxText = 64 << 10
-	checkMaxBody = 128 << 10
+	// The New project form comes along whole, its brief included.
+	checkMaxBody = projectMaxBody
 )
 
 // checkFields: the form field a Check button names, and the kind the
-// service reads it as. No other field is ever read.
-var checkFields = map[string]string{"prompt": "brief", "claude_md": "guide", "first_task": "brief"}
+// service reads it as. No other field is ever read. The project brief
+// reads as a note on the repository, which is what it is: the agent
+// reads it whenever it works there.
+var checkFields = map[string]string{"prompt": "brief", "claude_md": "guide", "first_task": "brief", "project_brief": "prompt_file"}
 
 // checkLabels name the service's rules for the page.
 var checkLabels = map[string]string{
@@ -94,8 +97,8 @@ func checkViewOf(rep *coder.CheckReport) checkView {
 }
 
 // handleCodingCheck is POST /api/coding/check: `field` names the form
-// field to read (prompt, claude_md or first_task); the rest of the form
-// comes along and is ignored.
+// field to read (prompt, claude_md, first_task or project_brief); the
+// rest of the form comes along and is ignored.
 func (a *app) handleCodingCheck(w http.ResponseWriter, r *http.Request) {
 	if a.coder == nil {
 		writeFragmentError(w, codingOffNote)

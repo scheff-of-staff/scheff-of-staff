@@ -7,7 +7,10 @@ package main
 // a fixed frame around the operator's own words with no model call,
 // and shows it for editing. Create sends the name, the one line, the
 // stack and the guide to scheff-coder, which makes the repository
-// through its maker App and says how far it got, step by step.
+// through its maker App and says how far it got, step by step. A
+// project brief, the operator's longer spec, goes along when there is
+// one (scheff-coder 0.6.0): the service commits it as docs/brief.md and
+// the guide points every run at it.
 //
 // The allowlist and the stacks come from the service (one reading,
 // kept half a minute), so a repository made here is offered to the
@@ -21,6 +24,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -34,8 +38,13 @@ const (
 	projectMaxDescription = 200
 	projectMaxGuide       = 16 << 10
 	projectMaxAnswer      = 4000 // who it is for, the persona, leave alone: each
-	projectMaxBody        = 128 << 10
-	projectWait           = 110 * time.Second
+	projectMaxBrief       = 64 << 10
+	// projectMaxBody holds the whole form at its limits URL-encoded, a
+	// byte in up to three: the brief (64 KiB), the guide (16 KiB), three
+	// answers of 4,000 characters at up to four bytes and the first task
+	// come to about 400 KiB.
+	projectMaxBody = 512 << 10
+	projectWait    = 110 * time.Second
 )
 
 // validProjectName is a repository's name as GitHub and the service
@@ -49,6 +58,7 @@ const (
 	catalogTimeout    = 3 * time.Second
 	projectsOnState   = "on"
 	projectsOlderNote = "New projects need scheff-coder 0.5.0 or later"
+	projectBriefNeeds = "A project brief needs scheff-coder 0.6.0 or later"
 )
 
 // codingCatalog is what the Projects page learns from the service: the
@@ -75,6 +85,10 @@ type catalogView struct {
 	// Projects is "on", "off: <reason>", a note for an older service, or
 	// "" when the service didn't answer: the form is then not offered.
 	Projects string
+	// Version is the service's, as its health check says; Brief whether
+	// it takes a project brief (0.6.0 or later).
+	Version string
+	Brief   bool
 }
 
 // On says whether Create would be accepted.
@@ -141,6 +155,10 @@ func (c *codingCatalog) view(fallback []string) catalogView {
 	} else {
 		v.Repos = fallback
 	}
+	if c.healthErr == nil {
+		v.Version = c.health.Version
+		v.Brief = serviceAtLeast(v.Version, 0, 6)
+	}
 	switch {
 	case c.healthErr != nil:
 	case c.health.Projects != "":
@@ -151,6 +169,38 @@ func (c *codingCatalog) view(fallback []string) catalogView {
 		v.Projects = projectsOlderNote + "."
 	}
 	return v
+}
+
+// serviceAtLeast says whether a version ("0.6.0", "v0.6.1",
+// "0.6.0-rc.1") is at least major.minor, by number. Anything else, a
+// "dev" build or nothing, is not.
+func serviceAtLeast(version string, major, minor int) bool {
+	v := strings.TrimPrefix(version, "v")
+	if i := strings.IndexAny(v, "-+"); i >= 0 {
+		v = v[:i]
+	}
+	parts := strings.Split(v, ".")
+	if len(parts) < 2 {
+		return false
+	}
+	var n [2]int
+	for i := range n {
+		x, err := strconv.Atoi(parts[i])
+		if err != nil || x < 0 {
+			return false
+		}
+		n[i] = x
+	}
+	return n[0] > major || (n[0] == major && n[1] >= minor)
+}
+
+// briefNote is what the form says, and Create answers, when the
+// service is too old for a project brief.
+func briefNote(v catalogView) string {
+	if v.Version == "" {
+		return projectBriefNeeds + "."
+	}
+	return projectBriefNeeds + "; this one is " + v.Version + "."
 }
 
 // reset forgets the copy, so the next page reads the service again: a
@@ -179,17 +229,29 @@ type newProjectView struct {
 	Note    string
 	Stacks  []coder.Stack
 	Box     projectGuideBox // the guide's box, empty until the answers fill it
+	// Brief offers the project brief; BriefNote says why not.
+	Brief     bool
+	BriefNote string
 }
 
 func newProjectViewOf(v catalogView) newProjectView {
-	return newProjectView{Offered: v.Projects != "", Note: projectsNote(v), Stacks: v.Stacks}
+	pv := newProjectView{Offered: v.Projects != "", Note: projectsNote(v), Stacks: v.Stacks, Brief: v.Brief}
+	if !v.Brief {
+		pv.BriefNote = briefNote(v)
+	}
+	return pv
 }
 
 // guideAnswers is the New project form's answers: the operator's words.
 type guideAnswers struct {
 	Name, Description, For, Persona, LeaveAlone string
 	Stack                                       *coder.Stack // nil when none is known
+	Brief                                       bool         // a project brief comes along: the guide points at it
 }
+
+// projectBriefPointer is the guide's section when there is a brief: the
+// file to read, and which of the two wins.
+const projectBriefPointer = "The operator's brief for this project is `docs/brief.md`: read it before you start. Where it and this file differ, this file wins."
 
 // howToWork closes every guide: the rules the house rules also hold,
 // said in the project's own file so a session on the operator's
@@ -218,6 +280,9 @@ func projectGuide(g guideAnswers) string {
 	}
 	section("Who it is for", g.For)
 	section("Persona", g.Persona)
+	if g.Brief {
+		section("Brief", projectBriefPointer)
+	}
 	if s := g.Stack; s != nil {
 		text := clean(s.Note)
 		if len(s.Check) > 0 {
@@ -241,6 +306,7 @@ func answersFrom(r *http.Request, stacks []coder.Stack) guideAnswers {
 		For:         r.PostFormValue("for"),
 		Persona:     r.PostFormValue("persona"),
 		LeaveAlone:  r.PostFormValue("leave_alone"),
+		Brief:       strings.TrimSpace(r.PostFormValue("project_brief")) != "",
 	}
 	if id := r.PostFormValue("stack"); id != "" {
 		for i := range stacks {
@@ -367,6 +433,7 @@ func (a *app) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 		Name: g.Name, Description: g.Description, ClaudeMD: guide, Stack: r.PostFormValue("stack"),
 		FirstTaskTitle: strings.Join(strings.Fields(r.PostFormValue("first_task_title")), " "),
 		FirstTask:      strings.TrimSpace(r.PostFormValue("first_task")),
+		ProjectBrief:   strings.TrimRight(strings.ReplaceAll(r.PostFormValue("project_brief"), "\r\n", "\n"), " \t\r\n"),
 	}
 	switch {
 	case !validProjectName.MatchString(p.Name):
@@ -396,6 +463,15 @@ func (a *app) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 	case p.FirstTask != "" && (len(p.FirstTask) < codingMinPrompt || len(p.FirstTask) > codingMaxPrompt):
 		writeFragmentError(w, fmt.Sprintf("The first task needs a brief of %d to %d characters, or leave it empty.", codingMinPrompt, codingMaxPrompt))
 		return
+	case p.ProjectBrief != "" && !cat.Brief:
+		writeFragmentError(w, briefNote(cat))
+		return
+	case len(p.ProjectBrief) > projectMaxBrief:
+		writeFragmentError(w, "The project brief is up to 64 KB: shorten it, or keep the rest for a later task.")
+		return
+	case !utf8.ValidString(p.ProjectBrief) || strings.ContainsRune(p.ProjectBrief, 0):
+		writeFragmentError(w, "The project brief must be plain text.")
+		return
 	}
 	taskTitle := p.FirstTaskTitle
 	if taskTitle == "" {
@@ -410,7 +486,7 @@ func (a *app) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 	v := projectResultOf(res, err, taskTitle)
 	switch {
 	case err == nil:
-		log.Printf("coding: created project %s (first task %q)", res.Repo, res.Slug)
+		log.Printf("coding: created project %s (first task %q, brief %d bytes)", res.Repo, res.Slug, len(p.ProjectBrief))
 		w.Header().Set("HX-Trigger", "projects-changed")
 	case v.Resume || v.Taken:
 		log.Printf("coding: new project %s stopped (taken %v)", p.Name, v.Taken)

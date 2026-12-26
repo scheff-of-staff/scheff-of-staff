@@ -807,20 +807,36 @@ settings); other owners can come later.
 **The form** (*New project* under *+ New* on the Projects page): the repository's name,
 one line on what it is, who it is for, its persona (how the app looks,
 speaks and feels), the stack, what to leave alone, and optionally a
-first task. The stack (Go, TypeScript, Python, a static site) picks
+project brief and a first task. The stack (Go, TypeScript, Python, a static site) picks
 the `.gitignore`, a `Makefile` whose `check` target works on an empty
 project, and the check command. The dashboard fills a `CLAUDE.md`
 template from the answers, with no model call, and shows it for
 editing before *Create*: the operator's text, verbatim, in a fixed
 frame.
 
-**Create** sends the name, the one line, the stack and the guide to the
-coder service (`POST /projects`), which writes the files itself and:
+**The project brief** (added 2026-12-25, scheff-coder 0.6.0): the
+operator's longer spec, typed, pasted or loaded from a file, up to
+64 KiB. A spec written ahead of time is often longer than a first task
+(4,000 bytes) or a guide (16 KiB) can hold, and it belongs in the
+repository rather than in one task's prompt: a second shot at the
+project reads the same spec as the first. The service commits it as
+`docs/brief.md`, right after `CLAUDE.md`; the guide gains a *Brief*
+section that points every run at it and says the guide wins where the
+two differ, so the rules stay in the guide. Being committed, it changes
+later only through a pull request the operator merges, like the guide.
+`.local/` prompt files (C5) stay for notes that must never be
+committed. The dashboard offers the field only when the service is
+0.6.0 or later: an older one refuses a request field it doesn't know.
+
+**Create** sends the name, the one line, the stack, the guide and the
+project brief to the coder service (`POST /projects`), which writes the
+files itself and:
 
 1. checks the name and that the owner has no repository by that name;
 2. creates the repository, private, empty;
 3. writes the first commit on `main`: `README.md`, `CLAUDE.md`,
-   `.gitignore` (with `.local/`), `Makefile`;
+   `docs/brief.md` when there is a brief, `.gitignore` (with
+   `.local/`), `Makefile`;
 4. protects `main` with the same rule as `make coder-repo` (pull
    request required, administrators included, no force push, no
    deletion);
@@ -920,8 +936,10 @@ report:
 The verdict is the graver of the two: `clear`, `caution` (read these
 first), `refuse` (don't use this as it stands). **On the dashboard** a
 *Check* button sits beside the brief on the coding task form and the
-coding page (while proposed), and beside the guide and the first task
-on the New project form; the answer lands under the box: the verdict,
+coding page (while proposed), and beside the guide, the project brief
+(read as a `prompt_file`: a note the agent reads whenever it works
+there) and the first task on the New project form; the answer lands
+under the box: the verdict,
 each finding with its line and quote, the model's one line and who
 read it. The dashboard sends the one field the button names (`POST
 /api/coding/check`, `field` and the form) and neither side logs the

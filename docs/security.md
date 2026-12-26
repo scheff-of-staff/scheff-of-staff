@@ -393,9 +393,9 @@ the egress proxy.
   (`repos.json`), written by that code path only, on a volume of the
   service's own (`data/coder-service`) that the sandbox never mounts:
   model-written code cannot widen the allowlist.
-- **The text check (scheff-coder 0.5.0).** Before a brief, a guide or
-  a first task goes to the agent, *Check* asks the service to read it
-  for intent toward the agent itself: rules in the service (hidden
+- **The text check (scheff-coder 0.5.0).** Before a brief, a guide, a
+  project brief or a first task goes to the agent, *Check* asks the
+  service to read it for intent toward the agent itself: rules in the service (hidden
   characters, encoded blocks, instructions to the agent, a secret
   beside a way out, guard rails switched off), then the small model,
   which reads the text as data between markers with an instruction to
