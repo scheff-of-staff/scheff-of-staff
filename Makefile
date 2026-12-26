@@ -61,8 +61,8 @@ help:
 	@echo "  make coding-status  [server]     The coding agent's health: runs on or off, the sandbox, the proxy's counts"
 	@echo "  make coder-task     [server]     A coding task: title, request in your editor, approve to run (APPROVE=<slug> for one left proposed)"
 	@echo "  make coder-app ORG=… [controller] The coding agent's GitHub App: two clicks in the browser; key to the store, ids to settings.yml"
-	@echo "  make coder-maker-app ORG=… [controller] The maker App for new projects: a second App with Administration on that organisation; key to the store, ids and the new-project owner to settings.yml"
-	@echo "  make coder-install ORG=… [controller] The same App on another organisation; its installation id to settings.yml"
+	@echo "  make coder-maker-app ORG=… [controller] The maker App for new projects: a second App with Administration on that organisation; key to the store, ids and the new-project owner to settings.yml; then coder-install for that organisation"
+	@echo "  make coder-install ORG=… [controller] The same App on another organisation; its installation id to settings.yml. Where new projects are created it must be on All repositories: opens the page and waits"
 	@echo "  make coder-repo NAME=owner/repo CHECK=… [controller] A repository ready for the agent: created if new (private), base protected, allowlist; check the App's access on the page it names"
 	@echo "  make vault-fill     [controller]  Before the switch: generate missing keys in the vault"
 	@echo "  make vault-edit     [controller]  Before the switch: edit the encrypted vault by hand"
@@ -319,8 +319,12 @@ coder-app:
 # Administration, installed on all repositories of the organisation new
 # projects are created in. Its key to the store as CODER_MAKER_APP_KEY;
 # its ids and the organisation (scheff_coder_new_repo_owner) to settings.yml.
+# Then the coding App on that organisation (coder-install, below; needs
+# gh): it must be installed there on All repositories, or a project the
+# maker creates is one no run can reach.
 coder-maker-app:
 	@python3 scripts/coder_app.py --maker --org "$(ORG)" $(if $(APP),--name "$(APP)") $(if $(REPLACE),--replace)
+	@python3 scripts/coder_github.py install --org "$$ORG" || { echo "The maker App is set up. The coding App's check on that organisation didn't finish; when the line above is sorted: make coder-install ORG=$$ORG"; exit 1; }
 
 # On the controller, with gh signed in as you: one App serves every
 # owner (scripts/coder_github.py). coder-install puts it on another

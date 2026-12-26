@@ -506,7 +506,10 @@ them. Setting it up, once:
    install page: choose **Only select repositories**, pick the ones the
    agent may work on, click **Install**. The installation id goes into
    `settings.yml` too. An App already in `settings.yml` is kept unless
-   `REPLACE=1`.
+   `REPLACE=1`. (If new projects will be created in this same
+   organisation, the installation has to end up on **All repositories**
+   instead: *The maker App* below, whose command checks it and takes
+   you to the page.)
 
    **Another owner** (an organisation of your own, private repositories
    too) uses the same App: on the controller, `make coder-install
@@ -519,7 +522,14 @@ them. Setting it up, once:
    owner and its repositories, click **Install** (the page after it may
    not load; that's expected). The script waits for the installation
    and records it in `settings.yml` (`scheff_coder_github_installations`,
-   owner to id); `INSTALLATION=<id>` records one you looked up.
+   owner to id); `INSTALLATION=<id>` records one you looked up. On the
+   organisation new projects are created in
+   (`scheff_coder_new_repo_owner`) the command also wants the
+   installation on **All repositories**: the install prompt says so,
+   and where the App is already installed on selected repositories it
+   opens the installation's page (*Repository access* → *All
+   repositories* → **Save**), waits until GitHub says so, and fails if
+   it doesn't. It reads; it never changes an installation itself.
 
    **The maker App (new projects, scheff-coder 0.5.0).** *New project*
    on the dashboard makes a repository for a new idea without leaving
@@ -536,11 +546,22 @@ them. Setting it up, once:
    id, its installation id and the organisation
    (`scheff_coder_new_repo_owner`: every new project is created there)
    go into `settings.yml`. The coding App must reach that organisation
-   too, with an installation on **all** of its repositories (`make
-   coder-install ORG=…`, choosing *All repositories*): a project it
-   couldn't reach would fail at its first run, and the service checks
-   this before it creates anything. Without the maker App the coding
-   agent runs as before; *New project* says it is off and why.
+   too, with an installation on **all** of its repositories: a
+   repository made later is in no hand-picked list, and a project the
+   coding App couldn't reach would fail at its first run. `make
+   coder-maker-app` ends with that check: it runs `make coder-install
+   ORG=…` for the same organisation (which needs `gh` signed in as
+   you). Not installed there, it opens the install page; installed on
+   selected repositories, it opens the installation's page, where
+   *Repository access* → *All repositories* → **Save** does it, and
+   waits. If that last step doesn't finish, the maker App is set up
+   all the same and `make coder-install ORG=…` finishes it. The
+   service checks the same before it creates anything (scheff-coder
+   0.6.1 asks GitHub; 0.5.0 and 0.6.0 only looked in the settings, so
+   a project could be made that no run could reach), and *Check on
+   GitHub* on the coding setup page says it too. Without the maker App
+   the coding agent runs as before; *New project* says it is off and
+   why.
 3. **Settings** (`ansible/group_vars/control_plane/settings.yml` on the
    controller): the repository allowlist, with each repository's base
    branch, the check commands the engine may run and the sandbox runs
@@ -708,9 +729,12 @@ service sign in as the App and asks GitHub who the App is and where it
 is installed (two read-only calls); the answer names the App with a
 link to its settings page on GitHub, the installation, and what is
 off: an installation on another owner than `scheff_coder_new_repo_owner`,
-a missing permission, *selected repositories* instead of all. GitHub
-refusing the key shows as such, in its words. The page changes nothing
-and takes no key; the steps below are how a key moves.
+a missing permission, *selected repositories* instead of all. From
+scheff-coder 0.6.1 it also says when the coding App couldn't run a new
+project there (its installation on that organisation is someone else's
+or on selected repositories), with the address of the page to change
+it on. GitHub refusing the key shows as such, in its words. The page
+changes nothing and takes no key; the steps below are how a key moves.
 
 **A task, from the server:** `make coder-task`. It asks for a title, opens your editor (`$VISUAL`,
 `$EDITOR`, nano or vi) for the request — what to change and how you'll
@@ -733,7 +757,15 @@ the draft pull request (`review`) or the pushed branch without one
 (`blocked: tests`, `budget`, `time`, `turns`). `blocked: unsafe` means
 a deny path or too large a diff: nothing was pushed; read the summary
 and make the change by hand if it is wanted. `failed` names the step in
-the Log; approve the project again to rerun it.
+the Log; approve the project again to rerun it. A line that says the
+coding App isn't installed on the repository (scheff-coder 0.6.1;
+earlier versions show GitHub's own 422, "not accessible to the parent
+installation") means the App's installation on that owner doesn't
+include it: on GitHub, add the repository to the installation or set
+its *Repository access* to *All repositories* (`make coder-install
+ORG=<owner>` opens that page on the new-project organisation), then
+run the task again. A run that stops there at its start has spent
+nothing: its key isn't made yet.
 
 **Allowlists.** A check that needs a host the proxy refuses shows up
 as a refusal in `make coding-status` (the hostname) and in the proxy's

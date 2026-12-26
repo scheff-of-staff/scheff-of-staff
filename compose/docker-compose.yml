@@ -679,7 +679,7 @@ services:
   # reaches LiteLLM, the service and the proxy, nothing else in the
   # stack and nothing outside. No container here has the Docker socket.
   scheff-coder:
-    image: ghcr.io/scheff-of-staff/scheff-coder:${CODER_IMAGE_TAG:-0.6.0}
+    image: ghcr.io/scheff-of-staff/scheff-coder:${CODER_IMAGE_TAG:-0.6.1}
     container_name: scheff-coder
     profiles: ["coding"]
     restart: unless-stopped
@@ -755,7 +755,7 @@ services:
     mem_limit: 256m
 
   scheff-coder-sandbox:
-    image: ghcr.io/scheff-of-staff/scheff-coder-sandbox:${CODER_IMAGE_TAG:-0.6.0}
+    image: ghcr.io/scheff-of-staff/scheff-coder-sandbox:${CODER_IMAGE_TAG:-0.6.1}
     container_name: scheff-coder-sandbox
     profiles: ["coding"]
     restart: unless-stopped
@@ -809,7 +809,7 @@ services:
     mem_limit: 4g
 
   scheff-coder-egress:
-    image: ghcr.io/scheff-of-staff/scheff-coder-egress:${CODER_IMAGE_TAG:-0.6.0}
+    image: ghcr.io/scheff-of-staff/scheff-coder-egress:${CODER_IMAGE_TAG:-0.6.1}
     container_name: scheff-coder-egress
     profiles: ["coding"]
     restart: unless-stopped

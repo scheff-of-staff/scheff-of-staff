@@ -880,9 +880,17 @@ they are (contents and pull requests).
   all of the organisation's repositories does (the organisation holds
   only the coder's projects). *Decided when C7 started (2026-12-20):*
   both Apps are installed on **all repositories** of that
-  organisation; the service checks the coding App has an installation
-  for the organisation before it creates anything (`reach`, the first
-  step), and never edits an installation's repository list.
+  organisation; the service checks this before it creates anything
+  (`reach`, the first step) and never edits an installation's
+  repository list. The check asks GitHub about the coding App's
+  installation on the organisation (one read with the App's JWT, no
+  token minted): it must be the organisation's own and on all
+  repositories, and where it isn't the step's note names the page the
+  operator changes it on (scheff-coder 0.6.1; before that the step
+  only looked the organisation up in the settings, so an installation
+  on selected repositories passed and the new project's first run
+  failed at its token). `make coder-maker-app` ends with the same
+  check from the controller.
 
 **The coding setup page** (`/coding/setup`, linked from *New project*
 and Help) shows what the service is set to (version, runs, the
