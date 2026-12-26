@@ -1699,6 +1699,9 @@ var templateFuncs = template.FuncMap{
 	},
 	// rowID is a capture row's stable id ({{rowID .RelPath}}).
 	"rowID": captureRowID,
+	// noteParts splits a note from the coding service into its words
+	// and the pages on GitHub it names, for the "note-words" template.
+	"noteParts": noteParts,
 	// dict builds a map from alternating key/value args so we can pass
 	// keyword-style params into sub-templates ({{template "x" (dict
 	// "Label" "Active" "Items" .Active)}}). Standard html/template

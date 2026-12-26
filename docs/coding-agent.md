@@ -892,6 +892,9 @@ go to, the key as set or not, never its value. *Check on GitHub*
 (`POST /maker/check`) has the service sign in as the App and asks
 GitHub who it is and where it is installed; the answer names what is
 off and links the App's settings page, where keys are made and revoked.
+A note that names a page on GitHub to put something right shows it as
+a link, and so does *New project* when a step stops; nothing else in
+the service's words becomes a link.
 The page takes no key: the dashboard has no sign-in of its own yet, so
 a form for one would hand that power to anyone on the tailnet with the
 address. A new key reaches the server through its secrets store

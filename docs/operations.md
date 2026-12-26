@@ -668,7 +668,10 @@ administrators included), puts the repository on its own allowlist
 waits for Approve like any other. The answer lists every step as
 done, skipped, failed or pending. A step that fails stops there, with
 GitHub's words; Create again with the same name goes on from it, and
-nothing is ever deleted. A name that exists already and isn't the
+nothing is ever deleted. Where those words name a page on GitHub to
+put it right (the coding App's installation, when it doesn't cover
+every repository of the organisation), the page is a link. A name
+that exists already and isn't the
 service's is refused. The new repository is in the coding task form's
 list at once: that list comes from the service (`GET /repos`, one
 reading kept half a minute), the deploy's `SCHEFF_CODER_REPOS`
