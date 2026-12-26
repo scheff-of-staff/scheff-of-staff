@@ -15,7 +15,12 @@ organisations involved. Standard library only.
       then install it, which gives them nothing (the service works only on
       the allowlist, and settings pin each owner's installation). The
       script checks and says where to switch it. --installation records
-      an id you looked up yourself.
+      an id you looked up yourself. On the organisation new projects are
+      created in (scheff_coder_new_repo_owner) the installation must be
+      on All repositories: a repository New project makes is in no
+      hand-picked list, and the service refuses to create one the App
+      couldn't reach. The script can't change an installation, so it
+      opens the installation's page and waits until GitHub says All.
 
   coder_github.py repo --name OWNER/NAME --check CMD [--base BRANCH] [--allow CMD,CMD]
       Makes a repository ready: creates it (private, a first commit on
@@ -51,6 +56,7 @@ SETTINGS = ROOT / "ansible" / "group_vars" / "control_plane" / "settings.yml"
 APP_ID = "scheff_coder_github_app_id"
 APP_SLUG = "scheff_coder_github_app_slug"
 INSTALLATIONS = "scheff_coder_github_installations"
+NEW_REPO_OWNER = "scheff_coder_new_repo_owner"  # where New project creates repositories (make coder-maker-app)
 REPOS = "scheff_coder_repos"
 WAIT = 15 * 60  # seconds for the install click
 POLL = 5
@@ -100,11 +106,14 @@ Gh = Callable[..., Any]
 
 def gh_cli(method: str, path: str, body: dict | None = None, run=subprocess.run) -> Any:
     """`gh api` as you. A body goes on stdin. An error carries the HTTP
-    status gh reports."""
+    status gh reports; a machine without gh is refused in words."""
     args = ["gh", "api", "-X", method, path, "-H", "Accept: application/vnd.github+json"]
     if body is not None:
         args += ["--input", "-"]
-    p = run(args, input=json.dumps(body) if body is not None else None, capture_output=True, text=True)
+    try:
+        p = run(args, input=json.dumps(body) if body is not None else None, capture_output=True, text=True)
+    except FileNotFoundError:
+        raise Refused("this needs the GitHub CLI (gh) on this machine, signed in as you: gh auth login")
     if p.returncode != 0:
         m = re.search(r"HTTP (\d{3})", p.stderr or "")
         raise GhError(int(m.group(1)) if m else 0, (p.stderr or "").strip()[:300])
@@ -277,6 +286,39 @@ def record_installation(path: Path, owner: str, inst_id: str) -> None:
     _write(path, set_mapping(text, INSTALLATIONS, mapping))
 
 
+def installation_page(owner: str, inst_id: object) -> str:
+    """Where an organisation's installation of an App is managed: its
+    repositories are chosen there."""
+    return f"https://github.com/organizations/{owner}/settings/installations/{inst_id}"
+
+
+def reaches_new_repositories(org: str, inst: dict, app_id: str, gh: Gh, open_browser: Callable[[str], object],
+                             wait: float, poll: float, sleep: Callable[[float], None], out: Callable[[str], object]) -> bool:
+    """New projects are created on org, and a repository made later is in
+    no hand-picked list: the App's installation there must be on All
+    repositories. gh's own sign-in can't change an installation, so this
+    opens the page where you do and waits for GitHub to say it is done."""
+    if inst.get("repository_selection") == "all":
+        out(f"✓ the App reaches every repository of {org}, a new project's included")
+        return True
+    page = installation_page(org, inst["id"])
+    out(f"! New projects are created on {org}, and the App is installed on selected repositories there. A repository"
+        " New project makes would be outside them and its first run would fail, so the service won't create one.")
+    out("Opening the installation's page: under Repository access choose All repositories, then Save. If it doesn't"
+        f" open: {page}")
+    open_browser(page)
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        sleep(poll)
+        now = find_installation(org, app_id, gh)
+        if now and now.get("repository_selection") == "all":
+            out(f"✓ the App reaches every repository of {org} now, a new project's included")
+            return True
+    out("✗ still on selected repositories, so New project will refuse. Set Repository access to All repositories at"
+        f" {page} and run this again: make coder-install ORG={org}")
+    return False
+
+
 # ── make coder-install ────────────────────────────────────────────────
 
 def install(org: str, slug: str | None = None, installation: str | None = None, settings_path: Path = SETTINGS,
@@ -287,19 +329,36 @@ def install(org: str, slug: str | None = None, installation: str | None = None, 
         raise Refused("usage: make coder-install ORG=<the organisation whose repositories the agent works on>")
     _, settings = _settings(settings_path)
     app_id = _app_id(settings)
+    new_projects = str(settings.get(NEW_REPO_OWNER) or "").strip().lower() == org.lower()
+
+    def recorded(inst: dict) -> int:
+        """The installation is in settings.yml; where new projects are
+        created it must reach every repository too."""
+        if new_projects and not reaches_new_repositories(org, inst, app_id, gh, open_browser, wait, poll, sleep, out):
+            return 1
+        out("Next: make deploy here, then make coding-up on the server.")
+        return 0
+
     if installation:
         if not ID_RE.fullmatch(installation):
             raise Refused("INSTALLATION= is the number at the end of the installation's settings page address")
         record_installation(settings_path, org, installation)
         out(f"✓ {org}: installation {installation} in settings.yml ({INSTALLATIONS})")
+        if new_projects:
+            # An id given by hand is one GitHub wouldn't list for us, as a
+            # rule; when it does list it, check it like any other.
+            listed = find_installation(org, app_id, gh)
+            if listed and str(listed.get("id")) == installation:
+                return recorded(listed)
+            out(f"! New projects are created on {org}, and the installation's repositories can't be checked from here."
+                f" Its page must say All repositories under Repository access: {installation_page(org, installation)}")
         out("Next: make deploy here, then make coding-up on the server.")
         return 0
     found = find_installation(org, app_id, gh)
     if found:
         record_installation(settings_path, org, str(found["id"]))
         out(f"✓ the App is installed on {org} (installation {found['id']}); recorded in settings.yml")
-        out("Next: make deploy here, then make coding-up on the server.")
-        return 0
+        return recorded(found)
     slug = slug or str(settings.get(APP_SLUG) or "").strip() or discover_slug(app_id, gh)
     if not slug or not SLUG_RE.fullmatch(slug):
         raise Refused("couldn't tell the App's name: APP=<the end of its address, github.com/apps/<name>>")
@@ -312,7 +371,9 @@ def install(org: str, slug: str | None = None, installation: str | None = None, 
             " Anyone could then install it, which gives them nothing: the service works only on the repositories in"
             " your allowlist, and settings.yml pins which installation serves each owner. Then run this again.")
     url = f"https://github.com/apps/{slug}/installations/new"
-    out(f"Opening your browser to install {slug}. Choose {org}, then Only select repositories (or All),"
+    pick = ("All repositories (new projects are created there, and a new repository is in no hand-picked list)"
+            if new_projects else "Only select repositories (or All)")
+    out(f"Opening your browser to install {slug}. Choose {org}, then {pick},"
         f" and click Install. If it doesn't open: {url}")
     out("After Install, the browser may show a page that can't load (the App's old local setup address): that's"
         " expected. Come back here.")
@@ -323,8 +384,7 @@ def install(org: str, slug: str | None = None, installation: str | None = None, 
         if found:
             record_installation(settings_path, org, str(found["id"]))
             out(f"✓ installed on {org} (installation {found['id']}); recorded in settings.yml")
-            out("Next: make deploy here, then make coding-up on the server.")
-            return 0
+            return recorded(found)
         sleep(poll)
     out(f"✗ no installation on {org} yet. Once it's installed, open its settings page on GitHub; the number at the end"
         f" of the address is the installation id: make coder-install ORG={org} INSTALLATION=<id>")
@@ -401,7 +461,7 @@ def repo(name: str, check: str, base: str | None = None, allow: str | None = Non
             gh("PUT", f"/user/installations/{inst['id']}/repositories/{info['id']}")
             out(f"✓ the App's installation on {owner} can reach {name}")
         except GhError as e:
-            page = f"https://github.com/organizations/{owner}/settings/installations/{inst['id']}"
+            page = installation_page(owner, inst["id"])
             out(f"! couldn't set the App's access to {name} from here ({e.code}: gh's sign-in can't change an"
                 f" installation). Check {name} is among the selected repositories on the installation's page:"
                 f" {page}")
