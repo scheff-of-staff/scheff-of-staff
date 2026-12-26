@@ -321,15 +321,33 @@ See [research-network.md](research-network.md) and [research.md](research.md).
   the caps bound the damage.
 - **Questions and answers (R4).** The runner can pause and ask; it
   has no way to send anything. The dashboard holds
-  `RUNNER_ANSWER_TOKEN`, which the runner accepts only on its
-  questions routes (list questions, post answers), so a compromised
-  dashboard can't start or re-run research; that needs `RUNNER_TOKEN`
-  (n8n only). The runner ignores an answer token equal to the job
-  token. Answers are capped (3 per round, 1000 characters each,
+  `RUNNER_ANSWER_TOKEN`, which the runner accepts only on the
+  dashboard's routes: list questions, post answers, read the
+  housekeeper's summary and, since scheff-runner 0.5.5, run a stopped
+  project again (next point). `POST /jobs` and `GET /status` need
+  `RUNNER_TOKEN` (n8n only). The runner ignores an answer token equal
+  to the job token. Answers are capped (3 per round, 1000 characters each,
   checked by the dashboard and again by the runner), stripped of
   control characters and appended to the request as data, never as
   instructions. Questions the model writes are capped and cleaned the
   same way before they reach the page, which escapes them.
+- **Run again.** The dashboard's token can put a stopped project
+  (`failed` or `parked-budget`) back in the queue and set its budget,
+  through the runner's `POST /retry`. This is more than that token
+  could do before, so the limits are in the runner, not the page: only
+  a stopped project (never a running, waiting or finished one), a
+  budget above what was already spent and at most $100 (the limit for
+  a new project, which the dashboard can already create through the
+  research-create webhook), one line in the project's Log and one in
+  the runner's log for every call. A compromised dashboard could
+  therefore spend about $100, less what was already spent, on each
+  project that is stopped at the time (the runner checks the budget
+  between stages, so a run can end a little over it; a project made
+  by hand without a cap stays without one). The dashboard's own route
+  takes a POST only, refuses requests from another site by itself
+  (Go's `http.CrossOriginProtection`) as well as behind the sign-in
+  gate, checks the budget before it asks, and shows the runner's
+  refusal as escaped text.
 - **Housekeeper (H0).** The runner's scheduled cleanup deletes only
   files the runner made: saved state in `data/runner/state/`, and
   findings under a project's `research/` (through the same scoped vault
