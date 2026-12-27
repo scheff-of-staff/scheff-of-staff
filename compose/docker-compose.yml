@@ -351,7 +351,8 @@ services:
       SCHEFF_N8N_VAULT_REINDEX_TOKEN: ${N8N_VAULT_REINDEX_WEBHOOK_TOKEN}
       SCHEFF_N8N_RESEARCH_CREATE_TOKEN: ${N8N_RESEARCH_CREATE_WEBHOOK_TOKEN}
       # R4 Questions page: lists what the research runner is waiting on
-      # and sends the answers. The answer-only token can't start a job.
+      # and sends the answers. A stopped project's page uses the same
+      # token for Run again. It can't create a project or call /jobs.
       # Without the research profile the page says the runner isn't
       # answering; everything else works.
       SCHEFF_RUNNER_URL: "http://scheff-runner:8080"
@@ -426,7 +427,7 @@ services:
   # reachable only on scheff-net (n8n → runner, runner → forager,
   # both → litellm).
   forager:
-    image: ghcr.io/scheff-of-staff/scheff-forager:${FORAGER_IMAGE_TAG:-0.5.3}
+    image: ghcr.io/scheff-of-staff/scheff-forager:${FORAGER_IMAGE_TAG:-0.6.0}
     container_name: scheff-forager
     profiles: ["research"]
     restart: unless-stopped
@@ -453,7 +454,7 @@ services:
     mem_limit: 384m
 
   scheff-runner:
-    image: ghcr.io/scheff-of-staff/scheff-runner:${RUNNER_IMAGE_TAG:-0.5.4}
+    image: ghcr.io/scheff-of-staff/scheff-runner:${RUNNER_IMAGE_TAG:-0.6.0}
     container_name: scheff-runner
     profiles: ["research"]
     restart: unless-stopped
@@ -468,7 +469,8 @@ services:
     environment:
       RUNNER_LISTEN: ":8080"
       RUNNER_TOKEN: ${RUNNER_TOKEN}
-      # R4: the dashboard's token, accepted on the questions routes only.
+      # The dashboard's token, accepted only on the dashboard's routes:
+      # questions, answers, the housekeeper's summary and /retry.
       RUNNER_ANSWER_TOKEN: ${RUNNER_ANSWER_TOKEN}
       RUNNER_VAULT_PATH: /vault/ScheffVault
       # R4: where a paused project's work is kept until it's answered
@@ -679,7 +681,7 @@ services:
   # reaches LiteLLM, the service and the proxy, nothing else in the
   # stack and nothing outside. No container here has the Docker socket.
   scheff-coder:
-    image: ghcr.io/scheff-of-staff/scheff-coder:${CODER_IMAGE_TAG:-0.6.1}
+    image: ghcr.io/scheff-of-staff/scheff-coder:${CODER_IMAGE_TAG:-0.7.0}
     container_name: scheff-coder
     profiles: ["coding"]
     restart: unless-stopped
@@ -755,7 +757,7 @@ services:
     mem_limit: 256m
 
   scheff-coder-sandbox:
-    image: ghcr.io/scheff-of-staff/scheff-coder-sandbox:${CODER_IMAGE_TAG:-0.6.1}
+    image: ghcr.io/scheff-of-staff/scheff-coder-sandbox:${CODER_IMAGE_TAG:-0.7.0}
     container_name: scheff-coder-sandbox
     profiles: ["coding"]
     restart: unless-stopped
@@ -809,7 +811,7 @@ services:
     mem_limit: 4g
 
   scheff-coder-egress:
-    image: ghcr.io/scheff-of-staff/scheff-coder-egress:${CODER_IMAGE_TAG:-0.6.1}
+    image: ghcr.io/scheff-of-staff/scheff-coder-egress:${CODER_IMAGE_TAG:-0.7.0}
     container_name: scheff-coder-egress
     profiles: ["coding"]
     restart: unless-stopped

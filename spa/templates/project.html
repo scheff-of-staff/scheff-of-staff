@@ -145,6 +145,81 @@
         }
         p.research-ask { font-size: 0.9rem; font-style: normal; }
         p.research-ask a { color: var(--color-accent-ink); font-weight: 600; }
+
+        /* A stopped project (failed, parked-budget): what happened, then
+           the form that queues it once more. It is this page's one
+           primary action, so its button is the orange one. */
+        .research-retry {
+            margin-top: var(--space-3);
+            padding-top: var(--space-3);
+            border-top: 1px solid var(--color-border);
+        }
+        .research-retry p { margin: 0; font-size: 0.9rem; }
+        .research-retry a { color: var(--color-accent-ink); }
+        .research-retry code { font-family: var(--font-mono); font-size: 0.85em; }
+        .retry-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: var(--space-2) var(--space-3);
+            margin-top: var(--space-3);
+        }
+        .retry-row label { font-size: 0.85rem; color: var(--color-text-muted); }
+        .retry-money {
+            display: inline-flex;
+            align-items: center;
+            gap: var(--space-1);
+            color: var(--color-text-muted);
+        }
+        .retry-money input {
+            font: inherit;
+            font-size: 0.9rem;
+            width: 5.5rem;
+            box-sizing: border-box;
+            padding: var(--space-1) var(--space-2);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            background: var(--color-bg-base);
+            color: var(--color-text-main);
+        }
+        .retry-money input:focus {
+            outline: none;
+            border-color: var(--color-primary);
+            box-shadow: 0 0 0 3px rgba(18, 44, 66, 0.12);
+        }
+        .retry-row button {
+            align-self: stretch;
+            font: inherit;
+            font-size: 0.85rem;
+            padding: var(--space-1) var(--space-3);
+            border: 1px solid var(--color-accent);
+            border-radius: var(--radius-sm);
+            background: var(--color-accent);
+            color: var(--color-text-light);
+            cursor: pointer;
+        }
+        .retry-row button:hover { background: var(--color-accent-hover); border-color: var(--color-accent-hover); }
+        .retry-row button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+        .retry-row button:active { background: var(--color-accent-ink); border-color: var(--color-accent-ink); }
+        .retry-row button:disabled { opacity: 0.6; cursor: progress; }
+        .retry-row .htmx-indicator { display: none; font-size: 0.85rem; color: var(--color-text-muted); }
+        .retry-row.htmx-request .htmx-indicator { display: inline; }
+        .research-retry p.retry-error {
+            margin-top: var(--space-3);
+            padding: var(--space-2) var(--space-3);
+            border: 1px solid var(--color-accent);
+            border-radius: var(--radius-sm);
+            color: var(--color-accent-ink);
+            overflow-wrap: anywhere;
+        }
+        /* A refusal takes the focus when it arrives. */
+        .research-retry p.retry-error:focus { outline: none; }
+        .research-retry p.retry-error:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+        .research-retry p.retry-hint {
+            margin-top: var(--space-2);
+            font-size: 0.78rem;
+            color: var(--color-text-muted);
+        }
         .project-slug {
             font-family: var(--font-mono);
             font-size: 0.85rem;
@@ -518,6 +593,7 @@
         }
 
         @media (max-width: 600px) {
+            .retry-money input { min-height: 44px; }
             ul.item-list { grid-template-columns: 1fr; gap: var(--space-3); }
             ul.item-list li { padding: var(--space-3); }
             main { padding: var(--space-6) var(--space-4); }
@@ -631,34 +707,7 @@
                 <h2>{{.Title}}</h2>
                 {{template "project-status" (dict "Slug" .Slug "Status" .Status "Note" "")}}
             </div>
-            {{if .Research}}
-            {{/* While the runner works, the panel fetches itself every
-                 30s; a finished panel comes back without the trigger. */}}
-            <section class="research-panel" id="research-panel" aria-label="Research request"{{if eq .Research.Status "requested" "researching" "reporting" "validating" "revising"}}
-                     hx-get="/project?slug={{.Slug}}" hx-trigger="every 30s"
-                     hx-select="#research-panel" hx-swap="outerHTML"{{end}}>
-                <div class="research-row">
-                    <span class="research-label">Research</span>
-                    {{if .Research.Status}}<span class="badge-kind {{.Research.Status}}" title="Fine-grained research state (docs/research-network.md §4.1). awaiting-input means the agent is blocked on you.">{{.Research.Status}}</span>{{end}}
-                    {{if .Research.Level}}<span title="Requested depth from the [brief]/[standard]/[deep] subject tag; biases report template, side-quest allowance, and model mix.">{{.Research.Level}}</span>{{end}}
-                    {{if .Research.BudgetUSD}}<span title="Spend cap for this project, enforced by the runner through a per-project LiteLLM key. Spend updates as stages complete.">budget ${{.Research.BudgetUSD}}{{if .Research.SpendUSD}} · spent ${{.Research.SpendUSD}}{{end}}</span>{{end}}
-                </div>
-                {{if .Research.Directive}}<p class="research-directive">{{.Research.Directive}}</p>{{end}}
-                {{if .Research.Seeds}}
-                <ul class="research-seeds">
-                    {{range .Research.Seeds}}<li><a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}</a></li>{{end}}
-                </ul>
-                {{end}}
-                {{if .Research.ReportPath}}
-                <p class="research-review">{{if .Research.Validated}}<span class="review-score" title="Independent validator score: how well the findings answer the request with sound evidence.">reviewed {{.Research.ValidationScore}}/10</span> {{.Research.FindingsValidated}} supported{{if ne .Research.FindingsDisputed "0"}} · {{.Research.FindingsDisputed}} disputed{{end}}{{if ne .Research.FindingsRejected "0"}} · {{.Research.FindingsRejected}} rejected{{end}}{{else}}<span class="review-none" title="The validator didn't review these findings (older run, validator failure, or budget). The report says why.">not reviewed</span>{{end}}</p>
-                {{end}}
-                {{if .Research.ReportPath}}<p class="research-report"><a href="/report?slug={{.Slug}}">Read the report →</a>{{if .Research.FindingsCount}} <span class="research-counts">{{.Research.FindingsCount}} findings{{if .Research.SourcesCount}} · {{.Research.SourcesCount}} sources{{end}}</span>{{end}}</p>{{end}}
-                {{if eq .Research.Status "requested"}}<p class="research-hint">Queued — the runner picks this up within a couple of minutes.</p>{{end}}
-                {{if eq .Research.Status "researching" "reporting" "validating" "revising"}}<p class="research-hint">Research in progress — this panel updates by itself.</p>{{end}}
-                {{if eq .Research.Status "awaiting-input"}}<p class="research-hint research-ask"><a href="/questions#q-{{.Slug}}">The researcher has questions for you — answer them&nbsp;→</a></p>{{end}}
-                {{if eq .Research.Status "failed" "parked-budget"}}<p class="research-hint">Stopped — see the Log below for the reason. To retry, fix the cause and set <code>research_status: requested</code>.</p>{{end}}
-            </section>
-            {{end}}
+            {{if .Research}}{{template "research-panel" .}}{{end}}
             <div class="markdown-body">{{.HTML}}</div>
             {{if .Coding}}
             <p class="writing-mode-link">This is a coding task: its request is the record of what ran, and its name is tied to the agent's branch (<code>coder/{{.Slug}}</code>), so it isn't edited in the writer or renamed. Its work is reviewed in the pull request.</p>
@@ -684,10 +733,73 @@
             {{end}}
         </section>
 
+        {{/* The research panel: state, level, budget, directive, seeds,
+             the report link, and what comes next. While the runner works
+             it fetches itself every 30s; a finished panel comes back
+             without the trigger. A stopped one (failed, parked-budget)
+             carries the form that queues it again (handleResearchRetry),
+             whose answer is this same block. A refusal takes the focus
+             (htmx focuses [autofocus] in what it swaps in), so it is read
+             out and the keyboard is next to the form. */}}
+        {{define "research-panel"}}
+            <section class="research-panel" id="research-panel" aria-label="Research request"{{if eq .Research.Status "requested" "researching" "reporting" "validating" "revising"}}
+                     hx-get="/project?slug={{.Slug}}" hx-trigger="every 30s"
+                     hx-select="#research-panel" hx-swap="outerHTML"{{end}}>
+                <div class="research-row">
+                    <span class="research-label">Research</span>
+                    {{if .Research.Status}}<span class="badge-kind {{.Research.Status}}" title="Fine-grained research state (docs/research-network.md §4.1). awaiting-input means the agent is blocked on you.">{{.Research.Status}}</span>{{end}}
+                    {{if .Research.Level}}<span title="Requested depth from the [brief]/[standard]/[deep] subject tag; biases report template, side-quest allowance, and model mix.">{{.Research.Level}}</span>{{end}}
+                    {{if .Research.BudgetUSD}}<span title="Spend cap for this project. The runner checks it between stages, and spend updates as stages complete.">budget ${{.Research.BudgetUSD}}{{if .Research.SpendUSD}} · spent ${{.Research.SpendUSD}}{{end}}</span>{{end}}
+                </div>
+                {{if .Research.Directive}}<p class="research-directive">{{.Research.Directive}}</p>{{end}}
+                {{if .Research.Seeds}}
+                <ul class="research-seeds">
+                    {{range .Research.Seeds}}<li><a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}</a></li>{{end}}
+                </ul>
+                {{end}}
+                {{if .Research.ReportPath}}
+                <p class="research-review">{{if .Research.Validated}}<span class="review-score" title="Independent validator score: how well the findings answer the request with sound evidence.">reviewed {{.Research.ValidationScore}}/10</span> {{.Research.FindingsValidated}} supported{{if ne .Research.FindingsDisputed "0"}} · {{.Research.FindingsDisputed}} disputed{{end}}{{if ne .Research.FindingsRejected "0"}} · {{.Research.FindingsRejected}} rejected{{end}}{{else}}<span class="review-none" title="The validator didn't review these findings (older run, validator failure, or budget). The report says why.">not reviewed</span>{{end}}</p>
+                {{end}}
+                {{if .Research.ReportPath}}<p class="research-report"><a href="/report?slug={{.Slug}}">Read the report →</a>{{if .Research.FindingsCount}} <span class="research-counts">{{.Research.FindingsCount}} findings{{if .Research.SourcesCount}} · {{.Research.SourcesCount}} sources{{end}}</span>{{end}}</p>{{end}}
+                {{if eq .Research.Status "requested"}}<p class="research-hint">Queued — the runner picks this up within a couple of minutes.</p>{{end}}
+                {{if eq .Research.Status "researching" "reporting" "validating" "revising"}}<p class="research-hint">Research in progress — this panel updates by itself.</p>{{end}}
+                {{if eq .Research.Status "awaiting-input"}}<p class="research-hint research-ask"><a href="/questions#q-{{.Slug}}">The researcher has questions for you — answer them&nbsp;→</a></p>{{end}}
+                {{with .Retry}}
+                <div class="research-retry">
+                    {{if .NoRunner}}
+                    <p>This research stopped.{{if .HasLog}} The <a href="#log">Log</a> has the reason.{{end}} To run it again from this page, the dashboard needs the research runner: set <code>RUNNER_ANSWER_TOKEN</code> (see <code>docs/research-network.md</code>).</p>
+                    {{else if .Capped}}
+                    <p>This research has spent {{.Spent}}, and a budget can be at most ${{.Max}}, so it can't be queued again. Start a new research project to go further.</p>
+                    {{else}}
+                    <form method="post" action="/api/research-retry"
+                          hx-post="/api/research-retry" hx-target="#research-panel" hx-swap="outerHTML"
+                          hx-disabled-elt="find button" hx-indicator="find .retry-row">
+                        <input type="hidden" name="slug" value="{{$.Slug}}">
+                        {{if eq $.Research.Status "failed"}}
+                        <p>The last run failed.{{if .HasLog}} The <a href="#log">Log</a> has the reason.{{end}}{{if .Spent}} The project has also spent its budget ({{.Spent}}), so it needs a higher one before it can run.{{end}}</p>
+                        {{else}}
+                        <p>The last run stopped at its budget{{if .Spent}}: the project has spent {{.Spent}}. It needs a higher budget before it can run.{{else}}.{{end}}</p>
+                        {{end}}
+                        <div class="retry-row">
+                            <label for="retry-budget">Budget</label>
+                            <span class="retry-money"><span aria-hidden="true">$</span><input id="retry-budget" name="budget" inputmode="decimal" autocomplete="off" value="{{.Budget}}"{{if .Spent}} required{{else if not .Budget}} placeholder="no cap"{{end}}></span>
+                            <button type="submit">Run again</button>
+                            <span class="htmx-indicator">Asking the runner…</span>
+                        </div>
+                        {{if .Error}}<p class="retry-error" role="alert" tabindex="-1" autofocus>{{.Error}}</p>{{end}}
+                        <p class="retry-hint">A new run starts within a couple of minutes and begins again from planning. It keeps your recent answers to the researcher's questions, and what was spent before still counts toward the budget.</p>
+                    </form>
+                    {{end}}
+                </div>
+                {{end}}
+            </section>
+        {{end}}
+
         {{/* The project's status badge and select. A change swaps this
-             whole block (handleUpdateProject). */}}
+             whole block (handleUpdateProject). OOB: the block rides along
+             with another answer and replaces the one on the page. */}}
         {{define "project-status"}}
-                <span class="project-status">
+                <span class="project-status"{{if .OOB}} hx-swap-oob="outerHTML:.project-status"{{end}}>
                     <span class="badge-status {{.Status}}">{{.Status}}</span>
                     <form hx-post="/api/update-project"
                           hx-target="closest .project-status"

@@ -1,6 +1,6 @@
 # Contracts
 
-Version **0.9** (2026-12-11). The interfaces between Scheff of Staff
+Version **0.10** (2026-12-25). The interfaces between Scheff of Staff
 packages. Each package may change its internals freely; changes here
 need a version bump and a note in the changelog at the bottom.
 
@@ -66,9 +66,9 @@ Body: free Markdown above a literal `## Log` heading. Packages only
 
 | Key | Type | Written by |
 |---|---|---|
-| `research_status` | `requested\|researching\|reporting\|validating\|revising\|awaiting-input\|parked-budget\|failed\|done` | intake / orchestrator (`requested`), research agent (rest) |
+| `research_status` | `requested\|researching\|reporting\|validating\|revising\|awaiting-input\|parked-budget\|failed\|done` | intake / orchestrator (`requested`), research agent (rest; and `requested` again when the operator answers its questions or runs a stopped project again, 0.10) |
 | `level` | `brief\|standard\|deep` | creator |
-| `budget_usd`, `spend_usd` | number | creator / research agent |
+| `budget_usd`, `spend_usd` | number | creator / research agent (`budget_usd` too, with the operator's new budget, when a stopped project is run again: 0.10) |
 | `directive` | string ≤300 | creator (full text under `## Request`) |
 | `seeds` | `["url", …]` | creator |
 | `source` | `research-spa\|research-openwebui\|research-api\|research-intake` | creator (`research-intake`: a request by email, through scheff-intake) |
@@ -179,6 +179,7 @@ shared-secret header, compared in constant time. Each token is distinct.
 |---|---|---|---|
 | forager | `POST /gather` (contract 0.4: `raw_mime` returns PDF bytes), `GET /healthz`. Callers: research agent, writer, reader | `X-Forager-Token`, one per caller; each caller limited to its providers (contract 0.5) | [forager docs/contract.md](https://github.com/scheff-of-staff/scheff-forager/blob/main/docs/contract.md) |
 | research agent | `POST /jobs {"slug"}` → 202; `GET /status/{slug}`; `GET /healthz` | `X-Runner-Token` | [scheff-runner README](https://github.com/scheff-of-staff/scheff-runner) |
+| research agent, for the dashboard | `GET /questions`, `GET /questions/{slug}`, `POST /answer {"slug", "answers"}`, `GET /housekeeper`; `POST /retry {"slug", "budget_usd"?}` (0.10; a `failed` or `parked-budget` project goes back to `requested`: 200, or 409 with the reason; `budget_usd` more than what was spent and at most 100) | `X-Runner-Token` with the dashboard's own token (`RUNNER_ANSWER_TOKEN`), which opens these and nothing else | [scheff-runner README](https://github.com/scheff-of-staff/scheff-runner) |
 | writer | `POST /api/v1/projects/{slug}/chat`; `GET /healthz` | `Authorization: Bearer` (`WRITER_API_TOKEN`; the API is off without it) | [scheff-writer README, "JSON API"](https://github.com/scheff-of-staff/scheff-writer#json-api) |
 | reader | `POST /api/v1/gather` (202 / 409), `GET /api/v1/gather/status`, `POST /api/v1/saved` (save a link to the library: 201 saved / 200 already saved), `GET /healthz` | `Authorization: Bearer` (`READER_API_TOKEN`; off without it) | [scheff-reader README](https://github.com/scheff-of-staff/scheff-reader#saving-links-for-an-orchestrator) |
 | reader | `POST /api/v1/newsletter` (one newsletter email; 200 with the result, or `already seen`; 503 when the model is down, nothing recorded, so intake retries: 0.4.1) | `Authorization: Bearer` (`READER_INTAKE_TOKEN`, which opens only this) | [scheff-reader README, "Newsletters"](https://github.com/scheff-of-staff/scheff-reader#newsletters) |
@@ -214,6 +215,15 @@ parsed as JSON and validated; no package executes content or follows
 instructions found in it.
 
 ## Changelog
+
+- **0.10** (2026-12-25): a stopped research project runs again
+  (scheff-runner 0.5.5). The research agent gains `POST /retry`, opened
+  by the dashboard's token: a `failed` or `parked-budget` project goes
+  back to `requested`, with a new `budget_usd` if one is given, so the
+  research agent may now write both. The dashboard's project page
+  calls it (**Run again**). The HTTP table also lists the dashboard's
+  other routes on the research agent, which it has used since the
+  questions page and were missing here.
 
 - **0.9** (2026-12-11): the reading list knows what was opened
   (scheff-reader 0.6.0). Reading items gain the optional `opened_at`,
