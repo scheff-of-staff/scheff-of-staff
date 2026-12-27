@@ -201,6 +201,7 @@ Look at the project's **Log** first. Every failure names the stage.
 | `failed at plan: … Invalid model name` | LiteLLM is missing an alias: `make restart-litellm` after a config change |
 | `failed at gather: no usable sources` | add seed URLs, or check the Tavily key and forager logs |
 | `failed` (any stage) | fix what the Log names, then open the project and press **Run again** |
+| `failed`, and the Log says `interrupted at <stage>` or `interrupted while <state>` | the runner was updated, restarted or killed mid-run. Since runner 0.5.5 such a run ends `failed` instead of staying in its stage: press **Run again** once the runner is back. Answers already given are kept; `spend_usd` holds what was counted up to the last stage change |
 | `parked-budget` | open the project, give it a higher budget (at most 100) and press **Run again** |
 | Run again: "this research runner can't run a project again" | the runner is older than 0.5.5: bump its tag, `make deploy`, then `make research-up` on the server |
 | a stopped project's page has no **Run again**, and names `RUNNER_ANSWER_TOKEN` | the dashboard has no token for the runner: check it with `make secrets` on the server, then `make deploy` and `make research-up` |
@@ -238,7 +239,7 @@ Editing the project file by hand still works: set
 |---|---|---|
 | start / restart forager + runner | server | `make research-up` |
 | follow their logs | server | `make research-logs` |
-| upgrade forager or runner | that repo, then the controller | release it (bump `VERSION`, push the `vX.Y.Z` tag), bump the tag in `env.j2` defaults, `make deploy`, then `make research-up` on the server (pulls the new tag) |
+| upgrade forager or runner | that repo, then the controller | release it (bump `VERSION`, push the `vX.Y.Z` tag), bump the tag in `env.j2` defaults, `make deploy`, then `make research-up` on the server (pulls the new tag). When both change, forager goes first or in the same `research-up`: runner 0.6.0 sends usage labels on each gather request, which forager accepts from 0.6.0. A run in flight when the runner restarts ends `failed` (interrupted); run it again from its page |
 | first deploy after the image rename (forager → `ghcr.io/scheff-of-staff/scheff-forager`) | controller, in the forager repo | `make ship VERSION=0.5.1` **before** `make deploy`; the server only has the image under its old name, so research won't start until the new name is loaded |
 | change the synthesis model | your `settings.yml` | `scheff_runner_research_model` (default `claude-best`), `make deploy`, `make research-up` |
 | turn the reporter off | your `settings.yml` | `scheff_runner_reporter: off` (keeps the researcher's draft report; saves one call) |
