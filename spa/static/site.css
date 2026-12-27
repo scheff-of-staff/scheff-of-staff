@@ -9,7 +9,7 @@
 .title, .excerpt, .markdown-body, .search-hit, .focus-title, .focus-why,
 .reading-title, .reading-why, .reading-summary, .research-directive, .research-seeds,
 .form-result, .status-result, .masthead-line, h1.item-title, .breadcrumb,
-#detail-modal-title, .cs-check {
+#detail-modal-title, .cs-check, .card-header h2 {
     overflow-wrap: anywhere;
 }
 ul.item-list > li { min-width: 0; }

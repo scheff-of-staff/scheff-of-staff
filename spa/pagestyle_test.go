@@ -62,3 +62,27 @@ func TestCSSVariablesAreDefined(t *testing.T) {
 	check(templateFiles, "templates/*.html")
 	check(staticFiles, "static/*.css")
 }
+
+// A project's title is a flex item in the card's header, so one long
+// unbroken word (an address in the title, say) sets its narrowest width:
+// on a phone the title ran past the card and the page scrolled sideways
+// (measured at 375px with an address in the title: the project page was
+// 701px wide, the coding page 589px). Both pages share the header.
+func TestProjectTitle_WrapsALongWord(t *testing.T) {
+	sheet, err := fs.ReadFile(staticFiles, "static/site.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cssGives(string(sheet), ".card-header h2", "overflow-wrap: anywhere") {
+		t.Error("site.css has no rule that breaks long words in .card-header h2 (overflow-wrap: anywhere)")
+	}
+	for _, name := range []string{"templates/project.html", "templates/coding.html"} {
+		page, err := fs.ReadFile(templateFiles, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !regexp.MustCompile(`<div class="card-header">\s*<h2>\{\{\.Title\}\}</h2>`).Match(page) {
+			t.Errorf("%s: the title is no longer an h2 in .card-header, so the rule misses it", name)
+		}
+	}
+}
