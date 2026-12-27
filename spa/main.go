@@ -35,6 +35,7 @@ import (
 	"github.com/scheff-of-staff/scheff-of-staff/spa/render"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/runner"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/signin"
+	"github.com/scheff-of-staff/scheff-of-staff/spa/usage"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/vault"
 	"github.com/scheff-of-staff/scheff-of-staff/spa/webhook"
 )
@@ -132,7 +133,7 @@ func main() {
 		log.Print("warn: SCHEFF_N8N_VAULT_REINDEX_TOKEN not set; on-demand vault re-index button will fail")
 	}
 	if litellmKey == "" {
-		log.Print("warn: LITELLM_MASTER_KEY not set; semantic search will fail")
+		log.Print("warn: LITELLM_MASTER_KEY not set; semantic search and the usage pages will fail")
 	}
 	if readerURL == "" {
 		log.Print("warn: SCHEFF_READER_URL not set; /reading returns 404")
@@ -250,6 +251,11 @@ type app struct {
 	// reader asks scheff-reader what to read next, with the picks token
 	// (reading_picks.go); nil when READER_PICKS_TOKEN isn't set.
 	reader *reader.Client
+	// usage reads the gateway's spend log for the usage pages
+	// (usage_view.go), with the gateway key search already uses.
+	usage *usage.Client
+	// clock is the time the usage pages go by; nil is time.Now.
+	clock func() time.Time
 }
 
 // coderRepos reads SCHEFF_CODER_REPOS: owner/name, comma-separated.
@@ -275,6 +281,7 @@ func newApp(vaultPath, n8nBase, captureTok, briefTok, resolveTok, updateTok, pro
 		embedModel: embedModel,
 		qdrant:     qdrant.New(qdrantURL, "scheff_vault"),
 		templates:  tpl,
+		usage:      usage.New(litellmBase, litellmKey),
 	}
 }
 
@@ -326,6 +333,7 @@ func (a *app) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/rename-project", a.handleRenameProject)
 	mux.HandleFunc("GET /api/attachment", a.handleAttachment)
 	a.codingRoutes(mux)
+	a.usageRoutes(mux)
 
 	return mux
 }
@@ -654,6 +662,9 @@ func (a *app) handleProject(w http.ResponseWriter, r *http.Request) {
 		// Coding marks a kind: coding project: no writer link and no
 		// rename (docs/coding-agent.md, "The coding page").
 		Coding bool
+		// Usage marks a research or coding project: the page loads its
+		// Usage section (usage_view.go).
+		Usage bool
 	}{
 		Slug:     slug,
 		Title:    body.Title,
@@ -666,6 +677,7 @@ func (a *app) handleProject(w http.ResponseWriter, r *http.Request) {
 		Coding:   isCodingProject(body.FrontMatter),
 	}
 	data.Retry = a.retryFor(body, data.Research)
+	data.Usage = usageKind(body.FrontMatter) != ""
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	if err := a.templates.ExecuteTemplate(w, "project.html", data); err != nil {

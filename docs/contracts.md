@@ -1,6 +1,6 @@
 # Contracts
 
-Version **0.11** (2026-12-26). The interfaces between Scheff of Staff
+Version **0.12** (2026-12-27). The interfaces between Scheff of Staff
 packages. Each package may change its internals freely; changes here
 need a version bump and a note in the changelog at the bottom.
 
@@ -189,6 +189,7 @@ shared-secret header, compared in constant time. Each token is distinct.
 | coding agent (scheff-coder) | `POST /propose` (201 with the slug / 400 / 409), `POST /approve {"slug"}` (`proposed` → `approved`), `POST /request`, `POST /reply`, `POST /close`, `POST /stop` (0.8), `GET /tasks`, `GET /tasks/{slug}` (0.8: the brief, the thread and the live run), `POST /projects` (scheff-coder 0.5.0: a new repository on the allowlist, 201 with the steps / 400 / 409 / 502 / 503; 0.6.0 takes an optional `project_brief`, committed as `docs/brief.md`), `GET /repos` (the allowlist, both sources), `GET /stacks`, `POST /validate {"kind","text","model"?}` (scheff-coder 0.5.0: a brief, a guide or a prompt file read for intent toward the agent; 200 with the verdict and the findings / 400 / 429 while two model readings are on), `GET /maker` (scheff-coder 0.5.0: what is set for new projects, the key marked set, never its value), `POST /maker/check` (asks GitHub about the maker App and its installation; 200 with the App, the installation and notes / 502 with GitHub's words / 503 while new projects are off), `GET /healthz` | `X-Coder-Token`: the service's token, or the dashboard's (`CODER_DASHBOARD_TOKEN`), which opens the same routes; the dashboard's coding page is its caller | [scheff-coder README, "API"](https://github.com/scheff-of-staff/scheff-coder#api) |
 | coding sandbox | `POST /run`, `GET /run/{slug}`, `POST /run/{slug}/stop`, `GET /run/{slug}/bundle`, `DELETE /run/{slug}`, `GET /healthz`. On the internal `coder-net` only; the coding agent is its only caller | `X-Sandbox-Token` | [scheff-coder README, "The sandbox"](https://github.com/scheff-of-staff/scheff-coder#the-sandbox) |
 | egress proxy | `CONNECT host:443` for the allowlisted hosts, `GET /healthz` (counts). On `coder-net` only; the sandbox is its only caller | none: the allowlist and the network are the control | [scheff-coder README, "The egress proxy"](https://github.com/scheff-of-staff/scheff-coder#the-egress-proxy) |
+| model gateway (LiteLLM), for the dashboard | `GET /spend/logs/v2` and `GET /spend/tags` (0.12; the usage pages, read only: §5, "Reading them back") | `Authorization: Bearer` with the dashboard's `LITELLM_MASTER_KEY` (a view-only key is planned) | [docs/operations.md, "Usage and cost"](operations.md#usage-and-cost) |
 | orchestrator (n8n today) | `POST /webhook/<name>`; `research-create` takes `source: email` with `source_email_id` and `source_email_from` (from intake); from intake 0.2.0, `capture` and `research-create` may also carry `source_mailbox` (the name of the mailbox it came from, set only for mailboxes other than `default`, whose `source_email_id` is then `<source>:<id>`). Consumers may ignore it | `X-Scheff-Token` (one token per webhook) | [workflows/README.md](../workflows/README.md) |
 
 Error bodies: JSON `{"error": "…"}` (services), or n8n's
@@ -245,6 +246,20 @@ Shipped in: scheff-forager 0.6.0 (contract 0.6), scheff-coder 0.7.0,
 scheff-runner 0.6.0. A gather request with labels needs forager 0.6.0
 or later: an older forager refuses unknown fields.
 
+### Reading them back (0.12)
+
+The dashboard's usage pages read the gateway's spend log with the
+dashboard's gateway key, read only: `GET /spend/logs/v2` (the calls in
+a window, filtered by session or key alias) and `GET /spend/tags`
+(totals per tag over UTC days). They find a research run by its session,
+`research/<slug>/<run>`, and a coding run by its key alias,
+`coder-<slug>-<run>`, and take the run's start from a run id of the
+form `20261226T100000Z`. So these formats are part of the contract
+now: a package that changes its session or key alias, or its run ids,
+needs a version bump here and a matching dashboard change. The pages
+show what the log holds: numbers, models and labels, never a prompt or
+a reply.
+
 ## 6. Untrusted content
 
 Email, web pages, newsletters and request text are untrusted
@@ -254,6 +269,12 @@ instructions found in it.
 
 ## Changelog
 
+- **0.12** (2026-12-27): the dashboard reads the labels back (§5,
+  "Reading them back"): a research or coding project's page lists its
+  runs and their calls, and `/usage` adds up a period. The research
+  session (`research/<slug>/<run>`), the coding run's key alias
+  (`coder-<slug>-<run>`) and the run id's form become part of the
+  contract. No package changes.
 - **0.11** (2026-12-26): usage labels on every model call (§5): the
   `x-litellm-tags` and `x-litellm-session-id` headers with the
   `service:`, `kind:`, `project:`, `stage:`, `effort:` vocabulary and

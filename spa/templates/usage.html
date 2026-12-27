@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{.Title}} — Scheff of Staff</title>
+    <link rel="icon" href="/static/favicon.png">
+    <link rel="stylesheet" href="/static/tokens.css">
+    <style>
+        body {
+            font-family: var(--font-sans);
+            background: var(--color-page-bg);
+            color: var(--color-text-main);
+            margin: 0;
+            min-height: 100vh;
+            line-height: 1.55;
+        }
+        header.site {
+            background: var(--color-nav-bg);
+            color: var(--color-nav-text);
+            padding: var(--space-4) var(--space-6);
+            display: flex;
+            align-items: center;
+            gap: var(--space-4);
+        }
+        header.site img.logo { width: 36px; height: 36px; display: block; }
+        header.site h1 {
+            font-size: 1.125rem;
+            font-weight: var(--font-weight-heading);
+            margin: 0;
+            letter-spacing: 0.01em;
+        }
+        header.site nav { margin-left: auto; display: flex; gap: var(--space-4); font-size: 0.9rem; }
+        header.site nav a { color: var(--color-nav-text); text-decoration: none; opacity: 0.85; }
+        header.site nav a:hover { opacity: 1; text-decoration: underline; }
+        header.site nav a.current { opacity: 1; border-bottom: 2px solid var(--color-accent); padding-bottom: 2px; }
+
+        main {
+            max-width: var(--layout-max-content);
+            margin: 0 auto;
+            padding: var(--space-8) var(--space-6) var(--space-12);
+        }
+        .breadcrumb {
+            font-size: 0.9rem;
+            color: var(--color-text-muted);
+            margin: 0 0 var(--space-4);
+        }
+        .breadcrumb a { color: var(--color-accent-ink); text-decoration: none; }
+        .breadcrumb a:hover { text-decoration: underline; }
+        h1.page-title {
+            font-family: var(--font-display);
+            font-size: 2rem;
+            font-weight: 500;
+            letter-spacing: -0.015em;
+            line-height: 1.2;
+            color: var(--color-primary);
+            margin: 0 0 var(--space-4);
+            overflow-wrap: anywhere;
+            text-wrap: balance;
+        }
+        p.page-lede {
+            color: var(--color-text-muted);
+            margin: 0 0 var(--space-6);
+            max-width: 42rem;
+        }
+        @media (max-width: 600px) {
+            h1.page-title { font-size: 1.6rem; }
+        }
+    </style>
+    <link rel="stylesheet" href="/static/usage.css">
+    <link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+    <header class="site">
+        <img class="logo" src="/static/logo.png" alt="">
+        <h1>Scheff of Staff</h1>
+        <nav>
+            <a href="/">Dashboard</a>
+            <a href="/inbox">Inbox</a>
+            <a href="/reading">Reading</a>
+            <a href="/projects" class="current">Projects</a>
+            <a href="/search">Search</a>
+            <a href="/help">Help</a>
+            {{if openWebUIURL}}<a href="{{openWebUIURL}}" class="nav-external" title="Open the sibling OpenWebUI chat surface">Chat ↗</a>{{end}}
+            {{if writerURL}}<a href="{{writerURL}}/" class="nav-external" title="Open the writer: long-form pieces, Transform, chat and sources">Writer ↗</a>{{end}}
+        </nav>
+    </header>
+    <main>
+        {{if eq .View "overview"}}
+        <p class="breadcrumb"><a href="/projects">Projects</a> / Usage</p>
+        <h1 class="page-title">Usage and cost</h1>
+        <p class="page-lede">What the model calls cost, from the gateway's log of every call. Only labelled calls count here: the research runner's, the forager's and the coding agent's. The writer, the reader and search don't label theirs yet. A research or coding project's own page lists its runs.</p>
+        {{template "usage-overview" .Overview}}
+        {{else if eq .View "project"}}
+        <p class="breadcrumb"><a href="/projects">Projects</a> / <a href="/project?slug={{.Slug}}">{{.ProjectTitle}}</a> / Usage</p>
+        <h1 class="page-title">{{.ProjectTitle}}</h1>
+        {{template "usage-panel" .Panel}}
+        {{else}}
+        <p class="breadcrumb"><a href="/projects">Projects</a> / <a href="/project?slug={{.Slug}}">{{.ProjectTitle}}</a> / <a href="/usage/project?slug={{.Slug}}">Usage</a></p>
+        <h1 class="page-title">{{.Run.Heading}}</h1>
+        <section class="usage usage-run" aria-label="The run's calls">
+            {{with .Run.Facts}}<p class="usage-facts">{{range .}}<span>{{.}}</span>{{end}}</p>{{end}}
+            {{template "usage-calls" .Run.Calls}}
+        </section>
+        {{end}}
+    </main>
+    <script src="/static/htmx.min.js"></script>
+</body>
+</html>
+
+{{/* The overview: the period's folder tabs on one panel (DESIGN.md,
+     View tabs). A tab is a real link; with htmx it swaps the panel in
+     place and the address follows. Each tab has an id, so keyboard
+     focus stays on it across the swap. The day bars are drawing only:
+     each day's amount is written beside its bar. */}}
+{{define "usage-overview"}}
+<div class="usage-tabs" id="usage-period">
+    <nav class="usage-periods" aria-label="Period"
+         hx-target="#usage-period" hx-select="#usage-period" hx-swap="outerHTML" hx-push-url="true">
+        {{range .Periods}}<a id="usage-period-{{.Key}}" href="{{.Href}}" hx-get="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>
+        {{end}}
+    </nav>
+    <div class="usage-sheet">
+        {{if .Error}}
+        <p class="usage-note usage-error" role="status">{{.Error}}</p>
+        {{else if not .Facts}}
+        <p class="usage-note">No labelled calls in this period.</p>
+        {{else}}
+        <p class="usage-facts">{{range .Facts}}<span>{{.}}</span>{{end}}</p>
+        <div class="usage-groups">
+            {{range .Groups}}
+            <section class="usage-group">
+                <h2>{{.Title}}</h2>
+                <ol class="usage-rows">
+                    {{range .Rows}}<li><span class="usage-name">{{if .Slug}}<a href="/project?slug={{.Slug}}#usage">{{.Name}}</a>{{else}}{{.Name}}{{end}}</span><span class="usage-meta">{{range .Facts}}<span>{{.}}</span>{{end}}</span></li>
+                    {{end}}
+                </ol>
+            </section>
+            {{end}}
+        </div>
+        {{if .ShowDays}}
+        <section class="usage-group usage-by-day">
+            <h2>By day</h2>
+            {{if .DaysNote}}
+            <p class="usage-note">{{.DaysNote}}</p>
+            {{else}}
+            <ol class="usage-days">
+                {{range .Days}}<li class="usage-day"><time datetime="{{.ISO}}">{{.Date}}</time><span class="usage-bar" aria-hidden="true"><span style="width: {{.Bar}}%"></span></span><span class="usage-day-spend{{if .Zero}} zero{{end}}">{{.Spend}}</span></li>
+                {{end}}
+            </ol>
+            {{end}}
+        </section>
+        {{end}}
+        {{end}}
+    </div>
+</div>
+{{end}}

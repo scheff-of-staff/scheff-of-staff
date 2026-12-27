@@ -1002,6 +1002,56 @@ The reply is JSON (`reply`, `model`, `usage`, `elapsed_ms`,
 project's `chat.md`. Field and error reference: the
 [writer README](https://github.com/scheff-of-staff/scheff-writer#json-api).
 
+## Usage and cost
+
+The dashboard shows what the model calls cost, read from the gateway's
+spend log. LiteLLM logs every call with its model, tokens, cost and
+duration, and with the labels the call carried
+([contracts §5](contracts.md#usage-labels-011)).
+
+- **A research or coding project's page** has a *Usage* section: the
+  project's runs, newest first, each with its cost, call count,
+  duration, stages, effort and models. A run opens in place to its
+  calls, oldest first: the stage, the model, tokens in and out, the
+  duration and the cost; a failed call is marked. Research runs are
+  found by their session (`research/<slug>/<run>`), coding runs by
+  their key (`coder-<slug>-<run>`), so coding runs from before the
+  labels count too.
+- ***Projects → Usage and cost*** (`/usage`) adds up the last 7 days,
+  the last 30 days (the default) or all time: by project, service,
+  kind, stage and effort, and day by day. Days are UTC days, as the
+  gateway counts them.
+
+**What it counts.** Labelled calls only: today the research runner,
+forager (its scoring for a research run) and the coding agent. The
+writer, the reader and search don't label theirs yet. A research
+project's total here can differ from the `spend_usd` the runner keeps
+for its budget, since this one includes forager's scoring. A project's
+section reads at most its newest 10,000 calls and a run at most 2,000;
+each says so when it stops there.
+
+**How it reads.** With the dashboard's `LITELLM_MASTER_KEY`, the key
+search already uses, through LiteLLM's `GET /spend/logs/v2` and
+`GET /spend/tags`: reads only. The answers hold numbers, models and
+labels, never a prompt or a reply, because LiteLLM's prompt storage
+(`store_prompts_in_spend_logs`) stays off. A view-only key for the
+dashboard is planned.
+
+**When the section shows a note:**
+
+- *The dashboard has no key for the gateway*: `LITELLM_MASTER_KEY` is
+  missing from the dashboard's environment. `make secrets` shows
+  whether it is set; a deploy renders it.
+- *The gateway refused the dashboard's key (HTTP 401 or 403)*: the
+  dashboard has a different key from the gateway's, usually after a
+  rotation that didn't recreate the dashboard (see "Rotate a secret").
+- *The gateway didn't answer*: LiteLLM is down, restarting or erroring.
+  `make ps` and LiteLLM's log say which.
+- *No labelled calls yet* on a research project: its runs are from
+  before scheff-runner 0.6.0, which labels them.
+- *The gateway didn't answer for every day*: the totals are there and
+  the days are left out; reload in a minute.
+
 ## Check LiteLLM spend
 
 ```bash

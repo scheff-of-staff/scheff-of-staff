@@ -148,6 +148,11 @@ so (`written_by: researcher`).
   `research · <state>` pill.
 - **Project page**: the research panel shows state, depth,
   budget/spend and the request. The **Log** gets a line at each stage.
+  The **Usage** section below it lists the project's runs, newest
+  first, with what each cost; a run opens to its model calls (stage,
+  model, tokens, duration, cost). It counts forager's scoring too, so
+  it can be a little more than the budget's `spend_usd`
+  ([operations](operations.md#usage-and-cost)).
 - **Server**: `make research-logs` on the server.
 - **Inbox**: within ~10 minutes of finishing, a capture appears:
   **Research ready: …** with the review score and a link to the
@@ -245,7 +250,7 @@ Editing the project file by hand still works: set
 | turn the reporter off | your `settings.yml` | `scheff_runner_reporter: off` (keeps the researcher's draft report; saves one call) |
 | change the validator model | your `settings.yml` | `scheff_runner_validate_model` (default: same as research). A different model family, e.g. `openai-best`, gives a more independent review |
 | change the cheap model | `config/litellm/config.yaml` | re-point `research-utility`, `make deploy`, `make restart-litellm` |
-| check per-model spend | LiteLLM admin | per-call cost is also in each project's `spend_usd`; from scheff-runner 0.6.0 each call is tagged `project:<slug>` and `stage:<plan, clarify, synthesize, validate, revise, report>`, and a run's calls share the session `research/<slug>/<start time>`, so the Logs page groups them |
+| check per-model spend | the dashboard, or LiteLLM admin | the project page's **Usage** section and *Projects → Usage and cost* read the gateway's log ([operations](operations.md#usage-and-cost)); per-call cost is also in each project's `spend_usd`; from scheff-runner 0.6.0 each call is tagged `project:<slug>` and `stage:<plan, clarify, synthesize, validate, revise, report>`, and a run's calls share the session `research/<slug>/<start time>`, so the Logs page groups them |
 | let the housekeeper act (after reviewing its dry runs) | your `settings.yml` | `scheff_runner_housekeeper_dry_run: false`, `make deploy`, `make research-up` |
 
 ### Housekeeper

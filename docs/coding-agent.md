@@ -628,6 +628,14 @@ scheff-reader @ main · build · 2 runs · $1.70 of $20 · last run 4m10s
   reply; the next run starts from what you pushed. Or start a new task
   from any branch (`base`), and its draft pull request targets that
   branch.
+- **Usage** (below the task): the project's runs, newest first, with
+  each run's cost, calls, duration, effort and models from the
+  gateway's log; a run opens in place to its calls (stage, model,
+  tokens, duration, cost). The dashboard finds a run's calls by the
+  run's key alias, `coder-<slug>-<run>`, so runs from before the usage
+  labels count too ([operations](operations.md#usage-and-cost)). The
+  header's spend is the service's figure for the thread; this is the
+  gateway's, call by call.
 - **Not on this page:** *Edit in writer* and *Rename slug*, which the
   generic project page offers. The writer is for prose and could change
   a request after it ran; a rename would cut the project from

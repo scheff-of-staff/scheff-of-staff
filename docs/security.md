@@ -244,6 +244,35 @@ research and the brief (which spend) and coding replies.
   boundary), and a device signed in to the operator's tailnet opens the
   dashboard with no further step.
 
+### Dashboard usage pages
+
+A research or coding project's *Usage* section and `/usage` show what
+the model calls cost, from the gateway's spend log
+([operations](operations.md#usage-and-cost)).
+
+- **Reads only, with a key the dashboard already held.** The dashboard
+  calls LiteLLM's `GET /spend/logs/v2` and `GET /spend/tags` with
+  `LITELLM_MASTER_KEY`, which it has for search. It never writes to the
+  gateway. The master key could do more than read; a view-only key for
+  the dashboard is a follow-up (see *Known gaps*).
+- **No content.** The spend log holds numbers, models and labels. It
+  holds no prompts or replies while `store_prompts_in_spend_logs` stays
+  off (see *Logging*), and the pages show only those fields.
+- **Behind the sign-in**, like every dashboard page. The usage pages
+  send the coding page's content policy (scripts from the dashboard
+  only, no framing) and `Cache-Control: no-store`.
+- **Checked input.** A slug must be a project's slug and a run id must
+  have a run id's form (`20261226T100000Z`) before either goes into a
+  query; a project that isn't research or coding has no usage to read.
+  The period is one of three named ones. What the gateway returns
+  (models, tags, sessions) is shown escaped, since any key holder can
+  log a call with any tag.
+- **Bounded.** Each page has 25 seconds for its reads; a project reads
+  at most its newest 10,000 calls, a run 2,000, and a period's days are
+  asked four at a time.
+- **Logs:** a failed read logs the project's slug and the gateway's
+  status or network error, never an answer's body or the key.
+
 ### Tailnet sign-in (reader and writer)
 
 Off unless `scheff_operator_tailnet_login` is set. Then the reader
@@ -551,6 +580,11 @@ Tailscale Serve.
   the LiteLLM keys plan. A proxy refusal is counted by the proxy but
   not yet attributed to a run in the service's status (C3). Transcript
   retention is not pruned yet (C3).
+
+- **Usage pages read with the master key.** The dashboard reads the
+  spend log with `LITELLM_MASTER_KEY`, which it already held for
+  search; a key allowed only to read spend is a follow-up. A config
+  test that keeps `store_prompts_in_spend_logs` off is a follow-up too.
 
 - **Article source-ingest SSRF (closed, P2d).** URL sources are fetched
   only by forager, which refuses non-public addresses. The n8n

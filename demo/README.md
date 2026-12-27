@@ -33,6 +33,8 @@ for a fresh brief, or polish the draft in the writer.
   - It returns a draft unchanged when asked to polish it.
   - Its search vectors are word counts, so search finds shared words,
     not meaning.
+  - It keeps no spend log, so *Projects → Usage and cost* and a
+    project's Usage section show no calls.
 
   Every answer that could pass for a real one says it came from the demo
   model.

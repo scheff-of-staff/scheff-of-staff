@@ -226,6 +226,7 @@
         p.list-note a { white-space: nowrap; }
         p.list-note a:focus-visible, p.list-foot a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius-sm); }
         p.list-foot { margin: var(--space-6) 0 0; font-size: 0.85rem; }
+        p.list-foot + p.list-foot { margin-top: var(--space-2); }
         p.empty { color: var(--color-text-muted); font-style: italic; }
         /* One New button beside the title. Closed, a secondary button.
            Open, it takes the full row under the title and its label
@@ -769,6 +770,7 @@
         </div>
         </div>
         <p class="list-foot"><a href="/help#projects">How projects work</a></p>
+        <p class="list-foot"><a href="/usage">Usage and cost</a></p>
         {{else}}
         <div id="project-buckets">
         <p class="empty">No projects yet. Capture something from the <a href="/inbox">inbox</a> and resolve its project suggestion to create the first one.</p>
