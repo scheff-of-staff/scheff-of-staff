@@ -153,11 +153,13 @@ def test_the_images_are_the_loop(repo_root: pathlib.Path, coding: dict[str, dict
     GET /stacks) need 0.5.0; a project brief on POST /projects needs
     0.6.0; 0.6.1 makes a new project only where the coding App covers
     every repository of the organisation (before it, one could be made
-    that no run could reach)."""
+    that no run could reach); 0.7.0 labels every gateway call for usage
+    tracking (service, kind, project, stage, effort; one session per
+    run), which the dashboard's usage view will read."""
     for name, svc in coding.items():
-        assert svc["image"].endswith(":${CODER_IMAGE_TAG:-0.6.1}"), name
+        assert svc["image"].endswith(":${CODER_IMAGE_TAG:-0.7.0}"), name
     env = (repo_root / "ansible/roles/scheff_layout/templates/env.j2").read_text()
-    assert "CODER_IMAGE_TAG={{ scheff_coder_image_tag | default('0.6.1') }}" in env
+    assert "CODER_IMAGE_TAG={{ scheff_coder_image_tag | default('0.7.0') }}" in env
 
 
 def test_the_model_aliases_exist(repo_root: pathlib.Path) -> None:
