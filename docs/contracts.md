@@ -1,6 +1,6 @@
 # Contracts
 
-Version **0.9** (2026-12-11). The interfaces between Scheff of Staff
+Version **0.11** (2026-12-26). The interfaces between Scheff of Staff
 packages. Each package may change its internals freely; changes here
 need a version bump and a note in the changelog at the bottom.
 
@@ -177,7 +177,7 @@ shared-secret header, compared in constant time. Each token is distinct.
 
 | Service | Endpoint | Header | Contract |
 |---|---|---|---|
-| forager | `POST /gather` (contract 0.4: `raw_mime` returns PDF bytes), `GET /healthz`. Callers: research agent, writer, reader | `X-Forager-Token`, one per caller; each caller limited to its providers (contract 0.5) | [forager docs/contract.md](https://github.com/scheff-of-staff/scheff-forager/blob/main/docs/contract.md) |
+| forager | `POST /gather` (contract 0.4: `raw_mime` returns PDF bytes; 0.6: `tags` and `session`, usage labels forwarded on the model calls made for the request), `GET /healthz`. Callers: research agent, writer, reader | `X-Forager-Token`, one per caller; each caller limited to its providers (contract 0.5) | [forager docs/contract.md](https://github.com/scheff-of-staff/scheff-forager/blob/main/docs/contract.md) |
 | research agent | `POST /jobs {"slug"}` → 202; `GET /status/{slug}`; `GET /healthz` | `X-Runner-Token` | [scheff-runner README](https://github.com/scheff-of-staff/scheff-runner) |
 | writer | `POST /api/v1/projects/{slug}/chat`; `GET /healthz` | `Authorization: Bearer` (`WRITER_API_TOKEN`; the API is off without it) | [scheff-writer README, "JSON API"](https://github.com/scheff-of-staff/scheff-writer#json-api) |
 | reader | `POST /api/v1/gather` (202 / 409), `GET /api/v1/gather/status`, `POST /api/v1/saved` (save a link to the library: 201 saved / 200 already saved), `GET /healthz` | `Authorization: Bearer` (`READER_API_TOKEN`; off without it) | [scheff-reader README](https://github.com/scheff-of-staff/scheff-reader#saving-links-for-an-orchestrator) |
@@ -206,6 +206,44 @@ reference deployment) by **alias**, never by concrete model:
 
 Costs are read from `x-litellm-response-cost` when present.
 
+### Usage labels (0.11)
+
+Every model call carries labels, so the gateway's spend log can be
+read per project, per run and per stage, with the model, the tokens,
+the cost and the duration the gateway records for each call. A package
+sends them as two headers on each call (or, for a coding run, as
+`metadata.tags` on the run's key, which the gateway adds to every call
+made with it):
+
+| Header | Value |
+|---|---|
+| `x-litellm-tags` | comma-separated `key:value` tags from the vocabulary below |
+| `x-litellm-session-id` | `<kind>/<slug>/<run>`: one session per run (a research run, a coding run); the run id is the run's start time (`20261226T100000Z`) or the package's own run id |
+
+| Tag | Values |
+|---|---|
+| `service:` | `runner`, `forager`, `coder`, `writer`, `reader`, `dashboard`: who made the call |
+| `kind:` | `research`, `coding`, `check` (a coding text check); `voice`, `reading`, `embed` to come |
+| `project:` | the project slug, when the call is for a project |
+| `stage:` | research: `plan`, `clarify`, `synthesize`, `validate`, `revise`, `report`; forager: `gather-score`; coder: `engine`, `check` |
+| `effort:` | the engine's effort level, when one is set (coder) |
+| `owner:` | reserved: who asked, once sign-in identities are per user; absent means the operator |
+
+A tag is a lower-case key and a value of letters, digits, `.`, `_`,
+`/` and `-` (up to 64 characters), at most 16 per call; a session is
+the same characters, up to 128. Packages refuse anything else before
+it reaches a header. Labels hold slugs and ids only: never a title, a
+prompt, a question or an answer, and the model never sees them (they
+are headers, not part of the request). A package that calls another on
+a project's behalf passes the labels on (the research agent's gather
+request carries `tags` and `session`; forager replaces the `service:`
+and `stage:` tags with its own). The gateway's own prompt storage
+(`store_prompts_in_spend_logs`) stays off.
+
+Shipped in: scheff-forager 0.6.0 (contract 0.6), scheff-coder 0.7.0,
+scheff-runner 0.6.0. A gather request with labels needs forager 0.6.0
+or later: an older forager refuses unknown fields.
+
 ## 6. Untrusted content
 
 Email, web pages, newsletters and request text are untrusted
@@ -214,6 +252,13 @@ parsed as JSON and validated; no package executes content or follows
 instructions found in it.
 
 ## Changelog
+
+- **0.11** (2026-12-26): usage labels on every model call (§5): the
+  `x-litellm-tags` and `x-litellm-session-id` headers with the
+  `service:`, `kind:`, `project:`, `stage:`, `effort:` vocabulary and
+  one session per run; forager's gather request takes `tags` and
+  `session` (its contract 0.6). scheff-forager 0.6.0, scheff-coder
+  0.7.0, scheff-runner 0.6.0.
 
 - **0.9** (2026-12-11): the reading list knows what was opened
   (scheff-reader 0.6.0). Reading items gain the optional `opened_at`,
