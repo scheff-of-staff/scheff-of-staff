@@ -126,6 +126,7 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
 ### Logging
 - No prompt or response content in logs.
 - Metadata only: timestamp, provider, model alias, request count, token estimate, status. See [CONTRIBUTING.md](../CONTRIBUTING.md), "Logging".
+- The gateway's spend log is the per-call usage record (model, tokens, cost, duration). Packages label each call with tags and a session id ([contracts.md](contracts.md), "Usage labels"): slugs and ids only, never a title, a prompt, a question or an answer; the values are limited to a character set a header carries cleanly. The gateway's own prompt storage (`store_prompts_in_spend_logs`) stays off; turning it on would put prompt and response content in the database.
 
 ### Writer (scheff-writer)
 

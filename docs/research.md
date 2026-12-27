@@ -245,7 +245,7 @@ Editing the project file by hand still works: set
 | turn the reporter off | your `settings.yml` | `scheff_runner_reporter: off` (keeps the researcher's draft report; saves one call) |
 | change the validator model | your `settings.yml` | `scheff_runner_validate_model` (default: same as research). A different model family, e.g. `openai-best`, gives a more independent review |
 | change the cheap model | `config/litellm/config.yaml` | re-point `research-utility`, `make deploy`, `make restart-litellm` |
-| check per-model spend | LiteLLM admin | per-call cost is also in each project's `spend_usd` |
+| check per-model spend | LiteLLM admin | per-call cost is also in each project's `spend_usd`; from scheff-runner 0.6.0 each call is tagged `project:<slug>` and `stage:<plan, clarify, synthesize, validate, revise, report>`, and a run's calls share the session `research/<slug>/<start time>`, so the Logs page groups them |
 | let the housekeeper act (after reviewing its dry runs) | your `settings.yml` | `scheff_runner_housekeeper_dry_run: false`, `make deploy`, `make research-up` |
 
 ### Housekeeper
@@ -298,6 +298,8 @@ clipboard to paste there (and again after rotating it).
 - Questions and answers happen on the dashboard only; asking by email
   comes with the channels gateway (C4).
 - PDFs are found but their text isn't read.
-- Forager's per-page scoring cost isn't counted against the budget.
+- Forager's per-page scoring cost isn't counted against the budget,
+  though from scheff-forager 0.6.0 those calls carry the project's
+  usage labels, so the gateway's spend log attributes them.
 - Sites behind JavaScript bot challenges may be unreadable even via
   Wayback. Add the content another way if a source matters.
