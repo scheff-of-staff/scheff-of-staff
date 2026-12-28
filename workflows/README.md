@@ -26,6 +26,20 @@ n8n workflows are normally **authored in the UI and exported as JSON**. The comm
 
 If you'd rather start with the committed JSON, run the loader (below) to import it; then refine in the UI and re-export.
 
+## Usage labels
+
+Every call a workflow makes to the gateway carries an `x-litellm-tags` header, so the dashboard's usage pages can count it ([contracts §5](../docs/contracts.md#usage-labels-011)). Fixed words only, never content:
+
+| Workflow | Node | `x-litellm-tags` |
+|---|---|---|
+| `capture.json` | Classify | `service:orchestrator,kind:capture,stage:classify` |
+| `capture.json` | Infer Project | `service:orchestrator,kind:capture,stage:infer-project` |
+| `gmail_summary.json` | Summarize | `service:orchestrator,kind:mail,stage:summarize` |
+| `morning_brief.json` | Generate Brief | `service:orchestrator,kind:brief,stage:generate` |
+| `vault_reindex.json` | Walk + Embed + Upsert (Code) | `service:orchestrator,kind:search,stage:index` |
+
+A re-export from the n8n UI keeps the header. A new gateway call needs one too: `tests/config/test_usage_labels_wiring.py` fails on a call without it.
+
 ## Importing committed workflows
 
 ```bash

@@ -10,6 +10,11 @@ import (
 	"net/http"
 )
 
+// searchLabels are the usage labels on a search query's embedding, so
+// the gateway's spend log counts search (contracts §5, "Usage labels").
+// A query is no run, so there is no session.
+const searchLabels = "service:dashboard,kind:search,stage:query"
+
 // Embed posts to LiteLLM's /embeddings endpoint (OpenAI-compatible)
 // and returns one embedding vector per input string. Used by the
 // semantic-search endpoint to embed the operator's query at request
@@ -48,6 +53,7 @@ func (c *Client) Embed(ctx context.Context, model string, inputs []string) ([][]
 	}
 	httpReq.Header.Set("Authorization", "Bearer "+c.APIKey)
 	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("x-litellm-tags", searchLabels)
 
 	resp, err := c.HTTPClient.Do(httpReq)
 	if err != nil {

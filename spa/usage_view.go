@@ -538,8 +538,10 @@ func usageGroupOf(g usage.Group, titles map[string]string) usageGroupView {
 func usageValueName(key, value string) string {
 	names := map[string]map[string]string{
 		"service": {"runner": "Research runner", "forager": "Forager", "coder": "Coding agent",
-			"writer": "Writer", "reader": "Reader", "dashboard": "Dashboard"},
-		"kind": {"research": "Research", "coding": "Coding", "check": "Text checks"},
+			"writer": "Writer", "reader": "Reader", "dashboard": "Dashboard", "orchestrator": "n8n workflows"},
+		"kind": {"research": "Research", "coding": "Coding", "check": "Text checks",
+			"writing": "Writing", "voice": "Voice builder", "reading": "Reading", "search": "Search",
+			"capture": "Captures", "mail": "Mail summaries", "brief": "Morning brief"},
 	}
 	if n, ok := names[key][value]; ok {
 		return n

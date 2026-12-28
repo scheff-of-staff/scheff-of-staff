@@ -89,7 +89,7 @@
         {{if eq .View "overview"}}
         <p class="breadcrumb"><a href="/projects">Projects</a> / Usage</p>
         <h1 class="page-title">Usage and cost</h1>
-        <p class="page-lede">What the model calls cost, from the gateway's log of every call. Only labelled calls count here: the research runner's, the forager's and the coding agent's. The writer, the reader and search don't label theirs yet. A research or coding project's own page lists its runs.</p>
+        <p class="page-lede">What the model calls cost, from the gateway's log of every call. Each package labels its calls: the research runner, the forager, the coding agent, the writer, the reader, the dashboard's search and the n8n workflows. Calls from before a package labelled them don't count here. A research or coding project's own page lists its runs.</p>
         {{template "usage-overview" .Overview}}
         {{else if eq .View "project"}}
         <p class="breadcrumb"><a href="/projects">Projects</a> / <a href="/project?slug={{.Slug}}">{{.ProjectTitle}}</a> / Usage</p>

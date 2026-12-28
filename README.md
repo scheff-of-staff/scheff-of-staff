@@ -80,9 +80,11 @@ on the dashboard.
 
 ## Usage and cost
 
-The research runner, forager and the coding agent label every model
-call with the project, the run and the stage, and the gateway
-(LiteLLM) logs each call's model, tokens, cost and duration. A research
+Every package labels its model calls with the kind of work and the
+stage, and with the project and the run when there are ones: the
+research runner, forager, the coding agent, the writer, the reader,
+search and the n8n workflows. The gateway (LiteLLM) logs each call's
+model, tokens, cost and duration. A research
 or coding project's page has a **Usage** section: its runs, newest
 first, each opening in place to its calls. *Projects → Usage and cost*
 adds up the last 7 days, 30 days or all time by project, service, kind,
