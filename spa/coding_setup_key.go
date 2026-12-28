@@ -419,7 +419,7 @@ func (a *app) keyBackCheck(w http.ResponseWriter, r *http.Request) {
 		v.Message = "Going back would leave new projects with a key GitHub turns down (" + m.DeployFingerprint + "): they stop until it is replaced."
 	default:
 		if deploy != nil {
-			why = sentence(deploy.Err)
+			why = "The service couldn't check it: " + fullStop(deploy.Err)
 		}
 		v.Headline = "GitHub couldn't be asked about the deploy's key."
 		v.Message = strings.TrimSpace(why + " Going back uses it (" + m.DeployFingerprint + ") all the same.")
