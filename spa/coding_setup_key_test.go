@@ -343,7 +343,7 @@ func TestMakerKey_NoFormWhenTheServiceTakesNoKeys(t *testing.T) {
 	f = keysFake(makerOn)
 	srv = keysServer(t, f, gateOn)
 	page = operatorPage(t, srv.URL+"/coding/setup")
-	mustContain(t, page, `Set, in the server&#39;s secrets store. Its value is never shown here.`, `make secrets-set NAME=CODER_MAKER_APP_KEY`)
+	mustContain(t, page, `Set, in the server's secrets store. Its value is never shown here.`, `make secrets-set NAME=CODER_MAKER_APP_KEY`)
 	if strings.Contains(page, "<textarea") || strings.Contains(page, "<dt>Fingerprint</dt>") {
 		t.Fatal("an older service, yet the page offers the form or a fingerprint")
 	}
@@ -370,7 +370,7 @@ func TestMakerKey_CheckShowsGitHubsWordAndAsksToConfirm(t *testing.T) {
 	if c.Method != "POST" || c.Token != "dash-tok" || c.Operator != keyLogin || c.Body["pem"] != keyPaste || c.Body["dry_run"] != true || c.Body["confirm"] != nil {
 		t.Fatalf("the service was sent %+v", c)
 	}
-	mustContain(t, frag, `class="cs-check ok"`, `GitHub says this key is the maker App&#39;s.`,
+	mustContain(t, frag, `class="cs-check ok"`, `GitHub says this key is the maker App's.`,
 		`<a href="https://github.com/apps/my-org-maker" target="_blank" rel="noopener">my-org maker</a> <span class="cs-mono">my-org-maker</span>, owned by my-org`,
 		`<dt>This key</dt><dd><span class="cs-mono">`+keyFpNew+`</span></dd>`,
 		`<dt>It replaces</dt><dd><span class="cs-mono">`+keyFpDeploy+`</span>`,
@@ -410,8 +410,8 @@ func TestMakerKey_UseChangesTheKeyAndRedrawsTheCards(t *testing.T) {
 		`The key it replaced (`+keyFpDeploy+`) still works on GitHub until you delete it`,
 		`<dt>In use</dt><dd>Pasted here, `, ` by op@example.com.</dd>`,
 		`<dt>Fingerprint</dt><dd><span class="cs-mono">`+keyFpNew+`</span></dd>`,
-		`<dt>The deploy&#39;s key</dt><dd><span class="cs-mono">`+keyFpDeploy+`</span>`,
-		`>Go back to the deploy&#39;s key…</button>`, `<h3>Changes</h3>`,
+		`<dt>The deploy's key</dt><dd><span class="cs-mono">`+keyFpDeploy+`</span>`,
+		`>Go back to the deploy's key…</button>`, `<h3>Changes</h3>`,
 		`Set from this page; the key card below says which. Its value is never shown here.`,
 		// The form is back, empty: the key has left the page.
 		`<textarea id="maker-key-pem" name="pem"`)
@@ -537,7 +537,7 @@ func TestMakerKey_GoBackAsksGitHubAboutTheDeploysKeyFirst(t *testing.T) {
 	mustContain(t, frag, `<div id="maker-key-done" class="cs-check ok" role="status">`, `Back on the deploy&#39;s key.`,
 		`The key pasted here (`+keyFpNew+`) still works on GitHub until you delete it`,
 		`<dt>In use</dt><dd>The deploy&#39;s, from the server&#39;s secrets store.</dd>`)
-	if strings.Contains(frag, `>Go back to the deploy&#39;s key…</button>`) {
+	if strings.Contains(frag, `>Go back to the deploy's key…</button>`) {
 		t.Fatal("going back is still offered with the deploy's key in use")
 	}
 
