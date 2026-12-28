@@ -15,7 +15,8 @@ import (
 )
 
 // MakerStatus is GET /maker: on, with the ids, the owner and the key
-// marked set; or off and why.
+// marked set; or off and why. From 0.8.0 also the key in use by its
+// fingerprint, where it came from and its changes (makerkey.go).
 type MakerStatus struct {
 	On             bool   `json:"on"`
 	Off            string `json:"off"`
@@ -24,6 +25,20 @@ type MakerStatus struct {
 	Owner          string `json:"owner"`
 	Key            string `json:"key"` // "set"; the value never travels
 	Created        int    `json:"created"`
+
+	// KeyWrites is "on", or "off: why"; empty from a service older than
+	// 0.8.0, which takes no keys.
+	KeyWrites   string `json:"key_writes"`
+	KeySource   string `json:"key_source"` // dashboard | deploy | "" (no key)
+	Fingerprint string `json:"fingerprint"`
+	KeySetAt    string `json:"key_set_at"` // a dashboard key's: when and by whom
+	KeySetBy    string `json:"key_set_by"`
+	// DeployFingerprint is the deploy's key, in use or not; Previous is a
+	// dashboard key it replaced, kept until GitHub refuses it.
+	DeployFingerprint   string          `json:"deploy_fingerprint"`
+	PreviousFingerprint string          `json:"previous_fingerprint"`
+	KeyProblem          string          `json:"key_problem"` // why a stored key was set aside
+	History             []MakerKeyEntry `json:"history"`     // newest first
 }
 
 // MakerApp is the App as GitHub describes it.
@@ -48,20 +63,36 @@ type MakerInstallation struct {
 // MakerCheck is POST /maker/check's answer: GitHub accepted the key and
 // knows the installation; Notes lists what is off (an installation on
 // another owner, a missing permission, selected repositories only).
+// Held is GitHub's word on the keys the service holds besides the one
+// in use (0.8.0).
 type MakerCheck struct {
 	OK           bool               `json:"ok"`
 	App          *MakerApp          `json:"app"`
 	Installation *MakerInstallation `json:"installation"`
 	Notes        []string           `json:"notes"`
+	Held         []MakerHeld        `json:"held"`
 	CheckedAt    string             `json:"checked_at"`
+}
+
+// MakerHeld is a key the service holds besides the one in use: the
+// dashboard key it replaced ("previous"), or the deploy's while a
+// dashboard key is in use ("deploy"). Dropped: GitHub refused the
+// replaced key and the service deleted its copy.
+type MakerHeld struct {
+	Role        string `json:"role"`
+	Fingerprint string `json:"fingerprint"`
+	Accepted    bool   `json:"accepted"`
+	Dropped     bool   `json:"dropped"`
+	Err         string `json:"error"` // GitHub couldn't be asked
 }
 
 // MakerCheckFailed is GitHub refusing the key, or knowing no such
 // installation (the service's 502): the reason in the service's words,
-// and the App when GitHub got that far.
+// the App when GitHub got that far, and the held keys.
 type MakerCheckFailed struct {
 	Reason string
 	App    *MakerApp
+	Held   []MakerHeld
 }
 
 func (e *MakerCheckFailed) Error() string { return e.Reason }
@@ -100,13 +131,14 @@ func (c *Client) CheckMaker(ctx context.Context) (*MakerCheck, error) {
 		return nil, ErrNoMaker
 	case http.StatusBadGateway:
 		var e struct {
-			Error string    `json:"error"`
-			App   *MakerApp `json:"app"`
+			Error string      `json:"error"`
+			App   *MakerApp   `json:"app"`
+			Held  []MakerHeld `json:"held"`
 		}
 		if json.Unmarshal(raw, &e) != nil || e.Error == "" {
 			return nil, fmt.Errorf("the coding service answered HTTP %d", status)
 		}
-		return nil, &MakerCheckFailed{Reason: e.Error, App: e.App}
+		return nil, &MakerCheckFailed{Reason: e.Error, App: e.App, Held: e.Held}
 	}
 	var out MakerCheck
 	if err := interpret(status, raw, &out); err != nil {

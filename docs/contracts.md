@@ -1,6 +1,6 @@
 # Contracts
 
-Version **0.14** (2026-12-27). The interfaces between Scheff of Staff
+Version **0.15** (2026-12-27). The interfaces between Scheff of Staff
 packages. Each package may change its internals freely; changes here
 need a version bump and a note in the changelog at the bottom.
 
@@ -186,7 +186,7 @@ shared-secret header, compared in constant time. Each token is distinct.
 | reader | `GET /api/v1/picks?n=` (0.9; what to read next from the queue: never-opened items, today's first, best score, spread across interests; `n` 1–20, default 3; each pick has `title`, `path`, `url`, `source`, `interest`, `score`, `summary`, `added_at`, `new`, and the answer has `queue` and `unopened` counts). Link to the reader's address plus `path`, never to `url`. | `Authorization: Bearer` (`READER_PICKS_TOKEN`, which reads this one list and opens nothing else; off without it) | [scheff-reader README, "Picks"](https://github.com/scheff-of-staff/scheff-reader#picks-for-a-dashboard) |
 | reader | `GET /go/{id}?t={signature}` (0.9; a tracked link, followed by a browser: records the open in the item's file, then 302 to the item's stored web address; 404 for anything else) | the link's own signature (keyed from the reader's sign-in token); no session | [scheff-reader README, "Tracked links"](https://github.com/scheff-of-staff/scheff-reader#tracked-links) |
 | intake | `POST /api/v1/poll` (202 / 409; `?adopt=1` or `?adopt=<handlers>`), `GET /api/v1/status` (counts per route), `GET /healthz` | `Authorization: Bearer` (`INTAKE_API_TOKEN`) | [scheff-intake README](https://github.com/scheff-of-staff/scheff-intake#api) |
-| coding agent (scheff-coder) | `POST /propose` (201 with the slug / 400 / 409), `POST /approve {"slug"}` (`proposed` → `approved`), `POST /request`, `POST /reply`, `POST /close`, `POST /stop` (0.8), `GET /tasks`, `GET /tasks/{slug}` (0.8: the brief, the thread and the live run), `POST /projects` (scheff-coder 0.5.0: a new repository on the allowlist, 201 with the steps / 400 / 409 / 502 / 503; 0.6.0 takes an optional `project_brief`, committed as `docs/brief.md`), `GET /repos` (the allowlist, both sources), `GET /stacks`, `POST /validate {"kind","text","model"?}` (scheff-coder 0.5.0: a brief, a guide or a prompt file read for intent toward the agent; 200 with the verdict and the findings / 400 / 429 while two model readings are on), `GET /maker` (scheff-coder 0.5.0: what is set for new projects, the key marked set, never its value), `POST /maker/check` (asks GitHub about the maker App and its installation; 200 with the App, the installation and notes / 502 with GitHub's words / 503 while new projects are off), `GET /healthz` | `X-Coder-Token`: the service's token, or the dashboard's (`CODER_DASHBOARD_TOKEN`), which opens the same routes; the dashboard's coding page is its caller | [scheff-coder README, "API"](https://github.com/scheff-of-staff/scheff-coder#api) |
+| coding agent (scheff-coder) | `POST /propose` (201 with the slug / 400 / 409), `POST /approve {"slug"}` (`proposed` → `approved`), `POST /request`, `POST /reply`, `POST /close`, `POST /stop` (0.8), `GET /tasks`, `GET /tasks/{slug}` (0.8: the brief, the thread and the live run), `POST /projects` (scheff-coder 0.5.0: a new repository on the allowlist, 201 with the steps / 400 / 409 / 502 / 503; 0.6.0 takes an optional `project_brief`, committed as `docs/brief.md`), `GET /repos` (the allowlist, both sources), `GET /stacks`, `POST /validate {"kind","text","model"?}` (scheff-coder 0.5.0: a brief, a guide or a prompt file read for intent toward the agent; 200 with the verdict and the findings / 400 / 429 while two model readings are on), `GET /maker` (scheff-coder 0.5.0: what is set for new projects, the key marked set, never its value), `POST /maker/check` (asks GitHub about the maker App and its installation; 200 with the App, the installation and notes / 502 with GitHub's words / 503 while new projects are off; 0.15: `held`, GitHub's word on the other keys the service holds), `POST /maker/key {"pem","dry_run"\|"confirm"}` and `DELETE /maker/key {"confirm"}` (0.15, scheff-coder 0.8.0: a maker key pasted on the coding setup page, proven with GitHub, used with the fingerprint the check showed; going back to the deploy's key; 400 / 403 / 409 / 422 / 429 / 502 / 503 with the reason), `GET /healthz` | `X-Coder-Token`: the service's token, or the dashboard's (`CODER_DASHBOARD_TOKEN`), which opens the same routes; the dashboard's coding page is its caller. The key routes take the dashboard's token only, with `X-Coder-Operator`: the login the dashboard's sign-in let in (printable ASCII), which the service audits | [scheff-coder README, "API"](https://github.com/scheff-of-staff/scheff-coder#api) |
 | coding sandbox | `POST /run`, `GET /run/{slug}`, `POST /run/{slug}/stop`, `GET /run/{slug}/bundle`, `DELETE /run/{slug}`, `GET /healthz`. On the internal `coder-net` only; the coding agent is its only caller | `X-Sandbox-Token` | [scheff-coder README, "The sandbox"](https://github.com/scheff-of-staff/scheff-coder#the-sandbox) |
 | egress proxy | `CONNECT host:443` for the allowlisted hosts, `GET /healthz` (counts). On `coder-net` only; the sandbox is its only caller | none: the allowlist and the network are the control | [scheff-coder README, "The egress proxy"](https://github.com/scheff-of-staff/scheff-coder#the-egress-proxy) |
 | model gateway (LiteLLM), for the dashboard | `GET /spend/logs/v2` and `GET /spend/tags` (0.12; the usage pages, read only: §5, "Reading them back") | `Authorization: Bearer` with the dashboard's usage key, `SPA_USAGE_KEY` (0.14; it was `LITELLM_MASTER_KEY`): it may call these two routes only, and its owner is a view-only user, so it reads every call's spend and can't call a model or change anything | [docs/operations.md, "Usage and cost"](operations.md#usage-and-cost) |
@@ -273,6 +273,17 @@ instructions found in it.
 
 ## Changelog
 
+- **0.15** (2026-12-27): the maker App's key from the dashboard's
+  coding setup page (scheff-coder 0.8.0): `POST /maker/key` (a dry run
+  that asks GitHub, then the change with the fingerprint it showed)
+  and `DELETE /maker/key` (back to the deploy's key), taken with the
+  dashboard's token only and `X-Coder-Operator`, the operator the
+  dashboard's sign-in let in. `GET /maker` adds `key_writes`,
+  `key_source`, `fingerprint`, `key_set_at`, `key_set_by`,
+  `deploy_fingerprint`, `previous_fingerprint`, `key_problem` and
+  `history` (the last ten changes); `POST /maker/check` adds `held`.
+  The dashboard offers the form only to a signed-in operator of a
+  service that reports `key_writes: on`.
 - **0.14** (2026-12-27): the dashboard reads the gateway's spend log
   with a usage key of its own (`SPA_USAGE_KEY`: `GET /spend/logs/v2`
   and `GET /spend/tags` only, owned by a view-only user) and embeds

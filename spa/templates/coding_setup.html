@@ -64,8 +64,9 @@
         code { font-family: var(--font-mono); font-size: 0.88em; }
 
         /* One card a subject: the service, the maker App, the key. A
-           definition list inside; the one orange control is Check on
-           GitHub, the page's only action. */
+           definition list inside. Orange is each card's primary action:
+           Check on GitHub, and the key's confirming steps (Use this key,
+           going back); asking first is a secondary button. */
         section.cs-card {
             background: var(--color-card-bg);
             border: 1px solid var(--color-border);
@@ -140,8 +141,44 @@
         .cs-foot { font-size: 0.8rem; color: var(--color-text-muted); }
 
         /* The key: how it is managed, as a list of short steps. */
-        ul.cs-steps { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-3); font-size: 0.92rem; }
+        ul.cs-steps, ol.cs-steps { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-3); font-size: 0.92rem; }
         ul.cs-steps li strong { color: var(--color-primary); }
+        section.cs-card h3 { font-size: 1rem; font-weight: 600; margin: var(--space-6) 0 var(--space-2); }
+        .cs-actions button.cs-secondary {
+            background: var(--color-bg-base);
+            color: var(--color-text-main);
+            border-color: var(--color-border);
+        }
+        .cs-actions button.cs-secondary:hover { background: var(--color-bg-sec); }
+        .cs-check form.cs-actions { margin: 0; }
+        #maker-key-done { margin: 0 0 var(--space-4); }
+
+        /* The paste: the key file's text, masked on screen (a screenshot
+           of the page must not carry it), monospace, full width. */
+        .cs-key-form { margin: var(--space-3) 0 0; }
+        .cs-key-form label { display: block; margin: 0 0 var(--space-1); font-size: 0.9rem; }
+        .cs-key-form label .cs-hint { display: block; }
+        .cs-key-form textarea {
+            display: block;
+            box-sizing: border-box;
+            width: 100%;
+            min-height: 7.5rem;
+            padding: var(--space-2) var(--space-3);
+            border: 1px solid var(--color-border);
+            border-radius: var(--radius-sm);
+            background: var(--color-bg-base);
+            color: var(--color-text-main);
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            line-height: 1.4;
+            resize: vertical;
+            -webkit-text-security: disc;
+        }
+        .cs-key-form textarea:focus { outline: none; border-color: var(--color-primary); }
+
+        /* The key's changes, newest first: when, what, who. */
+        ol.cs-history { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); font-size: 0.88rem; }
+        ol.cs-history .cs-when { color: var(--color-text-muted); margin-right: var(--space-2); white-space: nowrap; }
 
         @media (max-width: 600px) {
             main { padding: var(--space-6) var(--space-4); }
@@ -171,12 +208,13 @@
     <main>
         <h1 class="page-title">Coding setup</h1>
         <p class="page-hint">
-            What the coding service is set to, and whether GitHub agrees about the maker App that makes new projects' repositories.
-            This page reads and asks; it changes nothing. Keys are made and revoked on GitHub and reach the server through its secrets store.
+            What the coding service is set to, whether GitHub agrees about the maker App that makes new projects' repositories, and the App's key.
+            Keys are made and revoked on GitHub; a new one reaches the service from this page, once you're signed in, or through the server's secrets store.
         </p>
         {{if .Off}}
         <p class="page-error">{{.Off}}</p>
         {{else}}
+        <div id="cs-cards">
 
         <section class="cs-card" id="cs-service">
             <h2>The service</h2>
@@ -211,7 +249,7 @@
                 <dt>App id</dt><dd><span class="cs-mono">{{.AppID}}</span></dd>
                 <dt>Installation id</dt><dd><span class="cs-mono">{{.InstallationID}}</span></dd>
                 <dt>New projects go to</dt><dd>{{.Owner}}</dd>
-                <dt>Key</dt><dd>{{if .KeySet}}Set, in the server's secrets store. Its value is never shown here.{{else}}Not set.{{end}}</dd>
+                <dt>Key</dt><dd>{{if not .KeySet}}Not set.{{else if eq .KeySource "dashboard"}}Set from this page; the key card below says which. Its value is never shown here.{{else}}Set, in the server's secrets store. Its value is never shown here.{{end}}</dd>
                 <dt>Repositories made here</dt><dd>{{.Created}}</dd>
             </dl>
             <div class="cs-actions">
@@ -223,15 +261,19 @@
             <div id="maker-check" class="setup-result" aria-live="polite"></div>
             {{else}}
             <p class="cs-note"><span class="cs-off">Off</span>: {{.Off}}</p>
+            {{if .AppID}}
+            <p class="cs-note">Its ids are set (App <span class="cs-mono">{{.AppID}}</span>, installation <span class="cs-mono">{{.InstallationID}}</span>); it needs a key: see <em>The key</em> below.</p>
+            {{else}}
             <p class="cs-note">Setting it up: <code>make coder-maker-app ORG=…</code> on the controller creates the App, carries its key to the server's store and writes its ids to settings; then deploy (docs/operations.md, "The maker App").</p>
+            {{end}}
             {{end}}
             {{end}}{{end}}
         </section>
 
-        {{if not .Older}}
+        {{if .Key}}{{template "key-card" .Key}}{{else if not .Older}}
         <section class="cs-card" id="cs-key">
             <h2>The key</h2>
-            <p class="cs-lead">Where it lives and how to change it. The dashboard has no sign-in of its own yet, so it never holds or takes a key.</p>
+            <p class="cs-lead">Where it lives and how to change it. This service takes no key from the dashboard (that needs scheff-coder 0.8.0), so the key is changed on the server.</p>
             <ul class="cs-steps">
                 <li><strong>Where it lives.</strong> GitHub keeps the App; the server's secrets store keeps the private key as <code>CODER_MAKER_APP_KEY</code>, read by the service at start and used by one route, <em>New project</em>.</li>
                 <li><strong>A new key.</strong> On the App's settings page on GitHub (the check above links it), <em>Generate a private key</em> downloads a <code>.pem</code>. Put it in the store on the server, <code>make secrets-set NAME=CODER_MAKER_APP_KEY</code> (the PEM or its base64), which restarts the service with it. Then delete the old key on the same page and check here.</li>
@@ -240,6 +282,7 @@
             </ul>
         </section>
         {{end}}
+        </div>
         {{end}}
     </main>
     <script src="/static/htmx.min.js"></script>
@@ -264,7 +307,114 @@
     </dl>
     {{end}}
     {{if .Notes}}<ul class="cs-notes">{{range .Notes}}<li>{{template "note-words" .}}</li>{{end}}</ul>{{end}}
+    {{if .Held}}<ul class="cs-notes cs-held">{{range .Held}}<li>{{.}}</li>{{end}}</ul>{{end}}
     {{if .Checked}}<p class="cs-foot">Checked {{.Checked}}.</p>{{end}}
+</div>
+{{end}}
+
+{{/* The key card for a service that keeps keys (scheff-coder 0.8.0):
+     the key in use by its fingerprint, the paste for the signed-in
+     operator, going back to the deploy's key, the other ways, and the
+     changes. The pasted text is never drawn back (coding_setup_key.go). */}}
+{{define "key-card"}}
+        <section class="cs-card" id="cs-key">
+            <h2>The key</h2>
+            <p class="cs-lead">The maker App's private key: GitHub makes it, the coding service signs in with it. A key pasted here is proven with GitHub first, then sealed on the service's own data folder, which the sandbox never sees; it wins over the deploy's key until you go back.</p>
+            {{with .Done}}<div id="maker-key-done" class="cs-check ok" role="status"><p class="cs-check-head">{{.Headline}}</p>{{if .Message}}<p>{{.Message}}</p>{{end}}</div>{{end}}
+            <dl class="cs-dl">
+                <dt>In use</dt><dd>{{.InUse}}</dd>
+                {{if .Fingerprint}}<dt>Fingerprint</dt><dd><span class="cs-mono">{{.Fingerprint}}</span></dd>{{end}}
+                {{if .Deploy}}<dt>The deploy's key</dt><dd><span class="cs-mono">{{.Deploy}}</span>, in the server's secrets store; in use again if you go back to it.</dd>{{end}}
+                {{if .Previous}}<dt>The one it replaced</dt><dd><span class="cs-mono">{{.Previous}}</span>, kept until GitHub refuses it: delete it on the App's settings page, then Check on GitHub.</dd>{{end}}
+            </dl>
+            {{if .Problem}}<p class="cs-note"><span class="cs-off">Set aside</span>: {{.Problem}}</p>{{end}}
+            {{if .Writes}}
+            <h3>Replace it</h3>
+            <ol class="cs-steps">
+                <li>On the App's settings page on GitHub (Check on GitHub links it), <em>Generate a private key</em>. It downloads a <code>.pem</code> file.</li>
+                <li>Paste the file's text below and <em>Check this key</em>: the service asks GitHub whether it is this App's. Nothing changes yet.</li>
+                <li><em>Use this key</em>. New projects sign in with it at once, without a restart.</li>
+                <li>Delete the old key on the App's page, then <em>Check on GitHub</em>: it says when GitHub has let go of it.</li>
+            </ol>
+            <form id="maker-key-form" class="cs-key-form" method="post" action="/api/coding/maker-key" hx-post="/api/coding/maker-key" hx-target="#maker-key-result" hx-swap="innerHTML"
+                  hx-indicator="#maker-key-form .cs-actions" hx-disabled-elt="find button">
+                <input type="hidden" name="step" value="check">
+                <label for="maker-key-pem">The key file's text <span class="cs-hint">Masked as you paste it. It goes to the coding service and nowhere else.</span></label>
+                <textarea id="maker-key-pem" name="pem" rows="5" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+                <div class="cs-actions">
+                    <button type="submit" class="cs-secondary">Check this key</button>
+                    <span class="htmx-indicator">Asking GitHub…</span>
+                </div>
+            </form>
+            <div id="maker-key-result" class="setup-result" aria-live="polite"></div>
+            {{if eq .Source "dashboard"}}
+            <h3>Go back to the deploy's key</h3>
+            <p class="cs-note">The service deletes the key pasted here and uses the deploy's again{{if not .Deploy}}; the deploy has none, so new projects would wait for a key{{end}}. GitHub is asked about the deploy's key first.</p>
+            <form id="maker-key-back-form" method="post" action="/api/coding/maker-key/remove" hx-post="/api/coding/maker-key/remove" hx-target="#maker-key-back" hx-swap="innerHTML"
+                  hx-indicator="#maker-key-back-form .cs-actions" hx-disabled-elt="find button">
+                <input type="hidden" name="step" value="check">
+                <div class="cs-actions">
+                    <button type="submit" class="cs-secondary">Go back to the deploy's key…</button>
+                    <span class="htmx-indicator">Asking GitHub…</span>
+                </div>
+            </form>
+            <div id="maker-key-back" class="setup-result" aria-live="polite"></div>
+            {{end}}
+            {{else}}
+            <p class="cs-note">{{.WritesOff}}</p>
+            {{end}}
+            <h3>Other ways</h3>
+            <ul class="cs-steps">
+                <li><strong>The deploy's key.</strong> <code>make secrets-set NAME=CODER_MAKER_APP_KEY</code> on the server (the PEM or its base64) sets the key the service starts with, and restarts it. A key pasted here wins over it until you go back.</li>
+                <li><strong>Revoke.</strong> Delete the key on the App's settings page on GitHub. The service's next call to GitHub fails and Check on GitHub says so; new projects stop, runs are untouched.</li>
+                <li><strong>Start over, or switch off.</strong> On the controller, <code>make coder-maker-app ORG=… REPLACE=1</code> makes a new App and carries its key; then delete the old App. To turn new projects off for good: delete the App on GitHub, go back to the deploy's key here if one was pasted, <code>make secrets-delete NAME=CODER_MAKER_APP_KEY</code> on the server, remove the maker settings and deploy (docs/operations.md, "Rotate").</li>
+            </ul>
+            {{if .History}}
+            <h3>Changes</h3>
+            <ol class="cs-history">
+                {{range .History}}<li><span class="cs-when">{{.When}}</span> {{range .Parts}}{{if .Mono}}<span class="cs-mono">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}{{if .By}} · {{.By}}{{end}}</li>
+                {{end}}
+            </ol>
+            {{end}}
+        </section>
+{{end}}
+
+{{/* Check this key's answer: which App GitHub took the key for, its
+     fingerprint and the key it would replace, and Use this key, which
+     sends the paste again with that fingerprint. */}}
+{{define "maker-key-confirm"}}
+<div class="cs-check ok" role="status">
+    <p class="cs-check-head">GitHub says this key is the maker App's.</p>
+    <dl class="cs-dl">
+        {{with .App}}<dt>App</dt><dd>{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{if .Slug}} <span class="cs-mono">{{.Slug}}</span>{{end}}{{if .Owner}}, owned by {{.Owner}}{{end}}</dd>{{end}}
+        <dt>This key</dt><dd><span class="cs-mono">{{.Fingerprint}}</span></dd>
+        <dt>It replaces</dt><dd>{{if .InUse}}<span class="cs-mono">{{.InUse}}</span>{{else}}No key: the App has none in use.{{end}}</dd>
+    </dl>
+    <p>The fingerprint is the one GitHub lists for this key under the App's private keys{{with .App}}{{if .SettingsURL}} (<a href="{{.SettingsURL}}" target="_blank" rel="noopener">the App's settings page ↗</a>){{end}}{{end}}. Using it changes the key at once; the one it replaces keeps working on GitHub until you delete it there.</p>
+    <form class="cs-actions" method="post" action="/api/coding/maker-key" hx-post="/api/coding/maker-key" hx-target="#maker-key-result" hx-swap="innerHTML"
+          hx-include="#maker-key-pem" hx-indicator="this" hx-disabled-elt="find button">
+        <input type="hidden" name="step" value="use">
+        <input type="hidden" name="confirm" value="{{.Fingerprint}}">
+        <button type="submit">Use this key</button>
+        <span class="htmx-indicator">Asking GitHub once more, then sealing it…</span>
+    </form>
+</div>
+{{end}}
+
+{{/* The step before going back to the deploy's key: GitHub's word on
+     it, and the button that goes back with the fingerprint of the key
+     in use. */}}
+{{define "maker-key-back"}}
+<div class="cs-check {{.Class}}" role="status">
+    <p class="cs-check-head">{{.Headline}}</p>
+    {{if .Message}}<p>{{.Message}}</p>{{end}}
+    <form class="cs-actions" method="post" action="/api/coding/maker-key/remove" hx-post="/api/coding/maker-key/remove" hx-target="#maker-key-back" hx-swap="innerHTML"
+          hx-indicator="this" hx-disabled-elt="find button">
+        <input type="hidden" name="step" value="go">
+        <input type="hidden" name="confirm" value="{{.Confirm}}">
+        <button type="submit">{{.Button}}</button>
+        <span class="htmx-indicator">Going back…</span>
+    </form>
 </div>
 {{end}}
 

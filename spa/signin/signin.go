@@ -14,9 +14,15 @@
 // The login is an ambient credential: the browser's requests carry it
 // whichever site started them. So every write also passes Go's
 // cross-origin check, with sign-in on or off.
+//
+// A request the gate let in carries the login on its context
+// (Operator), for the few actions that must say who made them: the
+// maker App's key. With sign-in off nobody is named, so those actions
+// stay off.
 package signin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -122,6 +128,18 @@ func (g *Gate) Off() bool { return g.off }
 // Configured says the gate has a login to let in.
 func (g *Gate) Configured() bool { return g.login != "" }
 
+// operatorKey is the context key for the login the gate let in.
+type operatorKey struct{}
+
+// Operator is the login the gate let r in with, as it was configured
+// (Serve may spell it in another case). Only the tailnet sign-in names
+// one: with sign-in off, on the open paths, or for a request that never
+// passed the gate, there is none, whatever headers it carries.
+func Operator(r *http.Request) (string, bool) {
+	login, _ := r.Context().Value(operatorKey{}).(string)
+	return login, login != ""
+}
+
 // Wrap puts the gate in front of next. The health check and the static
 // files stay open; everything else needs the operator's login, and every
 // write passes the cross-origin check.
@@ -143,7 +161,7 @@ func (g *Gate) Wrap(next http.Handler) http.Handler {
 			g.refuse(w, r, why)
 			return
 		}
-		inner.ServeHTTP(w, r)
+		inner.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), operatorKey{}, g.login)))
 	})
 }
 
