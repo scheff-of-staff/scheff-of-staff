@@ -98,3 +98,36 @@ func TestMakerKey_TheLogKeepsARefusalsStatusNotItsWords(t *testing.T) {
 		t.Fatalf("log: %s", got)
 	}
 }
+
+func TestMakerKey_GoingBackAnywayIsNotThePrimaryAction(t *testing.T) {
+	// Orange is for the step the page recommends: going back to a key
+	// GitHub takes. When it refuses that key, or there is none, going back
+	// is still offered, as a secondary button.
+	deployHeld := func(accepted string) string {
+		return `"held":[{"role":"deploy","fingerprint":"` + keyFpDeploy + `",` + accepted + `,"dropped":false}],`
+	}
+	for _, tc := range []struct {
+		name   string
+		edit   func(m map[string]any)
+		held   string
+		button string
+	}{
+		{"GitHub takes it", nil, deployHeld(`"accepted":true`), `<button type="submit">Go back to the deploy&#39;s key</button>`},
+		{"GitHub refuses it", nil, deployHeld(`"accepted":false`), `<button type="submit" class="cs-secondary">Go back anyway</button>`},
+		{"GitHub couldn't be asked", nil, deployHeld(`"accepted":false,"error":"timeout"`), `<button type="submit" class="cs-secondary">Go back anyway</button>`},
+		{"no deploy key", func(m map[string]any) { m["deploy_fingerprint"] = "" }, `"held":[],`, `<button type="submit" class="cs-secondary">Go back anyway</button>`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := keysFake(makerStatus080(func(m map[string]any) {
+				pastedInUse(m)
+				if tc.edit != nil {
+					tc.edit(m)
+				}
+			}))
+			f.setCheck(200, strings.Replace(makerAgrees, `"notes":`, tc.held+`"notes":`, 1))
+			srv := keysServer(t, f, gateOn)
+			_, frag := asOperator(t, http.MethodPost, srv.URL+"/api/coding/maker-key/remove", keyStep("check"), keyLogin, nil)
+			mustContain(t, frag, tc.button)
+		})
+	}
+}
