@@ -403,7 +403,9 @@
 
 {{/* The step before going back to the deploy's key: GitHub's word on
      it, and the button that goes back with the fingerprint of the key
-     in use. */}}
+     in use: the primary action only when GitHub takes the deploy's key,
+     a secondary one when going back would leave new projects without a
+     working key. */}}
 {{define "maker-key-back"}}
 <div class="cs-check {{.Class}}" role="status">
     <p class="cs-check-head">{{.Headline}}</p>
@@ -412,7 +414,7 @@
           hx-indicator="this" hx-disabled-elt="find button">
         <input type="hidden" name="step" value="go">
         <input type="hidden" name="confirm" value="{{.Confirm}}">
-        <button type="submit">{{.Button}}</button>
+        <button type="submit"{{if ne .Class "ok"}} class="cs-secondary"{{end}}>{{.Button}}</button>
         <span class="htmx-indicator">Going back…</span>
     </form>
 </div>
