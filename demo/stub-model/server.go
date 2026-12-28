@@ -79,6 +79,14 @@ func newServer(key string) http.Handler {
 	mux.HandleFunc("/chat/completions", authed(handleChat))
 	mux.HandleFunc("/v1/embeddings", authed(handleEmbeddings))
 	mux.HandleFunc("/embeddings", authed(handleEmbeddings))
+	// The dashboard's usage pages read the gateway's spend log. The
+	// stub keeps none, so both answers are empty.
+	mux.HandleFunc("GET /spend/logs/v2", authed(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"data": []any{}, "total": 0, "page": 1, "total_pages": 0})
+	}))
+	mux.HandleFunc("GET /spend/tags", authed(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, []any{})
+	}))
 	return logRequests(mux)
 }
 

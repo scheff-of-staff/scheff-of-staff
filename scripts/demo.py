@@ -288,6 +288,12 @@ def cmd_check() -> None:
         expect(f"{label} {url} → {status}", status == 200)
     status, page = http("GET", SPA + "/projects", timeout=15)
     expect("projects page says research isn't set up", "Research isn" in page)
+    # The stub keeps no spend log: the usage pages show their empty
+    # states, not a gateway error.
+    status, page = http("GET", SPA + "/usage", timeout=15)
+    expect(f"usage page {SPA}/usage → {status}, empty", status == 200 and "No labelled calls in this period." in page)
+    status, page = http("GET", SPA + "/usage/project?slug=bike-lane-uptake", timeout=15)
+    expect(f"research project's usage → {status}, empty", status == 200 and "No labelled calls yet." in page)
 
     print("Data:")
     vault = RUN / "vault" / "ScheffVault"

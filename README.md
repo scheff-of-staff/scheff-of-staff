@@ -11,6 +11,8 @@ What runs today:
 - **Capture:** from the dashboard, a phone shortcut or email.
 - **Morning brief:** with a read-only Gmail summary.
 - **Dashboard:** inbox, projects, search and brief.
+- **Usage and cost:** what each research and coding run's model calls
+  cost, call by call, from the gateway's log.
 - **Research network:** ask a question by email, form or chat, and get
   a cited, independently reviewed report.
 - **Writer** ([scheff-writer](https://github.com/scheff-of-staff/scheff-writer),
@@ -75,6 +77,21 @@ on the dashboard.
 
 - Design and security model: [docs/coding-agent.md](docs/coding-agent.md)
 - Setting it up: [docs/operations.md, "Coding agent"](docs/operations.md#coding-agent)
+
+## Usage and cost
+
+The research runner, forager and the coding agent label every model
+call with the project, the run and the stage, and the gateway
+(LiteLLM) logs each call's model, tokens, cost and duration. A research
+or coding project's page has a **Usage** section: its runs, newest
+first, each opening in place to its calls. *Projects → Usage and cost*
+adds up the last 7 days, 30 days or all time by project, service, kind,
+stage, effort and day. The dashboard reads the log with the gateway key
+it already has, and the log holds no prompts or replies. Nothing to set
+up.
+
+- What it counts and what its notes mean: [docs/operations.md, "Usage and cost"](docs/operations.md#usage-and-cost)
+- The labels: [docs/contracts.md, §5](docs/contracts.md#usage-labels-011)
 
 ## Bring-up (clean install)
 

@@ -1,0 +1,66 @@
+{{/* The Usage section of a research or coding project's page
+     (usage_view.go). The page carries usage-slot, which asks for
+     usage-panel once it comes into view and is replaced by it. A run's
+     row opens in place; the first time, it asks for usage-calls, which
+     fills the row. Without scripts the links open the same views as
+     pages (usage.html). No inline script or handler: the coding page's
+     policy allows none. */}}
+{{define "usage-slot"}}
+<section class="usage" id="usage" aria-labelledby="usage-title"
+         hx-get="/usage/project?slug={{.}}" hx-trigger="revealed" hx-swap="outerHTML">
+    <h2 id="usage-title">Usage</h2>
+    <p class="usage-note"><a href="/usage/project?slug={{.}}">What this project's runs cost</a> <span class="htmx-indicator">Reading the gateway's log…</span></p>
+</section>
+{{end}}
+
+{{define "usage-panel"}}
+<section class="usage" id="usage" aria-labelledby="usage-title">
+    <div class="usage-head">
+        <h2 id="usage-title">Usage</h2>
+        {{with .Facts}}<p class="usage-facts">{{range .}}<span>{{.}}</span>{{end}}</p>{{end}}
+    </div>
+    {{if .Plain}}
+    <p class="usage-note">Usage shows for research and coding projects, whose runs label each model call.</p>
+    {{else if .Error}}
+    <p class="usage-note usage-error" role="status">{{.Error}}</p>
+    {{else if .Empty}}
+    <p class="usage-note">{{.Empty}}</p>
+    {{else}}
+    <h3 class="usage-list-title">{{.ListTitle}}</h3>
+    <ol class="usage-runs">
+        {{range .Runs}}
+        <li>
+            <details hx-get="/usage/run?slug={{$.Slug}}&amp;run={{.ID}}" hx-trigger="toggle once" hx-target="find .usage-calls">
+                <summary>
+                    <span class="usage-when">{{.When}}</span>
+                    <span class="usage-meta">{{range .Facts}}<span>{{.}}</span>{{end}}</span>
+                </summary>
+                <div class="usage-calls">
+                    <p class="usage-note"><a href="/usage/run?slug={{$.Slug}}&amp;run={{.ID}}">The run's calls</a> <span class="htmx-indicator">Reading the gateway's log…</span></p>
+                </div>
+            </details>
+        </li>
+        {{end}}
+    </ol>
+    {{with .More}}<p class="usage-note">{{.}}</p>{{end}}
+    {{end}}
+    <p class="usage-foot">{{with .Foot}}{{.}} {{end}}<a href="/usage">All usage</a></p>
+</section>
+{{end}}
+
+{{define "usage-calls"}}
+{{if .Error}}
+<p class="usage-note usage-error" role="status">{{.Error}}</p>
+{{else}}
+<p class="usage-key">{{.Key}}</p>
+{{if .Calls}}
+<ol class="usage-call-list">
+    {{range .Calls}}<li{{if .Failed}} class="failed"{{end}}><span class="usage-call-title">{{.Title}}</span><span class="usage-meta">{{range .Facts}}<span>{{.}}</span>{{end}}</span></li>
+    {{end}}
+</ol>
+{{else}}
+<p class="usage-note">{{.Empty}}</p>
+{{end}}
+{{with .More}}<p class="usage-note">{{.}}</p>{{end}}
+{{end}}
+{{end}}

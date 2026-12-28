@@ -255,6 +255,7 @@
             .reply-row .send button { width: 100%; }
         }
     </style>
+    <link rel="stylesheet" href="/static/usage.css">
     <link rel="stylesheet" href="/static/site.css">
 </head>
 <body>
@@ -283,6 +284,7 @@
         {{else}}
         {{template "coding-task" .}}
         {{end}}
+        {{template "usage-slot" .Slug}}
     </main>
     <script src="/static/htmx.min.js"></script>
 </body>

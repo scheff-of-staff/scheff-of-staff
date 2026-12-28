@@ -1,0 +1,248 @@
+/* usage.css: the Usage section of a research or coding project's page,
+   and the usage pages (usage.html). Pages link it after their own
+   <style> and before site.css. The section is a bordered card. A run, a
+   call and a label's value are list rows: the name in sans, then one
+   line of facts in the mono label size, under the name (beside it on a
+   wide screen for a label's value). Nothing here asks for action, so no
+   orange but the word "failed" in the ink. */
+
+section.usage {
+    background: var(--color-card-bg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-5) var(--space-8) var(--space-6);
+    margin: 0 0 var(--space-8);
+    box-shadow: var(--shadow-card);
+}
+.usage-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--space-4);
+    row-gap: var(--space-1);
+}
+/* The project page styles every h2 as a flex row; this one is a plain
+   heading. */
+section.usage h2 {
+    display: block;
+    font-family: var(--font-sans);
+    font-size: 1.25rem;
+    font-weight: var(--font-weight-heading);
+    letter-spacing: normal;
+    color: var(--color-primary);
+    margin: 0;
+}
+
+/* A line of facts: each fact moves to the next line whole; only a long
+   one (the models) wraps inside. */
+.usage-facts, .usage-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--space-3);
+    row-gap: 2px;
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--color-text-muted);
+}
+.usage-facts > span, .usage-meta > span { min-width: 0; overflow-wrap: anywhere; }
+
+.usage-note { margin: var(--space-3) 0 0; font-size: 0.9rem; color: var(--color-text-muted); }
+.usage-note a, .usage-foot a { color: var(--color-primary); }
+.usage-note a:focus-visible, .usage-foot a:focus-visible, .usage-name a:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+}
+p.usage-error {
+    color: var(--color-text-main);
+    background: var(--color-bg-sec);
+    border-radius: var(--radius-sm);
+    padding: var(--space-2) var(--space-3);
+}
+.usage-foot { margin: var(--space-4) 0 0; font-size: 0.8rem; color: var(--color-text-muted); }
+.usage .htmx-indicator { display: none; }
+.usage.htmx-request .htmx-indicator, .usage .htmx-request .htmx-indicator { display: inline; }
+
+/* ---- A project's runs -------------------------------------------- */
+
+h3.usage-list-title {
+    margin: var(--space-5) 0 var(--space-1);
+    font-size: 0.85rem;
+    font-weight: 400;
+    color: var(--color-text-muted);
+}
+ol.usage-runs, ol.usage-call-list, ol.usage-rows, ol.usage-days { list-style: none; margin: 0; padding: 0; }
+ol.usage-runs > li { border-top: 1px solid var(--color-border); min-width: 0; }
+ol.usage-runs > li:last-child { border-bottom: 1px solid var(--color-border); }
+ol.usage-runs summary {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+    padding: var(--space-3) var(--space-2) var(--space-3) var(--space-6);
+    list-style: none;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+}
+ol.usage-runs summary::-webkit-details-marker { display: none; }
+/* The disclosure mark: a chevron that turns down when the run is open. */
+ol.usage-runs summary::before {
+    content: "";
+    position: absolute;
+    left: var(--space-2);
+    top: calc(var(--space-3) + 0.5em);
+    width: 0.4em;
+    height: 0.4em;
+    border-right: 1.5px solid var(--color-text-muted);
+    border-bottom: 1.5px solid var(--color-text-muted);
+    transform: rotate(-45deg);
+    transition: transform 120ms ease-out;
+}
+ol.usage-runs details[open] > summary::before { transform: rotate(45deg); }
+ol.usage-runs summary:hover { background: var(--color-bg-sec); }
+ol.usage-runs summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.usage-when { font-weight: 500; color: var(--color-primary); }
+
+/* A run's calls, under its row. */
+.usage-calls { padding: 0 0 var(--space-4) var(--space-6); }
+.usage-calls > .usage-note:first-child { margin-top: 0; }
+p.usage-key {
+    margin: 0 0 var(--space-1);
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+}
+ol.usage-call-list > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--color-bg-sec);
+    min-width: 0;
+}
+.usage-call-title { font-size: 0.9rem; color: var(--color-text-main); overflow-wrap: anywhere; }
+ol.usage-call-list > li.failed .usage-meta > span:last-child { color: var(--color-accent-ink); font-weight: 600; }
+
+/* A run's own page: its facts head the card. */
+section.usage-run > .usage-facts { margin: 0 0 var(--space-3); }
+
+/* ---- The overview ------------------------------------------------ */
+
+/* Folder tabs on one panel, as on the Projects page (DESIGN.md, View
+   tabs): the current tab is part of the sheet, the others sit behind
+   it in a pale grey. */
+.usage-tabs { --color-tab-rest: #F1F4F8; }
+nav.usage-periods {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    position: relative;
+    z-index: 1;
+}
+nav.usage-periods a {
+    display: inline-flex;
+    align-items: baseline;
+    padding: var(--space-2) var(--space-4);
+    margin-bottom: -1px;
+    background: var(--color-tab-rest);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    color: var(--color-text-muted);
+    font-size: 0.9rem;
+    text-decoration: none;
+}
+nav.usage-periods a:hover { color: var(--color-primary); background: var(--color-bg-sec); }
+nav.usage-periods a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+nav.usage-periods a[aria-current="page"] {
+    color: var(--color-primary);
+    font-weight: var(--font-weight-heading);
+    background: var(--color-card-bg);
+    border-bottom-color: var(--color-card-bg);
+    box-shadow: inset 0 3px 0 var(--color-primary);
+}
+.usage-sheet {
+    background: var(--color-card-bg);
+    border: 1px solid var(--color-border);
+    border-radius: 0 var(--radius-md) var(--radius-md) var(--radius-md);
+    padding: var(--space-5) var(--space-6) var(--space-6);
+    box-shadow: var(--shadow-card);
+}
+.usage-sheet > .usage-note:first-child { margin-top: 0; }
+.usage-groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    gap: var(--space-6) var(--space-8);
+    margin-top: var(--space-5);
+}
+.usage-group { min-width: 0; }
+.usage-group h2 {
+    margin: 0 0 var(--space-1);
+    font-size: 1rem;
+    font-weight: var(--font-weight-heading);
+    color: var(--color-primary);
+}
+ol.usage-rows > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-4);
+    row-gap: 2px;
+    align-items: baseline;
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--color-bg-sec);
+}
+ol.usage-rows .usage-meta { justify-content: flex-end; }
+.usage-name { font-weight: 500; color: var(--color-primary); overflow-wrap: anywhere; }
+.usage-name a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--color-border);
+    text-underline-offset: 0.2em;
+}
+.usage-name a:hover { text-decoration-color: currentColor; }
+
+.usage-by-day { margin-top: var(--space-8); }
+ol.usage-days > li.usage-day {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr) 6rem;
+    column-gap: var(--space-3);
+    align-items: center;
+    padding: 3px 0;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--color-text-muted);
+}
+.usage-day-spend { text-align: right; color: var(--color-text-main); }
+.usage-day-spend.zero { color: var(--color-text-muted); }
+.usage-bar {
+    display: block;
+    height: 0.5rem;
+    border-radius: var(--radius-full);
+    overflow: hidden;
+}
+.usage-bar > span { display: block; height: 100%; background: var(--color-text-muted); border-radius: inherit; }
+
+@media (prefers-reduced-motion: reduce) {
+    ol.usage-runs summary::before { transition: none; }
+}
+
+/* ---- Phones ------------------------------------------------------ */
+
+@media (max-width: 600px) {
+    section.usage { padding: var(--space-4); }
+    ol.usage-runs summary { min-height: 44px; box-sizing: border-box; }
+    .usage-calls { padding-left: var(--space-4); }
+    .usage-sheet { padding: var(--space-4); }
+    nav.usage-periods a {
+        min-height: 44px;
+        box-sizing: border-box;
+        align-items: center;
+        padding: 0 var(--space-3);
+    }
+    /* A label's facts go under its name. */
+    ol.usage-rows > li { grid-template-columns: minmax(0, 1fr); }
+    ol.usage-rows .usage-meta { justify-content: flex-start; }
+    ol.usage-days > li.usage-day { grid-template-columns: 5.5rem minmax(0, 1fr) 4.5rem; }
+}
