@@ -1022,13 +1022,27 @@ duration, and with the labels the call carried
   kind, stage and effort, and day by day. Days are UTC days, as the
   gateway counts them.
 
-**What it counts.** Labelled calls only: today the research runner,
-forager (its scoring for a research run) and the coding agent. The
-writer, the reader and search don't label theirs yet. A research
-project's total here can differ from the `spend_usd` the runner keeps
-for its budget, since this one includes forager's scoring. A project's
-section reads at most its newest 10,000 calls and a run at most 2,000;
-each says so when it stops there.
+**What it counts.** Labelled calls only, which since contracts 0.13 is
+every package's: the research runner, forager (its scoring for
+whoever asked), the coding agent, the writer (`kind:writing` per
+project, `kind:voice`), the reader (`kind:reading`; each gather run is
+one session, `reading/gather/<run>`), the dashboard's search and the
+n8n workflows (`service:orchestrator`: captures, the mail summary, the
+morning brief, the vault reindex). Calls from before a package
+labelled them don't count. The writer labels from 0.8.0 and the reader
+from 0.9.0 (both need forager 0.6.0 or later); a workflow labels once
+its update is applied on the server (below). A research project's
+total here can differ from the `spend_usd` the runner keeps for its
+budget, since this one includes forager's scoring. A project's section
+reads at most its newest 10,000 calls and a run at most 2,000; each
+says so when it stops there.
+
+**After a deploy that changes the workflows' labels**, apply them to
+the live workflows on the server, as for any workflow change
+([Ship a change to an existing n8n workflow](#ship-a-change-to-an-existing-n8n-workflow)):
+`--check`, then apply, for `capture.json`, `gmail_summary.json`,
+`morning_brief.json` and `vault_reindex.json`. Until then those calls
+go unlabelled and don't count here.
 
 **How it reads.** With the dashboard's `LITELLM_MASTER_KEY`, the key
 search already uses, through LiteLLM's `GET /spend/logs/v2` and

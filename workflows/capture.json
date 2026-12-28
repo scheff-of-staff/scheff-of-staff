@@ -45,6 +45,10 @@
             {
               "name": "Content-Type",
               "value": "application/json"
+            },
+            {
+              "name": "x-litellm-tags",
+              "value": "service:orchestrator,kind:capture,stage:classify"
             }
           ]
         },
@@ -91,6 +95,10 @@
             {
               "name": "Content-Type",
               "value": "application/json"
+            },
+            {
+              "name": "x-litellm-tags",
+              "value": "service:orchestrator,kind:capture,stage:infer-project"
             }
           ]
         },

@@ -84,6 +84,10 @@
             {
               "name": "Content-Type",
               "value": "application/json"
+            },
+            {
+              "name": "x-litellm-tags",
+              "value": "service:orchestrator,kind:brief,stage:generate"
             }
           ]
         },

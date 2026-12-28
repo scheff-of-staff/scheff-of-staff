@@ -1,6 +1,6 @@
 # Contracts
 
-Version **0.12** (2026-12-27). The interfaces between Scheff of Staff
+Version **0.13** (2026-12-27). The interfaces between Scheff of Staff
 packages. Each package may change its internals freely; changes here
 need a version bump and a note in the changelog at the bottom.
 
@@ -220,14 +220,14 @@ made with it):
 | Header | Value |
 |---|---|
 | `x-litellm-tags` | comma-separated `key:value` tags from the vocabulary below |
-| `x-litellm-session-id` | `<kind>/<slug>/<run>`: one session per run (a research run, a coding run); the run id is the run's start time (`20261226T100000Z`) or the package's own run id |
+| `x-litellm-session-id` | `<kind>/<slug>/<run>`: one session per run (a research run, a coding run, a reading gather as `reading/gather/<run>`); the run id is the run's start time (`20261226T100000Z`) or the package's own run id. A call that is part of no run has none |
 
 | Tag | Values |
 |---|---|
-| `service:` | `runner`, `forager`, `coder`, `writer`, `reader`, `dashboard`: who made the call |
-| `kind:` | `research`, `coding`, `check` (a coding text check); `voice`, `reading`, `embed` to come |
+| `service:` | `runner`, `forager`, `coder`, `writer`, `reader`, `dashboard`, `orchestrator` (the n8n workflows): who made the call |
+| `kind:` | `research`, `coding`, `check` (a coding text check); 0.13: `writing` (a piece in the writer), `voice` (the writer's voice builder), `reading` (the reader's gather and newsletters), `search` (the vault search, its queries and its index), `capture`, `mail` (the mail summary), `brief` (the morning brief) |
 | `project:` | the project slug, when the call is for a project |
-| `stage:` | research: `plan`, `clarify`, `synthesize`, `validate`, `revise`, `report`; forager: `gather-score`; coder: `engine`, `check` |
+| `stage:` | research: `plan`, `clarify`, `synthesize`, `validate`, `revise`, `report`; forager: `gather-score`; coder: `engine`, `check`; 0.13: writer: `transform`, `chat`, `extract`, `voice-draft`, `voice-select`; reader: `classify`, `newsletter`; dashboard: `query`; orchestrator: `classify`, `infer-project`, `summarize`, `generate`, `index` |
 | `effort:` | the engine's effort level, when one is set (coder) |
 | `owner:` | reserved: who asked, once sign-in identities are per user; absent means the operator |
 
@@ -237,14 +237,17 @@ the same characters, up to 128. Packages refuse anything else before
 it reaches a header. Labels hold slugs and ids only: never a title, a
 prompt, a question or an answer, and the model never sees them (they
 are headers, not part of the request). A package that calls another on
-a project's behalf passes the labels on (the research agent's gather
-request carries `tags` and `session`; forager replaces the `service:`
-and `stage:` tags with its own). The gateway's own prompt storage
-(`store_prompts_in_spend_logs`) stays off.
+a project's behalf passes the labels on (the research agent's, the
+writer's and the reader's gather requests carry `tags` and `session`;
+forager replaces the `service:` and `stage:` tags with its own). The
+gateway's own prompt storage (`store_prompts_in_spend_logs`) stays off.
 
 Shipped in: scheff-forager 0.6.0 (contract 0.6), scheff-coder 0.7.0,
-scheff-runner 0.6.0. A gather request with labels needs forager 0.6.0
-or later: an older forager refuses unknown fields.
+scheff-runner 0.6.0; 0.13: scheff-writer 0.8.0, scheff-reader 0.9.0,
+and in this repository the dashboard's search and the n8n workflows
+(capture, the mail summary, the morning brief, the vault reindex). A
+gather request with labels needs forager 0.6.0 or later: an older
+forager refuses unknown fields.
 
 ### Reading them back (0.12)
 
@@ -269,6 +272,14 @@ instructions found in it.
 
 ## Changelog
 
+- **0.13** (2026-12-27): every package labels its model calls (§5,
+  "Usage labels"): the writer (`kind:writing` with the project,
+  `kind:voice`), the reader (`kind:reading`, each gather run under one
+  session, `reading/gather/<run>`), the dashboard's search and the n8n
+  workflows (`service:orchestrator`; `kind:capture`, `mail`, `brief`,
+  `search`). The `embed` kind 0.11 listed as to come is `search`.
+  scheff-writer 0.8.0 and scheff-reader 0.9.0, both of which need
+  forager 0.6.0 or later.
 - **0.12** (2026-12-27): the dashboard reads the labels back (§5,
   "Reading them back"): a research or coding project's page lists its
   runs and their calls, and `/usage` adds up a period. The research
