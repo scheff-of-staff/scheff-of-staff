@@ -122,7 +122,10 @@ services:
       SCHEFF_N8N_RESEARCH_CREATE_TOKEN: ""
       SCHEFF_QDRANT_URL: "http://qdrant:6333"
       SCHEFF_LITELLM_BASE_URL: "http://litellm:4000"
-      LITELLM_MASTER_KEY: ${DEMO_MODEL_KEY}
+      # The dashboard's two gateway keys (search, usage). The stub has one
+      # key and takes it with the "sk-" the dashboard adds.
+      SPA_LITELLM_KEY: ${DEMO_MODEL_KEY}
+      SPA_USAGE_KEY: ${DEMO_MODEL_KEY}
       SCHEFF_WRITER_URL: http://127.0.0.1:8445
       SCHEFF_READER_URL: http://127.0.0.1:8446
       # The reading strip: the queue's picks, read-only, from the reader.

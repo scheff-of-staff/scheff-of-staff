@@ -274,6 +274,7 @@ starts (`make writer-up` and the like).
 | `LITELLM_MASTER_KEY` | First, `make pg-passwords ARGS=--check-litellm`. If it says *Stop*, LiteLLM keeps values encrypted with the master key: don't rotate it yet. A salt key has to take over first, and `LITELLM_SALT_KEY` joins the catalog with S2d ([secrets.md](secrets.md)). Afterwards, Open WebUI may still hold the old key in its saved settings (Admin → Settings → Connections); update it there if chat fails with an authentication error. | Recreates LiteLLM and everything that calls it. |
 | `OPENWEBUI_SECRET_KEY` | Signs everyone out of Open WebUI (it asks first). | |
 | `OPENWEBUI_LITELLM_KEY` | Registered with LiteLLM (the old one removed) before Open WebUI is recreated. | The deploy registers it too. |
+| `SPA_LITELLM_KEY`, `SPA_USAGE_KEY` | The same, before the dashboard is recreated: the search key keeps its embeddings-only limit, the usage key its spend-only limit and its view-only owner (`make litellm-keys` sets the role again). | The deploy registers them too. |
 | `N8N_*_WEBHOOK_TOKEN` | Nothing more; n8n and its callers read `secrets.env`. The exception is `N8N_RESEARCH_CREATE_WEBHOOK_TOKEN`: the Open WebUI *Start research* tool keeps its own copy in its **Token** valve, so update it there too ([research.md](research.md)). | Recreates n8n and the callers that are running. |
 | `N8N_ENCRYPTION_KEY` | **Never rotate.** n8n encrypts its stored credentials with it; a new key orphans every one. `secrets-set` and `secrets-generate` refuse to replace it. | |
 
@@ -1044,21 +1045,33 @@ the live workflows on the server, as for any workflow change
 `morning_brief.json` and `vault_reindex.json`. Until then those calls
 go unlabelled and don't count here.
 
-**How it reads.** With the dashboard's `LITELLM_MASTER_KEY`, the key
-search already uses, through LiteLLM's `GET /spend/logs/v2` and
-`GET /spend/tags`: reads only. The answers hold numbers, models and
-labels, never a prompt or a reply, because LiteLLM's prompt storage
-(`store_prompts_in_spend_logs`) stays off. A view-only key for the
-dashboard is planned.
+**How it reads.** With the dashboard's usage key (`SPA_USAGE_KEY`,
+alias `scheff-dashboard-usage` in the gateway), through LiteLLM's
+`GET /spend/logs/v2` and `GET /spend/tags`: reads only. The key may
+call those two routes and nothing else, and it belongs to a view-only
+admin user, which is what lets it read every call's spend. Search has
+a key of its own (`SPA_LITELLM_KEY`, embeddings only); the dashboard
+no longer holds the master key. The deploy generates both keys and
+registers them (`make litellm-keys`). The answers hold numbers, models
+and labels, never a prompt or a reply: `config/litellm/config.yaml`
+pins LiteLLM's prompt storage (`store_prompts_in_spend_logs`) off, so
+its admin UI can't turn it on.
+
+**How long it keeps.** The gateway deletes spend rows older than 400
+days once a day (`maximum_spend_logs_retention_period` in
+`config/litellm/config.yaml`), so *All time* means the last 400 days.
+Changing either gateway setting needs `make restart-litellm` after the
+deploy.
 
 **When the section shows a note:**
 
-- *The dashboard has no key for the gateway*: `LITELLM_MASTER_KEY` is
+- *The dashboard has no key for the gateway*: `SPA_USAGE_KEY` is
   missing from the dashboard's environment. `make secrets` shows
-  whether it is set; a deploy renders it.
+  whether it is set; a deploy generates and renders it.
 - *The gateway refused the dashboard's key (HTTP 401 or 403)*: the
-  dashboard has a different key from the gateway's, usually after a
-  rotation that didn't recreate the dashboard (see "Rotate a secret").
+  gateway doesn't know the key, usually because it wasn't registered
+  after a deploy or a rotation. `make litellm-keys` on the server
+  registers it (`ARGS=--dry-run` only reports).
 - *The gateway didn't answer*: LiteLLM is down, restarting or erroring.
   `make ps` and LiteLLM's log say which.
 - *No labelled calls yet* on a research project: its runs are from

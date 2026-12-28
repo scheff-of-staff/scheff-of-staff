@@ -98,6 +98,17 @@ model_list:
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
   database_url: os.environ/DATABASE_URL
+  # The spend log (one row per call) feeds the dashboard's usage pages:
+  # labels, model, tokens, cost, never the prompt or the answer. Set
+  # here, the admin UI can't turn prompt storage on (a setting this file
+  # sets belongs to the file); compose never passes the
+  # STORE_PROMPTS_IN_SPEND_LOGS variable either (docs/security.md,
+  # Logging). Needs make restart-litellm after a deploy that changes it.
+  store_prompts_in_spend_logs: false
+  # Rows older than this are deleted once a day, and the usage pages'
+  # totals ("All time" included) then cover this window only. At least
+  # a year (tests/config/test_gateway_settings.py).
+  maximum_spend_logs_retention_period: "400d"
 
 litellm_settings:
   drop_params: true

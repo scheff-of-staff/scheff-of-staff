@@ -568,9 +568,9 @@ func usageErrText(err error) string {
 	var se *usage.StatusError
 	switch {
 	case errors.Is(err, usage.ErrNoKey):
-		return "The dashboard has no key for the gateway, so it can't read usage: set LITELLM_MASTER_KEY for the dashboard (docs/operations.md, Usage and cost)."
+		return "The dashboard has no key for the gateway, so it can't read usage: the deploy generates SPA_USAGE_KEY for it, which replaced LITELLM_MASTER_KEY here (docs/operations.md, Usage and cost)."
 	case errors.As(err, &se) && (se.Code == http.StatusUnauthorized || se.Code == http.StatusForbidden):
-		return fmt.Sprintf("The gateway refused the dashboard's key (HTTP %d): the dashboard's LITELLM_MASTER_KEY should be the gateway's.", se.Code)
+		return fmt.Sprintf("The gateway refused the dashboard's key (HTTP %d): SPA_USAGE_KEY isn't registered with the gateway; make litellm-keys on the server registers it.", se.Code)
 	case errors.As(err, &se):
 		return fmt.Sprintf("The gateway didn't answer (HTTP %d). Try again in a minute; if it keeps failing, the gateway's log says why.", se.Code)
 	}

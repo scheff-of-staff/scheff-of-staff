@@ -62,11 +62,15 @@ func newServer(key string) http.Handler {
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("ok\n"))
 	})
+	// The key as is, or with LiteLLM's "sk-" in front: the dashboard
+	// adds it to its keys, as every real gateway key starts with it.
 	authed := func(h http.HandlerFunc) http.HandlerFunc {
 		want := []byte("Bearer " + key)
+		wantPrefixed := []byte("Bearer sk-" + key)
 		return func(w http.ResponseWriter, r *http.Request) {
 			got := []byte(r.Header.Get("Authorization"))
-			if key == "" || subtle.ConstantTimeCompare(got, want) != 1 {
+			ok := subtle.ConstantTimeCompare(got, want) | subtle.ConstantTimeCompare(got, wantPrefixed)
+			if key == "" || ok != 1 {
 				writeError(w, http.StatusUnauthorized, "missing or wrong bearer token")
 				return
 			}

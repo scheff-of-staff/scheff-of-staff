@@ -28,7 +28,7 @@ const searchLabels = "service:dashboard,kind:search,stage:query"
 // config.yaml.
 func (c *Client) Embed(ctx context.Context, model string, inputs []string) ([][]float32, error) {
 	if c.APIKey == "" {
-		return nil, errors.New("LITELLM_MASTER_KEY not configured")
+		return nil, errors.New("SPA_LITELLM_KEY not configured")
 	}
 	if model == "" {
 		return nil, errors.New("embed model is empty")

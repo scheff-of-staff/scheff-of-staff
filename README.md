@@ -88,9 +88,12 @@ model, tokens, cost and duration. A research
 or coding project's page has a **Usage** section: its runs, newest
 first, each opening in place to its calls. *Projects → Usage and cost*
 adds up the last 7 days, 30 days or all time by project, service, kind,
-stage, effort and day. The dashboard reads the log with the gateway key
-it already has, and the log holds no prompts or replies. Nothing to set
-up.
+stage, effort and day. The dashboard reads the log with a gateway key
+of its own that can only read spend, and the log holds no prompts or
+replies (the gateway's config pins that off). It keeps 400 days. Nothing
+to set up: the deploy generates and registers the key, and after the
+deploy that brings these settings, `make restart-litellm` once on the
+server.
 
 - What it counts and what its notes mean: [docs/operations.md, "Usage and cost"](docs/operations.md#usage-and-cost)
 - The labels: [docs/contracts.md, §5](docs/contracts.md#usage-labels-011)
@@ -340,7 +343,7 @@ on purpose.
 | `make litellm-env-login [ARGS=off\|on\|status]` | **[server]** LiteLLM's shared `admin` sign-in: `off` once you have your own admin account (refused otherwise), `on` if you're locked out, `status` (default; lists the admin accounts it counts). Stored in LiteLLM's database for this install |
 | `make coder-spike [ARGS=--model … --engine …]` | **[server]** C0 for the coding agent ([design](docs/coding-agent.md)): two budget-capped LiteLLM keys, the engine headless in a throwaway container, a metadata-only report. Spends a few cents |
 | `make litellm-credentials [NAME=openai\|anthropic]` | **[server]** Set a model-provider key in LiteLLM's credentials (`openai`, `anthropic`), which the models name: hidden prompt, or a pipe with `NAME=`; created, or updated (a rotation); never shown |
-| `make litellm-keys` | **[server]** Register the services' own LiteLLM keys (Open WebUI's) from `secrets.env`; the deploy and `secrets-set` do this too (`ARGS=--dry-run` only reports) |
+| `make litellm-keys` | **[server]** Register the services' own LiteLLM keys (Open WebUI's, the dashboard's search and usage keys) from `secrets.env`; the deploy and `secrets-set` do this too (`ARGS=--dry-run` only reports) |
 | `make pg-passwords` | **[server]** After rotating Postgres passwords: set each role's password to its value in `secrets.env` (`ARGS=--dry-run`, `ARGS=--check-litellm`); `secrets-generate` offers it; see [operations](docs/operations.md#rotate-a-secret) |
 | `make demo` | Start the one-command demo on `127.0.0.1` (first run sets up and seeds; [demo/README.md](demo/README.md)) |
 | `make demo-check` | Smoke-test the running demo |

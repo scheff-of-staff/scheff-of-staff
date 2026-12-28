@@ -12,7 +12,7 @@ import (
 // Client posts requests to LiteLLM.
 type Client struct {
 	BaseURL    string // e.g. http://litellm:4000
-	APIKey     string // value of LITELLM_MASTER_KEY
+	APIKey     string // the dashboard's search key (SPA_LITELLM_KEY, with "sk-"): embeddings only
 	Model      string // default model alias
 	HTTPClient *http.Client
 }
