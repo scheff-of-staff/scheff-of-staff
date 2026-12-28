@@ -74,6 +74,7 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
   `ansible/retired-vault.yml` (gitignored) as an offline copy.
 - The model-provider keys live only in LiteLLM's database, as credentials the models name (S2d): not in the store, `.env`, `secrets.env` or any container's environment, and Open WebUI never sees them. They're set with a hidden prompt (`make litellm-credentials`) or the admin UI. What LiteLLM stores is encrypted with `LITELLM_SALT_KEY`, a store secret marked `rotate = "never"`, so it can't be replaced by accident.
 - Open WebUI talks to LiteLLM with its own ordinary key (`OPENWEBUI_LITELLM_KEY`, alias `scheff-open-webui`), not the master key, so the chat app can't create or delete keys or users. The deploy registers it (`scripts/litellm_keys.py`); a rotation replaces the old key under the same alias.
+- The dashboard has two keys of its own, not the master key. Its search key (`SPA_LITELLM_KEY`, alias `scheff-dashboard-search`) may call only `/embeddings`. Its usage key (`SPA_USAGE_KEY`, alias `scheff-dashboard-usage`) may call only `/spend/logs/v2` and `/spend/tags`, and belongs to a view-only admin user (`proxy_admin_viewer`), whom LiteLLM refuses every model call and every write. The route limits are the key's own `allowed_routes`, which LiteLLM checks on every request, whatever the role. The deploy registers both the same way.
 - LiteLLM's admin UI (S2d) is a new admin surface. It's published on
   `127.0.0.1:8448` only and on the tailnet by Tailscale Serve (never
   Funnel), with its own login: user `admin` (a setting) and
@@ -126,7 +127,8 @@ Security assumptions, posture, and known limits for the MVP. Update whenever the
 ### Logging
 - No prompt or response content in logs.
 - Metadata only: timestamp, provider, model alias, request count, token estimate, status. See [CONTRIBUTING.md](../CONTRIBUTING.md), "Logging".
-- The gateway's spend log is the per-call usage record (model, tokens, cost, duration). Packages label each call with tags and a session id ([contracts.md](contracts.md), "Usage labels"): slugs and ids only, never a title, a prompt, a question or an answer; the values are limited to a character set a header carries cleanly. The gateway's own prompt storage (`store_prompts_in_spend_logs`) stays off; turning it on would put prompt and response content in the database.
+- The gateway's spend log is the per-call usage record (model, tokens, cost, duration). Packages label each call with tags and a session id ([contracts.md](contracts.md), "Usage labels"): slugs and ids only, never a title, a prompt, a question or an answer; the values are limited to a character set a header carries cleanly. The gateway's own prompt storage stays off: `config/litellm/config.yaml` sets `store_prompts_in_spend_logs: false`, which also stops the admin UI turning it on (a setting the config file sets can't be changed there), and compose never passes the `STORE_PROMPTS_IN_SPEND_LOGS` variable. `tests/config/test_gateway_settings.py` keeps it that way; turning it on would put prompt and response content in the database.
+- Spend rows are kept 400 days (`maximum_spend_logs_retention_period`), then deleted by the gateway's daily cleanup; the test keeps the window at a year or more.
 
 ### Writer (scheff-writer)
 
@@ -250,13 +252,16 @@ A research or coding project's *Usage* section and `/usage` show what
 the model calls cost, from the gateway's spend log
 ([operations](operations.md#usage-and-cost)).
 
-- **Reads only, with a key the dashboard already held.** The dashboard
-  calls LiteLLM's `GET /spend/logs/v2` and `GET /spend/tags` with
-  `LITELLM_MASTER_KEY`, which it has for search. It never writes to the
-  gateway. The master key could do more than read; a view-only key for
-  the dashboard is a follow-up (see *Known gaps*).
+- **Reads only, with a key that can only read.** The dashboard calls
+  LiteLLM's `GET /spend/logs/v2` and `GET /spend/tags` with its usage
+  key (`SPA_USAGE_KEY`). LiteLLM refuses that key every other route
+  (its `allowed_routes`), and its owner's view-only role
+  (`proxy_admin_viewer`) refuses model calls and writes besides. The
+  role is also what lets it read every call's spend, not only its own.
+  Search embeds queries with a second key (`SPA_LITELLM_KEY`) that may
+  call only `/embeddings`. The dashboard no longer holds the master key.
 - **No content.** The spend log holds numbers, models and labels. It
-  holds no prompts or replies while `store_prompts_in_spend_logs` stays
+  holds no prompts or replies: `store_prompts_in_spend_logs` is pinned
   off (see *Logging*), and the pages show only those fields.
 - **Behind the sign-in**, like every dashboard page. The usage pages
   send the coding page's content policy (scripts from the dashboard
@@ -581,10 +586,13 @@ Tailscale Serve.
   not yet attributed to a run in the service's status (C3). Transcript
   retention is not pruned yet (C3).
 
-- **Usage pages read with the master key.** The dashboard reads the
-  spend log with `LITELLM_MASTER_KEY`, which it already held for
-  search; a key allowed only to read spend is a follow-up. A config
-  test that keeps `store_prompts_in_spend_logs` off is a follow-up too.
+- **Usage pages read with the master key (closed).** The dashboard
+  read the spend log with `LITELLM_MASTER_KEY`. It now has a usage key
+  that can only read spend and a search key that can only embed (see
+  *Dashboard usage pages*), and a config test keeps
+  `store_prompts_in_spend_logs` off. n8n, the writer, the reader, the
+  forager and the research runner still call models with the master
+  key; keys of their own are the LiteLLM keys plan's next step.
 
 - **Article source-ingest SSRF (closed, P2d).** URL sources are fetched
   only by forager, which refuses non-public addresses. The n8n

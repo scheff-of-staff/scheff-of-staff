@@ -3,18 +3,31 @@
 the server, from the scheff-of-staff folder, after a deploy that
 rendered a new key into secrets.env.
 
-Open WebUI used to talk to LiteLLM with the master key, which can
-create and delete keys and users. It now has its own ordinary key
-(OPENWEBUI_LITELLM_KEY; compose adds LiteLLM's required "sk-" prefix).
-The value is generated into the secrets store like any secret; this
-makes LiteLLM accept it:
+Open WebUI and the dashboard used to talk to LiteLLM with the master
+key, which can create and delete keys and users. Each now has keys of
+its own, held to what it does (the values without LiteLLM's "sk-",
+which compose or the dashboard adds):
+
+  - OPENWEBUI_LITELLM_KEY: Open WebUI's chat key, an ordinary key;
+  - SPA_LITELLM_KEY: the dashboard's search key, embeddings only;
+  - SPA_USAGE_KEY: the dashboard's usage key, the spend log and the
+    tag totals only. Its owner is a view-only admin user
+    (proxy_admin_viewer): LiteLLM shows that role every call's spend
+    and refuses it every model call and every write.
+
+The values are generated into the secrets store like any secret; this
+makes LiteLLM accept them:
 
   - look the key up by its hash (/key/info): registered already, done;
-  - otherwise delete the service's previous key by alias (a rotation)
-    and register this one under that alias (/key/generate).
+  - otherwise set up its owner if it has one (/user/new, or /user/update
+    when the user exists), delete the service's previous key by alias
+    (a rotation) and register this one under that alias (/key/generate).
+
+A dashboard key that secrets.env doesn't hold yet is skipped with a
+note (the next deploy generates it); Open WebUI's must be there.
 
 It runs inside the litellm container, where the master key already is.
-The key travels on stdin, never on a command line, and only the alias
+The keys travel on stdin, never on a command line, and only the alias
 and the outcome are printed.
 
   make litellm-keys                  register what's missing
@@ -36,7 +49,24 @@ COMPOSE = stack_env.COMPOSE
 parse_env = stack_env.parse_env
 
 # (LiteLLM key alias, variable holding the value without "sk-")
-MANAGED = [("scheff-open-webui", "OPENWEBUI_LITELLM_KEY")]
+MANAGED = [
+    ("scheff-open-webui", "OPENWEBUI_LITELLM_KEY"),
+    ("scheff-dashboard-search", "SPA_LITELLM_KEY"),
+    ("scheff-dashboard-usage", "SPA_USAGE_KEY"),
+]
+# Added after the first deploys: skipped with a note until secrets.env
+# holds them, so registering Open WebUI's key never waits on them.
+LATER = {"SPA_LITELLM_KEY", "SPA_USAGE_KEY"}
+# What each key may do beyond an ordinary key: the only routes it may
+# call (exact paths; LiteLLM refuses the rest) and the user that owns
+# it, whose role LiteLLM applies to the key.
+RIGHTS = {
+    "scheff-dashboard-search": {"allowed_routes": ["/embeddings", "/v1/embeddings"]},
+    "scheff-dashboard-usage": {
+        "allowed_routes": ["/spend/logs/v2", "/spend/tags"],
+        "user": {"user_id": "scheff-dashboard-usage", "user_role": "proxy_admin_viewer"},
+    },
+}
 VALUE_RE = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
 
 
@@ -48,6 +78,8 @@ def managed_keys(env: dict[str, str]) -> list[tuple[str, str]]:
     keys = []
     for alias, var in MANAGED:
         value = env.get(var, "")
+        if not value and var in LATER:
+            continue
         if value.startswith("sk-"):
             raise Refused(f"{var} should be the bare value; compose adds the sk- prefix")
         if not VALUE_RE.match(value):
@@ -56,18 +88,39 @@ def managed_keys(env: dict[str, str]) -> list[tuple[str, str]]:
     return keys
 
 
+def not_yet_set(env: dict[str, str]) -> list[tuple[str, str]]:
+    """The (alias, variable) of each later key secrets.env doesn't hold yet."""
+    return [(alias, var) for alias, var in MANAGED if var in LATER and not env.get(var, "")]
+
+
 def program(keys: list[tuple[str, str]], dry_run: bool) -> str:
-    """The Python run inside the litellm container (stdlib only)."""
-    entries = [[alias, key, hashlib.sha256(key.encode()).hexdigest()] for alias, key in keys]
+    """The Python run inside the litellm container (stdlib only). The
+    keys go in as a JSON string the program decodes, since JSON's true,
+    false and null aren't Python."""
+    entries = [{"alias": alias, "key": key, "digest": hashlib.sha256(key.encode()).hexdigest(),
+                "routes": RIGHTS.get(alias, {}).get("allowed_routes", []),
+                "user": RIGHTS.get(alias, {}).get("user")} for alias, key in keys]
     register = "" if dry_run else '''
+    user = k["user"]
+    if user:
+        st = call("POST", "/user/new", dict(user, auto_create_key=False))
+        if st != 200:
+            st = call("POST", "/user/update", user)
+        if st != 200:
+            report(alias, "error", "setting up its user answered " + str(st))
+            continue
     call("POST", "/key/delete", {"key_aliases": [alias]})
-    st = call("POST", "/key/generate", {"key": key, "key_alias": alias,
-                                        "metadata": {"managed_by": "make litellm-keys"}})
+    body = {"key": key, "key_alias": alias, "metadata": {"managed_by": "make litellm-keys"}}
+    if k["routes"]:
+        body["allowed_routes"] = k["routes"]
+    if user:
+        body["user_id"] = user["user_id"]
+    st = call("POST", "/key/generate", body)
     report(alias, "registered" if st == 200 else "error", "" if st == 200 else str(st))
 '''
     return f'''import json, os, urllib.error, urllib.request
 MASTER = os.environ.get("LITELLM_MASTER_KEY", "")
-KEYS = {json.dumps(entries)}
+KEYS = json.loads({json.dumps(json.dumps(entries))})
 
 def call(method, path, body=None):
     req = urllib.request.Request("http://127.0.0.1:4000" + path, method=method,
@@ -84,7 +137,8 @@ def call(method, path, body=None):
 def report(alias, status, detail=""):
     print(json.dumps({{"alias": alias, "status": status, "detail": detail}}))
 
-for alias, key, digest in KEYS:
+for k in KEYS:
+    alias, key, digest = k["alias"], k["key"], k["digest"]
     if not MASTER:
         report(alias, "error", "no LITELLM_MASTER_KEY in the litellm container")
         continue
@@ -108,6 +162,8 @@ def docker_run(cmd: list[str], stdin: str = "") -> str:
 
 def register(env: dict[str, str], run=docker_run, dry_run: bool = False) -> int:
     keys = managed_keys(env)
+    for alias, var in not_yet_set(env):
+        print(f"– {alias}: skipped ({var} isn't in secrets.env yet; the next deploy generates it)")
     out = run(COMPOSE + ["exec", "-T", "litellm", "python3", "-"], stdin=program(keys, dry_run))
     failed = False
     for line in out.splitlines():

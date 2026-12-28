@@ -332,8 +332,8 @@
     - scheff_layout_start_stack
     - scheff_layout_coder_config is changed
 
-# Register the services' own LiteLLM keys (today Open WebUI's), which the
-# vault generates. Idempotent: a key LiteLLM already knows is left alone;
+# Register the services' own LiteLLM keys (Open WebUI's, and the
+# dashboard's search and usage keys), which the secrets store generates. Idempotent: a key LiteLLM already knows is left alone;
 # a new value (first deploy, a rotation) replaces the old one under the
 # same alias. Retries while LiteLLM is still starting. Prints aliases
 # and outcomes only, never a key.

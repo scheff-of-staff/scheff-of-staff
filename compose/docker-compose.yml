@@ -369,9 +369,14 @@ services:
       # Vector store URL (RAG Layer 1). Internal docker DNS; no auth.
       SCHEFF_QDRANT_URL: "http://qdrant:6333"
       # LiteLLM on the same docker network: the SPA embeds semantic-
-      # search queries (read-only on the vault).
+      # search queries (read-only on the vault) and reads the spend log
+      # for the usage pages, each with a key of its own, passed bare (the
+      # SPA adds "sk-"); make litellm-keys registers both. The search key
+      # may only embed; the usage key may only read the spend log and the
+      # tag totals, as a view-only user. Never the master key.
       SCHEFF_LITELLM_BASE_URL: "http://litellm:4000"
-      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      SPA_LITELLM_KEY: ${SPA_LITELLM_KEY}
+      SPA_USAGE_KEY: ${SPA_USAGE_KEY}
       # Base URL of scheff-writer (the writing surface since P2d). Project
       # pages link to it, old /article URLs redirect to it, and the nav
       # gets a "Writer ↗" link. Empty hides the links.

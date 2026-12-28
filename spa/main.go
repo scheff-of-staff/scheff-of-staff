@@ -100,7 +100,7 @@ func main() {
 	projectRenameTok := os.Getenv("SCHEFF_N8N_PROJECT_RENAME_TOKEN")
 	vaultReindexTok := os.Getenv("SCHEFF_N8N_VAULT_REINDEX_TOKEN")
 	litellmBase := envOr("SCHEFF_LITELLM_BASE_URL", "http://litellm:4000")
-	litellmKey := os.Getenv("LITELLM_MASTER_KEY")
+	searchKey, usageKey := gatewayKeys(os.Getenv)
 	embedModel := envOr("SCHEFF_EMBED_MODEL", "openai-embed")
 	qdrantURL := envOr("SCHEFF_QDRANT_URL", "http://qdrant:6333")
 	openWebUIURL = envOr("SCHEFF_OPENWEBUI_URL", "")
@@ -132,8 +132,11 @@ func main() {
 	if vaultReindexTok == "" {
 		log.Print("warn: SCHEFF_N8N_VAULT_REINDEX_TOKEN not set; on-demand vault re-index button will fail")
 	}
-	if litellmKey == "" {
-		log.Print("warn: LITELLM_MASTER_KEY not set; semantic search and the usage pages will fail")
+	if searchKey == "" {
+		log.Print("warn: SPA_LITELLM_KEY not set; semantic search will fail")
+	}
+	if usageKey == "" {
+		log.Print("warn: SPA_USAGE_KEY not set; the usage pages will say the dashboard has no key")
 	}
 	if readerURL == "" {
 		log.Print("warn: SCHEFF_READER_URL not set; /reading returns 404")
@@ -143,9 +146,11 @@ func main() {
 	}
 
 	app := newApp(vaultPath, n8nBase, captureTok, briefTok, resolveTok, updateTok, projectUpdateTok,
-		projectRenameTok, vaultReindexTok, litellmBase, litellmKey, embedModel, qdrantURL)
+		projectRenameTok, vaultReindexTok, litellmBase, searchKey, embedModel, qdrantURL)
 	// Set after construction rather than growing newApp's positional
-	// parameter list further.
+	// parameter list further. The usage pages read the spend log with
+	// their own key, not the search key newApp was given.
+	app.usage = usage.New(litellmBase, usageKey)
 	app.forwarder.ResearchCreateToken = os.Getenv("SCHEFF_N8N_RESEARCH_CREATE_TOKEN")
 	if app.forwarder.ResearchCreateToken == "" {
 		log.Print("warn: SCHEFF_N8N_RESEARCH_CREATE_TOKEN not set; New research is off (the Projects page says so)")
