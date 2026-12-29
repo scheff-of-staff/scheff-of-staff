@@ -75,7 +75,10 @@ App are set to and asks GitHub whether the App's key works. A new key
 is made on GitHub and pasted there once you're signed in: the service
 uses it only after GitHub says it is the App's, keeps it sealed out of
 the sandbox's reach, and records each change (scheff-coder 0.8.0); the
-server's secrets store stays the other way in.
+server's secrets store stays the other way in. Signed in, the page can
+also have GitHub make the maker App itself (scheff-coder 0.9.0): GitHub
+shows it on its own page, sends you back, and hands its key straight to
+the service; you install it on GitHub and the page asks GitHub again.
 
 - Design and security model: [docs/coding-agent.md](docs/coding-agent.md)
 - Setting it up: [docs/operations.md, "Coding agent"](docs/operations.md#coding-agent)

@@ -364,6 +364,11 @@ services:
       # the page says the service isn't answering.
       SCHEFF_CODER_URL: "http://scheff-coder:8080"
       CODER_DASHBOARD_TOKEN: ${CODER_DASHBOARD_TOKEN:-}
+      # The dashboard's own https address, as Serve publishes it: GitHub
+      # sends the browser back there after making the maker App on the
+      # Coding setup page (scheff-coder 0.9.0). Never taken from a
+      # request. Unset turns making the App there off.
+      SCHEFF_DASHBOARD_URL: ${SCHEFF_DASHBOARD_URL:-}
       # The allowlisted repositories, for the new-task form's picker.
       SCHEFF_CODER_REPOS: ${CODER_REPOS:-}
       # Vector store URL (RAG Layer 1). Internal docker DNS; no auth.
@@ -686,7 +691,7 @@ services:
   # reaches LiteLLM, the service and the proxy, nothing else in the
   # stack and nothing outside. No container here has the Docker socket.
   scheff-coder:
-    image: ghcr.io/scheff-of-staff/scheff-coder:${CODER_IMAGE_TAG:-0.8.0}
+    image: ghcr.io/scheff-of-staff/scheff-coder:${CODER_IMAGE_TAG:-0.9.0}
     container_name: scheff-coder
     profiles: ["coding"]
     restart: unless-stopped
@@ -725,13 +730,15 @@ services:
       CODER_MAKER_APP_ID: ${CODER_MAKER_APP_ID:-}
       CODER_MAKER_INSTALLATION_ID: ${CODER_MAKER_INSTALLATION_ID:-}
       CODER_MAKER_APP_KEY: ${CODER_MAKER_APP_KEY:-}
-      # A maker key pasted on the dashboard's Coding setup page (0.8.0)
-      # is proven with GitHub, then sealed with this (the store) on
-      # /data, which the sandbox never mounts; it wins over the key
-      # above. Unset: the page takes no keys.
+      # A maker key pasted on the dashboard's Coding setup page (0.8.0),
+      # or the key GitHub hands over with a maker App made there (0.9.0),
+      # is sealed with this (the store) on /data, which the sandbox never
+      # mounts; it wins over the App and key above. Unset: the page takes
+      # no keys and makes no App.
       CODER_MAKER_KEY_SEAL: ${CODER_MAKER_KEY_SEAL:-}
       # repos.json: the repositories the service created, the allowlist's
-      # second source; maker.json, the pasted key, and its audit log.
+      # second source; maker.json, the key (and the App) set from the
+      # dashboard, and its audit log.
       CODER_DATA: /data
       CODER_WORK: /work
       HOME: /tmp
@@ -767,7 +774,7 @@ services:
     mem_limit: 256m
 
   scheff-coder-sandbox:
-    image: ghcr.io/scheff-of-staff/scheff-coder-sandbox:${CODER_IMAGE_TAG:-0.8.0}
+    image: ghcr.io/scheff-of-staff/scheff-coder-sandbox:${CODER_IMAGE_TAG:-0.9.0}
     container_name: scheff-coder-sandbox
     profiles: ["coding"]
     restart: unless-stopped
@@ -821,7 +828,7 @@ services:
     mem_limit: 4g
 
   scheff-coder-egress:
-    image: ghcr.io/scheff-of-staff/scheff-coder-egress:${CODER_IMAGE_TAG:-0.8.0}
+    image: ghcr.io/scheff-of-staff/scheff-coder-egress:${CODER_IMAGE_TAG:-0.9.0}
     container_name: scheff-coder-egress
     profiles: ["coding"]
     restart: unless-stopped

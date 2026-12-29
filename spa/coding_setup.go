@@ -40,8 +40,9 @@ type setupView struct {
 	ServiceErr string
 	Maker      *setupMaker
 	MakerErr   string
-	Older      bool      // a service older than 0.5.0: no maker status
-	Key        *setupKey // a service that takes keys (0.8.0); nil before
+	Older      bool       // a service older than 0.5.0: no maker status
+	Key        *setupKey  // a service that takes keys (0.8.0); nil before
+	AppResult  *appResult // GitHub's return, when it went wrong (coding_setup_app.go)
 }
 
 // setupService is the service's healthz as the page draws it.
@@ -99,6 +100,46 @@ type setupMaker struct {
 	KeySet                       bool
 	KeySource                    string // dashboard | deploy | "" (0.8.0)
 	Created                      int
+
+	// From 0.9.0: where the App in use came from, and for one made here
+	// (only) its slug, its pages on GitHub (kept only when they are
+	// GitHub's) and who made it, when. The install page goes once the
+	// service has found the installation.
+	AppSource   string // dashboard | deploy | ""
+	Installed   bool
+	Slug        string
+	SettingsURL string
+	InstallURL  string
+	Made        string // "Here, <when>, by <login>."
+	// Make offers Create the maker App…; MakeOff says why it isn't, for
+	// a service that can make one (coding_setup_app.go).
+	Make    bool
+	MakeOff string
+	Done    *makerDone // what just happened to the App
+}
+
+// MadeHere says the App in use was made on this page.
+func (m *setupMaker) MadeHere() bool { return m.AppSource == "dashboard" }
+
+// Replaces names the App a new one would replace: an App made here by
+// its slug, which only such an App has.
+func (m *setupMaker) Replaces() string {
+	if m.Slug != "" {
+		return m.Slug
+	}
+	return "App " + m.AppID
+}
+
+// madeLine is who made the App here, and when.
+func madeLine(m *coder.MakerStatus) string {
+	s := "Here"
+	if when := whenLabel(m.AppCreatedAt); when != "" {
+		s += ", " + when
+	}
+	if m.AppCreatedBy != "" {
+		s += ", by " + m.AppCreatedBy
+	}
+	return s + "."
 }
 
 func setupViewOf(h *coder.Health, herr error, m *coder.MakerStatus, merr error) setupView {
@@ -119,14 +160,24 @@ func setupViewOf(h *coder.Health, herr error, m *coder.MakerStatus, merr error) 
 		}
 	default:
 		v.Maker = &setupMaker{On: m.On, Off: sentence(m.Off), AppID: m.AppID, InstallationID: m.InstallationID, Owner: m.Owner,
-			KeySet: m.Key == "set", KeySource: m.KeySource, Created: m.Created}
+			KeySet: m.Key == "set", KeySource: m.KeySource, Created: m.Created,
+			AppSource: m.AppSource, Installed: m.Installed}
+		if m.AppSource == "dashboard" {
+			v.Maker.Slug, v.Maker.Made = m.AppSlug, madeLine(m)
+			v.Maker.SettingsURL, v.Maker.InstallURL = githubLink(m.SettingsURL), githubLink(m.InstallURL)
+		}
 	}
 	return v
 }
 
-// handleCodingSetup is GET /coding/setup.
+// handleCodingSetup is GET /coding/setup. Coming back from GitHub with a
+// new App (?made=app), the maker card says so, and what comes next.
 func (a *app) handleCodingSetup(w http.ResponseWriter, r *http.Request) {
-	a.writeSetupPage(w, a.setupPage(r))
+	v := a.setupPage(r)
+	if r.URL.Query().Get("made") == "app" && v.Maker != nil && v.Maker.MadeHere() {
+		v.Maker.Done = madeDone(v.Maker)
+	}
+	a.writeSetupPage(w, v)
 }
 
 // setupPage reads the service for the page: the two readings run at
@@ -153,14 +204,22 @@ func (a *app) setupPage(r *http.Request) setupView {
 	if v.Maker != nil {
 		login, signedIn := signin.Operator(r)
 		v.Key = setupKeyOf(m, login, signedIn)
+		v.Maker.Make, v.Maker.MakeOff = a.canMakeApp(m, login, signedIn)
 	}
 	return v
 }
 
 func (a *app) writeSetupPage(w http.ResponseWriter, v setupView) {
-	w.Header().Set("Content-Security-Policy", codingCSP)
+	a.writeSetupPageStatus(w, v, http.StatusOK)
+}
+
+// writeSetupPageStatus draws the page with status: the setup page may
+// post one form to GitHub, and no other page may (setupCSP).
+func (a *app) writeSetupPageStatus(w http.ResponseWriter, v setupView, status int) {
+	w.Header().Set("Content-Security-Policy", setupCSP)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
 	if err := a.templates.ExecuteTemplate(w, "coding_setup.html", v); err != nil {
 		log.Printf("execute coding_setup.html: %v", err)
 	}
@@ -176,6 +235,9 @@ type makerCheckView struct {
 	Notes    []string
 	Held     []string // GitHub's word on the other keys the service holds
 	Checked  string
+	// Install is an App made here that isn't installed yet: GitHub's
+	// install page, and the owner it is to be installed on.
+	Install, InstallOn string
 }
 
 type makerAppView struct{ Name, Slug, Owner, URL, SettingsURL, Permissions string }
@@ -239,6 +301,12 @@ func makerCheckFailedView(f *coder.MakerCheckFailed) makerCheckView {
 		Held: heldWords(f.Held)}
 	if f.App != nil {
 		v.Headline = "GitHub knows the App, but not the installation."
+	}
+	if v.Install = githubLink(f.InstallURL); v.Install != "" {
+		v.InstallOn = "GitHub"
+		if f.App != nil && f.App.Owner != "" {
+			v.InstallOn = f.App.Owner
+		}
 	}
 	return v
 }

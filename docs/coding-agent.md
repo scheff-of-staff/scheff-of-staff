@@ -83,7 +83,7 @@ Two containers, one compose profile (`coding`):
 |---|---|---|
 | Runs | queue, vault writes, GitHub, LiteLLM key minting | the coding engine and the repository's tests |
 | Networks | the stack network (vault volume, LiteLLM); an internal network to the sandbox; the host's egress for GitHub's API | the internal network only (sandbox, service, LiteLLM, egress proxy) |
-| Holds | `CODER_GITHUB_APP_KEY` and, from C7, `CODER_MAKER_APP_KEY` (from the secrets store) or a maker key pasted on the dashboard (sealed on its own `/data` with `CODER_MAKER_KEY_SEAL`, scheff-coder 0.8.0), a LiteLLM key that may create keys, the dashboard token | the current run's LiteLLM virtual key, passed in at start; nothing else |
+| Holds | `CODER_GITHUB_APP_KEY` and, from C7, `CODER_MAKER_APP_KEY` (from the secrets store) or a maker key set from the dashboard, pasted (scheff-coder 0.8.0) or handed over by GitHub with a maker App made there (0.9.0), sealed on its own `/data` with `CODER_MAKER_KEY_SEAL`; a LiteLLM key that may create keys, the dashboard token | the current run's LiteLLM virtual key, passed in at start; nothing else |
 | Writes | `04_Projects/<slug>.md` front matter and `## Log`; `04_Projects/<slug>/coding/` | its own `/work` (wiped per run) and `/data` (transcripts, 14 days) |
 | User | uid 1000, like every vault writer | an unprivileged user; read-only root filesystem; no capabilities |
 
@@ -874,11 +874,14 @@ they are (contents and pull requests).
 
 - Created like the coding App (`make coder-maker-app ORG=…`, the
   manifest flow), private to the organisation and installed only on
-  it. Permissions: *Administration* write, *Contents* write,
-  *Metadata* read.
+  it, or from scheff-coder 0.9.0 by the same flow on the coding setup
+  page ([Making the maker App here](#making-the-maker-app-here)).
+  Permissions: *Administration* write, *Contents* write, *Metadata*
+  read.
 - The key is `CODER_MAKER_APP_KEY` in the secrets store, read by the
-  service at start, or one pasted on the coding setup page ([The maker
-  key](#the-maker-key), scheff-coder 0.8.0), which wins over it. Only
+  service at start, or one set from the coding setup page, pasted
+  ([The maker key](#the-maker-key), scheff-coder 0.8.0) or handed over
+  by GitHub with an App made there (0.9.0), which wins over it. Only
   `POST /projects` signs with it. Each step mints an hour-long token
   with only the permission it needs (the API takes a subset), never
   stored or logged.
@@ -912,7 +915,8 @@ GitHub who it is and where it is installed; the answer names what is
 off and links the App's settings page, where keys are made and revoked.
 A note that names a page on GitHub to put something right shows it as
 a link, and so does *New project* when a step stops; nothing else in
-the service's words becomes a link.
+the service's words becomes a link. With no maker App yet, the page
+can have GitHub make one (scheff-coder 0.9.0, below).
 
 ### The maker key
 
@@ -961,6 +965,64 @@ fingerprints, never the key); the last ten show on the page. The
 pasted text is never logged, stored by the dashboard, or sent back to
 the page. A changed seal, or a key stored for another App id, sets the
 pasted key aside: the deploy's is used and the page says why.
+
+### Making the maker App here
+
+From scheff-coder 0.9.0 the signed-in operator makes the maker App
+itself on the coding setup page, by GitHub's App manifest flow, the one
+`make coder-maker-app` runs from the controller. The key goes from
+GitHub to the service and never through the dashboard.
+
+1. *Create the maker App…* (or *Create a new maker App…* when one is in
+   use) asks the service for the maker's manifest (`POST
+   /maker/app/manifest`), with the address GitHub is to send the
+   browser back to: `SCHEFF_DASHBOARD_URL` (the dashboard's https
+   address on the tailnet, which the deploy sets) and
+   `/coding/setup/maker-app/created`, never taken from a request. The
+   dashboard checks the manifest before anything goes to GitHub: for an
+   organisation, back to that address, private, no webhook, no events,
+   nothing it doesn't know (a setup page, user sign-in), and the three
+   permissions above and no more. It sends GitHub the manifest it
+   checked, written out again, not the text it was given.
+2. The page shows what GitHub will be asked to make (the name, which
+   can be changed there, the organisation, the permissions, the return
+   address) and a form that posts the manifest to GitHub's new-App
+   page on that organisation, with a state: 32 random bytes, also held
+   in a cookie only this site gets back (`__Host-`, `HttpOnly`,
+   `Secure`, `SameSite=Lax`, 15 minutes). The setup page's policy lets
+   one form post to `https://github.com`; no other page may.
+3. On GitHub's page the operator presses *Create GitHub App*. GitHub
+   makes it and sends the browser back with a one-time code (good for
+   an hour) and the state.
+4. The dashboard gives the code to the service only when the browser
+   is signed in and holds that start's state; the cookie is cleared
+   whatever happens, so a code is tried once. The service trades it
+   (`POST /maker/app`, which calls GitHub's `POST
+   /app-manifests/{code}/conversions`) for the App and its key; the
+   other secrets in GitHub's answer aren't read. An App GitHub made on
+   another account, or the coding App, is refused and named, to be
+   deleted on GitHub. The service seals the key as a pasted one is, and uses both
+   at once. The browser lands on the setup page; the code never reaches
+   a page or a log.
+5. The App is installed on GitHub, on **all repositories** of the
+   organisation (a new project's repository doesn't exist yet, so a
+   selection can't hold it). The page links GitHub's install page;
+   coming back to the page, or *Check on GitHub*, has the service find
+   the installation (`POST /maker/check`) and record it, and new
+   projects are on.
+
+An App made here replaces the one in use at once; the deploy's App and
+key stay configured. *Go back to the deploy's App* on the key card sets
+the App made here aside (`DELETE /maker/key`) and the deploy's is used
+again; without one, *Stop using the App made here* leaves no maker App,
+and new projects are off until one is made again. Either way the App
+stays on GitHub until it is deleted on its settings page, which the
+page links. The service audits each step (`app-created`,
+`app-refused`, `installed`, `remove`, with who and the App's slug,
+never the key or the code), and making an App counts toward the same
+ten requests an hour as key changes; asking for the manifest doesn't.
+GitHub learns the dashboard's tailnet address through the manifest's
+return address, as it does for any App.
 
 ## Text check
 
@@ -1055,7 +1117,9 @@ files) weakens every later run if it is wrong. So:
 | `GET /maker` | dashboard token | what is set for new projects: the maker App's id and installation id, the owner, the key marked `set`, how many repositories the service made; never the key (C7, scheff-coder 0.5.0). From 0.8.0 also `key_writes` (`on` or `off: why`), where the key in use came from (`dashboard`, `deploy`), its fingerprint, when and by whom a pasted one was set, the deploy's and a replaced key's fingerprints, why a stored key was set aside, and the last ten changes |
 | `POST /maker/check` | dashboard token | signs in as the maker App and asks GitHub who it is (`GET /app`) and where it is installed; the App with its settings page, the installation, and notes on what is off (another owner, a missing permission, selected repositories only); 502 with GitHub's words when it refuses the key (C7). From 0.8.0, `held`: GitHub's word on the other keys the service holds; a replaced key GitHub refuses is deleted |
 | `POST /maker/key` `{"pem","dry_run"\|"confirm"}` | dashboard token only, with `X-Coder-Operator` | a pasted maker key: proven with GitHub, then (with `confirm`, its fingerprint) sealed and in use at once; 400 not a key, 403 the service's token, 409 not confirmed or already in use, 422 GitHub refused it, 429 ten an hour, 502 GitHub didn't answer, 503 key writes off ([The maker key](#the-maker-key), scheff-coder 0.8.0) |
-| `DELETE /maker/key` `{"confirm"}` | dashboard token only, with `X-Coder-Operator` | back to the deploy's key: the pasted key, whose fingerprint `confirm` is, is deleted (0.8.0) |
+| `DELETE /maker/key` `{"confirm"}` | dashboard token only, with `X-Coder-Operator` | back to the deploy's key: the pasted key, whose fingerprint `confirm` is, is deleted (0.8.0); from 0.9.0 also sets an App made on the dashboard aside, back to the deploy's App |
+| `POST /maker/app/manifest` `{"redirect_url"}` | dashboard token only, with `X-Coder-Operator` | the maker's manifest for GitHub's new-App form on the new-project owner; nothing changes ([Making the maker App here](#making-the-maker-app-here), scheff-coder 0.9.0) |
+| `POST /maker/app` `{"code"}` | dashboard token only, with `X-Coder-Operator` | the code GitHub sent back, traded for the App and its key, both in use at once; 422 with the App to delete when it isn't one the service uses; 400 / 403 / 409 / 429 / 502 / 503 with the reason (0.9.0). `GET /maker` then says where the App came from (`app_source`), its slug, who made it and when, its settings page, and its install page until the installation is found |
 | `GET /questions` | dashboard token | threads waiting on a question, in the runner's shape, for the Questions page; the answer is `POST /reply` (C3) |
 | `GET /housekeeper` | dashboard token | retention state and last prune (C3) |
 | `GET /healthz` | none | version, running slug, queue depth, sandbox reachable |
@@ -1108,6 +1172,12 @@ state transition.
   reach; each change is audited (who, when, fingerprints) and the
   requests are limited to ten an hour ([The maker
   key](#the-maker-key)).
+- **A maker App made on the dashboard (0.9.0)** comes from a manifest
+  the dashboard checked and wrote out again, to a return address from
+  its settings, and GitHub's code is used only for the start this
+  browser holds the state of, once. The key goes from GitHub to the
+  service; an App the service won't use is named, to be deleted on
+  GitHub ([Making the maker App here](#making-the-maker-app-here)).
 - **Who writes to a thread (C3).** Only the operator: through the
   dashboard's token, and from C4 by email that passes the channels
   rules. The operator's messages are instructions. The agent's earlier

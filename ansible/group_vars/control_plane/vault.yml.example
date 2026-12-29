@@ -128,8 +128,9 @@ vault_coder_github_app_key: ""
 # The maker App's key (New project, scheff-coder 0.5.0): `make
 # coder-maker-app ORG=…` stores it; empty keeps new projects off.
 vault_coder_maker_app_key: ""
-# Seals a maker key pasted on the Coding setup page (scheff-coder 0.8.0);
-# the deploy generates it in the store. Never rotated on its own.
+# Seals a maker key pasted on the Coding setup page (scheff-coder 0.8.0)
+# and the key of a maker App made there (0.9.0); the deploy generates it
+# in the store. Never rotated on its own.
 vault_coder_maker_key_seal: "change-me"
 
 # ─── LLM provider keys (OpenAI and Anthropic live in LiteLLM since S2d) ─

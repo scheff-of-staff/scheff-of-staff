@@ -172,6 +172,15 @@ func main() {
 	} else {
 		log.Print("warn: CODER_DASHBOARD_TOKEN not set; coding tasks show as plain projects and New coding task is off")
 	}
+	// The dashboard's own address, for GitHub to send the browser back to
+	// once it has made the maker App. The deploy sets it.
+	if raw := os.Getenv("SCHEFF_DASHBOARD_URL"); raw == "" {
+		log.Print("warn: SCHEFF_DASHBOARD_URL not set; making the maker App on the Coding setup page is off")
+	} else if base, err := dashboardBase(raw); err != nil {
+		log.Printf("warn: %v; making the maker App on the Coding setup page is off", err)
+	} else {
+		app.dashboardURL = base
+	}
 	// The reading strip asks scheff-reader for the queue's picks with
 	// the picks token, which reads that one list and opens nothing else.
 	if tok := os.Getenv("READER_PICKS_TOKEN"); tok != "" {
@@ -261,6 +270,11 @@ type app struct {
 	usage *usage.Client
 	// clock is the time the usage pages go by; nil is time.Now.
 	clock func() time.Time
+	// dashboardURL is the dashboard's own https address, without a
+	// trailing slash, from SCHEFF_DASHBOARD_URL: where GitHub sends the
+	// browser back after making the maker App (coding_setup_app.go).
+	// Empty turns that off; the address is never taken from a request.
+	dashboardURL string
 }
 
 // coderRepos reads SCHEFF_CODER_REPOS: owner/name, comma-separated.

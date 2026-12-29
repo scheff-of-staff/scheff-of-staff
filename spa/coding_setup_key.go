@@ -61,7 +61,16 @@ type setupKey struct {
 	Problem     string // why a stored key was set aside, as a sentence
 	History     []keyLine
 	Done        *keyDone // what a change just did
+	// From 0.9.0: the App can be made on the setup page (Apps), and the
+	// App in use may be one made there, whose key came from GitHub with
+	// it. Going back from it (Back) is to the deploy's App, if there is
+	// one; nil for a key pasted for the deploy's App.
+	Apps bool
+	Back *keyBack
 }
+
+// keyBack is going back from an App made here, in words.
+type keyBack struct{ Title, Note, Button string }
 
 // keyLine is one change in the key's history: words, with fingerprints
 // set apart.
@@ -76,8 +85,9 @@ type keyPart struct {
 	Mono bool
 }
 
-// keyDone is what Use this key or Go back just did.
-type keyDone struct{ Headline, Message string }
+// keyDone is what Use this key or Go back just did; Link is a page on
+// GitHub that comes next, as LinkText.
+type keyDone struct{ Headline, Message, Link, LinkText string }
 
 // setupKeyOf is the key card from GET /maker, for whoever the sign-in
 // let in; nil for a service older than 0.8.0, which keeps no keys.
@@ -86,10 +96,17 @@ func setupKeyOf(m *coder.MakerStatus, login string, signedIn bool) *setupKey {
 		return nil
 	}
 	k := &setupKey{Source: m.KeySource, Fingerprint: m.Fingerprint, Previous: m.PreviousFingerprint, Problem: sentence(m.KeyProblem),
-		History: keyHistory(m.History)}
+		History: keyHistory(m.History), Apps: m.AppWrites != ""}
+	noApp := k.Apps && m.AppID == ""
+	if m.AppSource == "dashboard" {
+		k.Back = backFrom(m)
+	}
 	switch m.KeySource {
 	case "dashboard":
 		k.InUse = "Pasted here"
+		if m.AppSource == "dashboard" && keyFromGitHub(m) {
+			k.InUse = "From GitHub, when the App was made here"
+		}
 		if when := whenLabel(m.KeySetAt); when != "" {
 			k.InUse += ", " + when
 		}
@@ -102,10 +119,15 @@ func setupKeyOf(m *coder.MakerStatus, login string, signedIn bool) *setupKey {
 		k.InUse = "The deploy's, from the server's secrets store."
 	default:
 		k.InUse = "None: new projects wait for a key, pasted here or set in the secrets store."
+		if noApp {
+			k.InUse = "None: there's no maker App yet."
+		}
 	}
 	switch {
 	case m.KeyWrites != "on":
 		k.WritesOff = "Pasting a key here is off: " + fullStop(strings.TrimPrefix(m.KeyWrites, "off: "))
+	case noApp:
+		k.WritesOff = "There's no maker App yet to set a key for: make it above, and its key comes with it."
 	case !signedIn:
 		k.WritesOff = "Pasting a key here needs the dashboard's sign-in, and it is off (SCHEFF_SIGN_IN=off): anyone who reached the page could change the key."
 	case !coder.ValidOperator(login):
@@ -114,6 +136,26 @@ func setupKeyOf(m *coder.MakerStatus, login string, signedIn bool) *setupKey {
 		k.Writes = true
 	}
 	return k
+}
+
+// keyFromGitHub says whether the key in use is the one GitHub made with
+// the App made here, as the changes record it: the newest change with
+// its fingerprint made the App, rather than pasting the key.
+func keyFromGitHub(m *coder.MakerStatus) bool {
+	for _, e := range m.History {
+		if e.Fingerprint != m.Fingerprint {
+			continue
+		}
+		switch e.Action {
+		case "app-created":
+			return true
+		case "replace":
+			return false
+		}
+	}
+	// The changes kept may not reach back that far: the App and its key
+	// were set at once.
+	return m.KeySetAt != "" && m.KeySetAt == m.AppCreatedAt
 }
 
 // fullStop ends s with a full stop unless it ends a sentence already.
@@ -139,19 +181,40 @@ func keyHistory(entries []coder.MakerKeyEntry) []keyLine {
 	for _, e := range entries {
 		t := func(s string) keyPart { return keyPart{Text: s} }
 		fp := func(s string) keyPart { return keyPart{Text: shortPrint(s), Mono: true} }
+		app := keyPart{Text: e.Slug, Mono: true}
+		if e.Slug == "" {
+			app.Text = e.App
+		}
 		var parts []keyPart
 		switch e.Action {
+		case "app-created":
+			parts = []keyPart{t("Made the maker App "), app, t(" with the key "), fp(e.Fingerprint)}
+			if e.Reason != "" {
+				parts = append(parts, t("; "+e.Reason))
+			}
+		case "installed":
+			parts = []keyPart{t("Found the App "), app, t(" installed")}
+			if e.Reason != "" {
+				parts[2] = t(" " + e.Reason)
+			}
+		case "app-refused":
+			parts = []keyPart{t("Refused: " + fullStop(e.Reason))}
+		case "remove":
+			switch {
+			case e.Slug != "" && e.Fingerprint != "":
+				parts = []keyPart{t("Stopped using the App "), app, t(" made here; back to the deploy's App and its key "), fp(e.Fingerprint)}
+			case e.Slug != "":
+				parts = []keyPart{t("Stopped using the App "), app, t(" made here; no maker App is in use")}
+			case e.Fingerprint == "":
+				parts = []keyPart{t("Removed "), fp(e.Previous), t("; the deploy has no key, so none is in use")}
+			default:
+				parts = []keyPart{t("Went back to the deploy's key "), fp(e.Fingerprint)}
+			}
 		case "replace":
 			if e.Previous == "" {
 				parts = []keyPart{t("Set "), fp(e.Fingerprint), t("; the App had no key")}
 			} else {
 				parts = []keyPart{t("Replaced "), fp(e.Previous), t(" with "), fp(e.Fingerprint)}
-			}
-		case "remove":
-			if e.Fingerprint == "" {
-				parts = []keyPart{t("Removed "), fp(e.Previous), t("; the deploy has no key, so none is in use")}
-			} else {
-				parts = []keyPart{t("Went back to the deploy's key "), fp(e.Fingerprint)}
 			}
 		case "refused":
 			parts = []keyPart{t("Refused "), fp(e.Fingerprint), t(": " + fullStop(e.Reason))}
@@ -193,13 +256,20 @@ func heldWords(held []coder.MakerHeld) []string {
 // keyOperator is who the sign-in let in, when that login can say who
 // changed the key; otherwise the refusal is written and ok is false.
 func keyOperator(w http.ResponseWriter, r *http.Request) (string, bool) {
+	return signedInAs(w, r, keySignInOff, sentence(coder.ErrOperator.Error()))
+}
+
+// signedInAs is who the sign-in let in, when that login can say who
+// made a change; otherwise off (no sign-in) or bad (a login that can't
+// travel) is written and ok is false.
+func signedInAs(w http.ResponseWriter, r *http.Request, off, bad string) (string, bool) {
 	login, ok := signin.Operator(r)
 	if !ok {
-		writeFragmentError(w, keySignInOff)
+		writeFragmentError(w, off)
 		return "", false
 	}
 	if !coder.ValidOperator(login) {
-		writeFragmentError(w, sentence(coder.ErrOperator.Error()))
+		writeFragmentError(w, bad)
 		return "", false
 	}
 	return login, true
@@ -345,10 +415,17 @@ func (a *app) handleMakerKeyRemove(w http.ResponseWriter, r *http.Request) {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), keyWait)
 		defer cancel()
+		// Which App is in use says what going back leaves: read before.
+		before, _ := a.coder.Maker(ctx)
 		res, err := a.coder.RemoveMakerKey(ctx, by, confirm)
 		if err != nil {
 			log.Printf("coding: maker key: going back refused (%s)", keyRefusalLog(err))
 			writeFragmentError(w, keyErrText(err))
+			return
+		}
+		if before != nil && before.AppSource == "dashboard" {
+			log.Printf("coding: maker app: the App made here set aside")
+			a.writeKeyDone(w, r, appBackDone(before, res))
 			return
 		}
 		log.Printf("coding: maker key: back to the deploy's")
@@ -404,6 +481,12 @@ func (a *app) keyBackCheck(w http.ResponseWriter, r *http.Request) {
 		if held[i].Role == "deploy" {
 			deploy = &held[i]
 		}
+	}
+	if m.AppSource == "dashboard" {
+		v := appBackView(m, deploy, why)
+		log.Printf("coding: maker app: asked about the deploy's App (%s)", v.Class)
+		a.writeFragmentTemplate(w, "maker-key-back", v, "setup-result")
+		return
 	}
 	v := keyBackView{Class: "warn", Button: "Go back anyway", Confirm: m.Fingerprint}
 	switch {

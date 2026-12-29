@@ -36,12 +36,15 @@ var ErrNoKeyRoutes = errors.New("the coding service takes no keys (older than 0.
 
 // MakerKeyEntry is one line of the key's history: replace, remove,
 // refused (GitHub turned a pasted key down) or previous-revoked (GitHub
-// refuses a replaced key, and the service let go of it).
+// refuses a replaced key, and the service let go of it); from 0.9.0 also
+// app-created, app-refused and installed, for an App made on the
+// dashboard, which Slug names.
 type MakerKeyEntry struct {
 	At          string `json:"at"`
 	Action      string `json:"action"`
 	By          string `json:"by"`
 	App         string `json:"app"`
+	Slug        string `json:"slug"`
 	Fingerprint string `json:"fingerprint"` // the key the change is about, or the one now in use
 	Previous    string `json:"previous"`    // the one it replaced
 	OK          bool   `json:"ok"`
@@ -64,10 +67,13 @@ type MakerKeyResult struct {
 // with its status: 400 not a key, 403 not the dashboard's token, 409
 // not confirmed or nothing to do, 422 GitHub refused the key, 429 too
 // many tries, 500 not kept, 502 GitHub didn't answer, 503 key changes
-// off.
+// off. Stray is an App GitHub made from the manifest that the service
+// won't use, named with its settings page to delete it there
+// (makerapp.go).
 type KeyRefused struct {
 	Status int
 	Reason string
+	Stray  *MakerApp
 }
 
 func (e *KeyRefused) Error() string { return e.Reason }
