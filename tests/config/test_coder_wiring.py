@@ -157,11 +157,13 @@ def test_the_images_are_the_loop(repo_root: pathlib.Path, coding: dict[str, dict
     tracking (service, kind, project, stage, effort; one session per
     run), which the dashboard's usage view will read; the maker key from
     the Coding setup page (POST and DELETE /maker/key, the key's
-    fingerprint and history on GET /maker) needs 0.8.0."""
+    fingerprint and history on GET /maker) needs 0.8.0; making the maker
+    App itself there (POST /maker/app/manifest and /maker/app, where the
+    App came from on GET /maker) needs 0.9.0."""
     for name, svc in coding.items():
-        assert svc["image"].endswith(":${CODER_IMAGE_TAG:-0.8.0}"), name
+        assert svc["image"].endswith(":${CODER_IMAGE_TAG:-0.9.0}"), name
     env = (repo_root / "ansible/roles/scheff_layout/templates/env.j2").read_text()
-    assert "CODER_IMAGE_TAG={{ scheff_coder_image_tag | default('0.8.0') }}" in env
+    assert "CODER_IMAGE_TAG={{ scheff_coder_image_tag | default('0.9.0') }}" in env
 
 
 def test_the_model_aliases_exist(repo_root: pathlib.Path) -> None:
