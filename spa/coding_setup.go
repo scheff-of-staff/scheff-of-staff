@@ -6,11 +6,10 @@ package main
 // projects go to, whether its key is set, never the key. Check on GitHub
 // has the service sign in as the App and asks GitHub who it is and where
 // it is installed; the answer names what is off and links the App's
-// settings page, where keys are made and revoked. Nothing on this page
-// changes anything: a new key reaches the server through its secrets
-// store. The dashboard has no sign-in of its own yet, so a page that
-// took a key would hand that power to anyone on the tailnet with the
-// address; the write path waits for one (docs/security.md).
+// settings page, where keys are made and revoked. With scheff-coder
+// 0.8.0 the signed-in operator can also replace the key here, or go
+// back to the deploy's (coding_setup_key.go); with sign-in off the page
+// only reads and asks.
 
 import (
 	"context"
@@ -24,6 +23,7 @@ import (
 	"time"
 
 	"github.com/scheff-of-staff/scheff-of-staff/spa/coder"
+	"github.com/scheff-of-staff/scheff-of-staff/spa/signin"
 )
 
 const (
@@ -40,7 +40,8 @@ type setupView struct {
 	ServiceErr string
 	Maker      *setupMaker
 	MakerErr   string
-	Older      bool // a service older than 0.5.0: no maker status
+	Older      bool      // a service older than 0.5.0: no maker status
+	Key        *setupKey // a service that takes keys (0.8.0); nil before
 }
 
 // setupService is the service's healthz as the page draws it.
@@ -96,6 +97,7 @@ type setupMaker struct {
 	Off                          string
 	AppID, InstallationID, Owner string
 	KeySet                       bool
+	KeySource                    string // dashboard | deploy | "" (0.8.0)
 	Created                      int
 }
 
@@ -117,33 +119,45 @@ func setupViewOf(h *coder.Health, herr error, m *coder.MakerStatus, merr error) 
 		}
 	default:
 		v.Maker = &setupMaker{On: m.On, Off: sentence(m.Off), AppID: m.AppID, InstallationID: m.InstallationID, Owner: m.Owner,
-			KeySet: m.Key == "set", Created: m.Created}
+			KeySet: m.Key == "set", KeySource: m.KeySource, Created: m.Created}
 	}
 	return v
 }
 
-// handleCodingSetup is GET /coding/setup. The two readings run at once
-// and the page says what each came back with.
+// handleCodingSetup is GET /coding/setup.
 func (a *app) handleCodingSetup(w http.ResponseWriter, r *http.Request) {
-	var v setupView
+	a.writeSetupPage(w, a.setupPage(r))
+}
+
+// setupPage reads the service for the page: the two readings run at
+// once and the page says what each came back with. The key card goes by
+// who the sign-in let in.
+func (a *app) setupPage(r *http.Request) setupView {
 	if a.coder == nil {
-		v.Off = codingOffNote
-	} else {
-		ctx, cancel := context.WithTimeout(r.Context(), setupTimeout)
-		defer cancel()
-		var (
-			wg   sync.WaitGroup
-			h    *coder.Health
-			m    *coder.MakerStatus
-			herr error
-			merr error
-		)
-		wg.Add(2)
-		go func() { defer wg.Done(); h, herr = a.coder.Health(ctx) }()
-		go func() { defer wg.Done(); m, merr = a.coder.Maker(ctx) }()
-		wg.Wait()
-		v = setupViewOf(h, herr, m, merr)
+		return setupView{Off: codingOffNote}
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), setupTimeout)
+	defer cancel()
+	var (
+		wg   sync.WaitGroup
+		h    *coder.Health
+		m    *coder.MakerStatus
+		herr error
+		merr error
+	)
+	wg.Add(2)
+	go func() { defer wg.Done(); h, herr = a.coder.Health(ctx) }()
+	go func() { defer wg.Done(); m, merr = a.coder.Maker(ctx) }()
+	wg.Wait()
+	v := setupViewOf(h, herr, m, merr)
+	if v.Maker != nil {
+		login, signedIn := signin.Operator(r)
+		v.Key = setupKeyOf(m, login, signedIn)
+	}
+	return v
+}
+
+func (a *app) writeSetupPage(w http.ResponseWriter, v setupView) {
 	w.Header().Set("Content-Security-Policy", codingCSP)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -160,6 +174,7 @@ type makerCheckView struct {
 	App      *makerAppView
 	Inst     *makerInstView
 	Notes    []string
+	Held     []string // GitHub's word on the other keys the service holds
 	Checked  string
 }
 
@@ -200,7 +215,7 @@ func makerAppViewOf(app *coder.MakerApp) *makerAppView {
 
 func makerCheckViewOf(res *coder.MakerCheck) makerCheckView {
 	v := makerCheckView{Class: "ok", Headline: "GitHub agrees: the key works and the App is installed where new projects go.",
-		App: makerAppViewOf(res.App), Notes: res.Notes, Checked: whenLabel(res.CheckedAt)}
+		App: makerAppViewOf(res.App), Notes: res.Notes, Held: heldWords(res.Held), Checked: whenLabel(res.CheckedAt)}
 	if i := res.Installation; i != nil {
 		sel := "all of its repositories"
 		if i.RepositorySelection != "all" {
@@ -220,7 +235,8 @@ func makerCheckViewOf(res *coder.MakerCheck) makerCheckView {
 }
 
 func makerCheckFailedView(f *coder.MakerCheckFailed) makerCheckView {
-	v := makerCheckView{Class: "bad", Headline: "GitHub didn't accept the key.", Message: sentence(f.Reason), App: makerAppViewOf(f.App)}
+	v := makerCheckView{Class: "bad", Headline: "GitHub didn't accept the key.", Message: sentence(f.Reason), App: makerAppViewOf(f.App),
+		Held: heldWords(f.Held)}
 	if f.App != nil {
 		v.Headline = "GitHub knows the App, but not the installation."
 	}

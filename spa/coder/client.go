@@ -133,6 +133,12 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 // send makes one request with hc (the client's own, or one with a
 // longer timeout) and returns the status and the body, up to 1 MiB.
 func (c *Client) send(ctx context.Context, hc *http.Client, method, path string, body any) (int, []byte, error) {
+	return c.sendAs(ctx, hc, method, path, body, "")
+}
+
+// sendAs is send naming the signed-in operator, for a change that must
+// say who made it (makerkey.go); empty names nobody.
+func (c *Client) sendAs(ctx context.Context, hc *http.Client, method, path string, body any, operator string) (int, []byte, error) {
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -146,6 +152,9 @@ func (c *Client) send(ctx context.Context, hc *http.Client, method, path string,
 		return 0, nil, err
 	}
 	req.Header.Set("X-Coder-Token", c.Token)
+	if operator != "" {
+		req.Header.Set(OperatorHeader, operator)
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

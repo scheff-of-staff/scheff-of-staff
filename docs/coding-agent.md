@@ -83,7 +83,7 @@ Two containers, one compose profile (`coding`):
 |---|---|---|
 | Runs | queue, vault writes, GitHub, LiteLLM key minting | the coding engine and the repository's tests |
 | Networks | the stack network (vault volume, LiteLLM); an internal network to the sandbox; the host's egress for GitHub's API | the internal network only (sandbox, service, LiteLLM, egress proxy) |
-| Holds | `CODER_GITHUB_APP_KEY` and, from C7, `CODER_MAKER_APP_KEY` (from the secrets store), a LiteLLM key that may create keys, the dashboard token | the current run's LiteLLM virtual key, passed in at start; nothing else |
+| Holds | `CODER_GITHUB_APP_KEY` and, from C7, `CODER_MAKER_APP_KEY` (from the secrets store) or a maker key pasted on the dashboard (sealed on its own `/data` with `CODER_MAKER_KEY_SEAL`, scheff-coder 0.8.0), a LiteLLM key that may create keys, the dashboard token | the current run's LiteLLM virtual key, passed in at start; nothing else |
 | Writes | `04_Projects/<slug>.md` front matter and `## Log`; `04_Projects/<slug>/coding/` | its own `/work` (wiped per run) and `/data` (transcripts, 14 days) |
 | User | uid 1000, like every vault writer | an unprivileged user; read-only root filesystem; no capabilities |
 
@@ -877,9 +877,11 @@ they are (contents and pull requests).
   it. Permissions: *Administration* write, *Contents* write,
   *Metadata* read.
 - The key is `CODER_MAKER_APP_KEY` in the secrets store, read by the
-  service at start and used by `POST /projects` alone. Each step mints
-  an hour-long token with only the permission it needs (the API takes
-  a subset), never stored or logged.
+  service at start, or one pasted on the coding setup page ([The maker
+  key](#the-maker-key), scheff-coder 0.8.0), which wins over it. Only
+  `POST /projects` signs with it. Each step mints an hour-long token
+  with only the permission it needs (the API takes a subset), never
+  stored or logged.
 - The code calls four GitHub routes with it: read a repository, create
   one, write a file, protect a branch. A test runs *Create* against a
   fake GitHub that fails on any other method or path, so a change that
@@ -911,15 +913,54 @@ off and links the App's settings page, where keys are made and revoked.
 A note that names a page on GitHub to put something right shows it as
 a link, and so does *New project* when a step stops; nothing else in
 the service's words becomes a link.
-The page takes no key: the dashboard has no sign-in of its own yet, so
-a form for one would hand that power to anyone on the tailnet with the
-address. A new key reaches the server through its secrets store
-(`make secrets-set NAME=CODER_MAKER_APP_KEY`, PEM or base64), which
-restarts the service with it; the page is where the operator sees that
-it worked. The write path (a pasted key, accepted once GitHub confirms
-it belongs to the configured App, sealed on the service's own volume)
-is written up in the private decision notes and waits for the
-dashboard's sign-in.
+
+### The maker key
+
+From scheff-coder 0.8.0 the signed-in operator replaces the maker App's
+key on the coding setup page; the secrets store stays the other way in
+(`make secrets-set NAME=CODER_MAKER_APP_KEY`, PEM or base64, which
+restarts the service with it).
+
+1. On the App's settings page on GitHub (*Check on GitHub* links it),
+   *Generate a private key*: GitHub downloads a `.pem` file. GitHub
+   keeps up to 25 keys an App and lets the last one go only after a
+   new one exists, so the old key keeps working until it is deleted
+   there.
+2. The operator pastes the file's text (masked on screen) and presses
+   *Check this key*. The dashboard sends it to the service with its
+   token and the operator's tailnet login (`POST /maker/key` with
+   `dry_run`); the service signs a JWT with the key and calls
+   GitHub's `GET /app`. A key GitHub refuses (401), or one it takes
+   for another App, is refused and audited. The answer shows the App
+   GitHub named and the key's fingerprint, the SHA-256 GitHub lists
+   beside each key on the App's page.
+3. *Use this key* sends the text again with that fingerprint
+   (`confirm`). The service proves it once more, seals it (AES-256-GCM
+   under a key derived from `CODER_MAKER_KEY_SEAL`, bound to the App id
+   and the fingerprint) in `maker.json` on its own data folder, which
+   the sandbox never mounts, and signs with it at once: no restart. The
+   cards are drawn again from the service's new state.
+4. The operator deletes the old key on GitHub's page, then *Check on
+   GitHub*: the service asks GitHub about each key it still holds (the
+   replaced one, and the deploy's while a pasted one is in use) and
+   lets go of a replaced key GitHub refuses. That is how the page
+   confirms the revocation.
+
+*Go back to the deploy's key* asks GitHub about that key first, then
+deletes the pasted one from the service (`DELETE /maker/key` with the
+fingerprint in use). Without a deploy key the App is left with none and
+new projects wait for one.
+
+What guards it: only the dashboard's token may change the key, and the
+dashboard sends a change only for the operator its sign-in let in
+(`X-Coder-Operator`), so with `SCHEFF_SIGN_IN=off` the page shows the
+key but takes none. Cross-site requests are refused. The service takes
+ten key requests an hour, refused ones included, and appends one audit
+line per change (`maker-audit.jsonl`: when, what, who, the
+fingerprints, never the key); the last ten show on the page. The
+pasted text is never logged, stored by the dashboard, or sent back to
+the page. A changed seal, or a key stored for another App id, sets the
+pasted key aside: the deploy's is used and the page says why.
 
 ## Text check
 
@@ -1011,8 +1052,10 @@ files) weakens every later run if it is wrong. So:
 | `GET /repos` | dashboard token | the allowlist from both sources, for the dashboard's forms (C7) |
 | `POST /projects` | dashboard token | a new private repository from the New project form ([New project](#new-project-c7)) (C7) |
 | `POST /validate` `{"kind","text","model"?}` | dashboard token | a brief, a guide or a prompt file read for intent toward the agent: the rules, then the model on a key of its own; the verdict and the findings ([Text check](#text-check)) |
-| `GET /maker` | dashboard token | what is set for new projects: the maker App's id and installation id, the owner, the key marked `set`, how many repositories the service made; never the key (C7, scheff-coder 0.5.0) |
-| `POST /maker/check` | dashboard token | signs in as the maker App and asks GitHub who it is (`GET /app`) and where it is installed; the App with its settings page, the installation, and notes on what is off (another owner, a missing permission, selected repositories only); 502 with GitHub's words when it refuses the key (C7) |
+| `GET /maker` | dashboard token | what is set for new projects: the maker App's id and installation id, the owner, the key marked `set`, how many repositories the service made; never the key (C7, scheff-coder 0.5.0). From 0.8.0 also `key_writes` (`on` or `off: why`), where the key in use came from (`dashboard`, `deploy`), its fingerprint, when and by whom a pasted one was set, the deploy's and a replaced key's fingerprints, why a stored key was set aside, and the last ten changes |
+| `POST /maker/check` | dashboard token | signs in as the maker App and asks GitHub who it is (`GET /app`) and where it is installed; the App with its settings page, the installation, and notes on what is off (another owner, a missing permission, selected repositories only); 502 with GitHub's words when it refuses the key (C7). From 0.8.0, `held`: GitHub's word on the other keys the service holds; a replaced key GitHub refuses is deleted |
+| `POST /maker/key` `{"pem","dry_run"\|"confirm"}` | dashboard token only, with `X-Coder-Operator` | a pasted maker key: proven with GitHub, then (with `confirm`, its fingerprint) sealed and in use at once; 400 not a key, 403 the service's token, 409 not confirmed or already in use, 422 GitHub refused it, 429 ten an hour, 502 GitHub didn't answer, 503 key writes off ([The maker key](#the-maker-key), scheff-coder 0.8.0) |
+| `DELETE /maker/key` `{"confirm"}` | dashboard token only, with `X-Coder-Operator` | back to the deploy's key: the pasted key, whose fingerprint `confirm` is, is deleted (0.8.0) |
 | `GET /questions` | dashboard token | threads waiting on a question, in the runner's shape, for the Questions page; the answer is `POST /reply` (C3) |
 | `GET /housekeeper` | dashboard token | retention state and last prune (C3) |
 | `GET /healthz` | none | version, running slug, queue depth, sandbox reachable |
@@ -1058,6 +1101,13 @@ state transition.
   one organisation. It stays in the service, is used by one route,
   mints per-step tokens with the least permission, and the code's
   GitHub calls with it are pinned by a test. Runs never use it.
+- **A maker key from the dashboard (0.8.0)** is taken only with the
+  dashboard's token and a signed-in operator, only once GitHub says it
+  is the configured App's, and with the fingerprint the check showed.
+  It is sealed on the service's own volume, out of the sandbox's
+  reach; each change is audited (who, when, fingerprints) and the
+  requests are limited to ten an hour ([The maker
+  key](#the-maker-key)).
 - **Who writes to a thread (C3).** Only the operator: through the
   dashboard's token, and from C4 by email that passes the channels
   rules. The operator's messages are instructions. The agent's earlier
@@ -1321,7 +1371,7 @@ What this settles for C1:
 | 19 | New projects | **From the coding page, as private repositories on one owner** (the operator's coding organisation; more owners later), with a `CLAUDE.md` from a persona form; on the allowlist at once through the service's own list. |
 | 20 | Creating repositories | **A second App, the maker,** with *Administration* (GitHub has no create-only permission), used by one route; the coding App keeps contents and pull requests only (was: `make coder-repo` on the controller, which stays for existing repositories). |
 | 21 | Checking a brief or a guide | **Advice, not a gate, and only about intent toward the agent.** Rules in the service (hidden characters, encoded blocks, instructions to the agent, a secret beside a way out, guard rails off) and the small model reading the text as data on a key of its own; a *Check* button beside the box, the answer under it. The operator still proposes, creates or approves; whether the project is a good idea is never the check's question ([Text check](#text-check), 2026-12-20). |
-| 22 | The maker key from the dashboard | **Status and a check, no key editor, until the dashboard has a sign-in.** The setup page shows the ids, the owner and whether the key is set, and asks GitHub whether the key works and where the App is installed; keys are made and revoked on GitHub's App page and reach the server through the secrets store, which restarts the service. A form that took a key would be open to anyone on the tailnet with the address (2026-12-20). |
+| 22 | The maker key from the dashboard | **Pasted on the coding setup page, behind the dashboard's sign-in (2026-12-27).** Accepted only once GitHub says it is the configured App's and the operator confirms its fingerprint; sealed on the service's own volume; in use at once; revoked on GitHub's App page, with *Check on GitHub* confirming it took; one audit line per change, ten requests an hour ([The maker key](#the-maker-key)). Was (2026-12-20): status and a check only, until the dashboard had a sign-in, because a form would have been open to anyone on the tailnet with the address. |
 
 Open for review:
 - **How strong an email is** ([Email](#email-c4)): enough to start a

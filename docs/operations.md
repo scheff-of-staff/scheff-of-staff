@@ -734,8 +734,13 @@ a missing permission, *selected repositories* instead of all. From
 scheff-coder 0.6.1 it also says when the coding App couldn't run a new
 project there (its installation on that organisation is someone else's
 or on selected repositories), with the address of the page to change
-it on. GitHub refusing the key shows as such, in its words. The page
-changes nothing and takes no key; the steps below are how a key moves.
+it on. GitHub refusing the key shows as such, in its words. With
+scheff-coder 0.8.0 the answer also says what GitHub thinks of the other
+keys the service holds (the one a pasted key replaced, and the
+deploy's), and the page's *The key* card shows the key in use by its
+fingerprint, where it came from, why a stored key was set aside if one
+was, and the last ten changes. Once you're signed in, it also takes a
+new key: *Rotate*, below.
 
 **A task, from the server:** `make coder-task`. It asks for a title, opens your editor (`$VISUAL`,
 `$EDITOR`, nano or vi) for the request — what to change and how you'll
@@ -810,8 +815,34 @@ working until you do) and *Check on GitHub* to see the new one accepted;
 delete the downloaded file. Deleting the only key on GitHub revokes it:
 new projects stop at their first step and the setup page says GitHub
 didn't accept the key; runs are untouched.
+
+**The maker key from the coding setup page** (scheff-coder 0.8.0,
+signed in; [how it works](coding-agent.md#the-maker-key)), with no
+restart and nothing to type on the server:
+
+1. On the App's settings page on GitHub (*Check on GitHub* links it),
+   *Generate a private key*.
+2. Open the downloaded `.pem` in a text editor, copy all of it, paste
+   it into *The key* card (it stays masked) and press *Check this key*.
+   The page says which App GitHub took it for and shows its
+   fingerprint, the same one GitHub lists beside the key.
+3. *Use this key*. New projects use it at once.
+4. Delete the old key on GitHub's page and the downloaded file, then
+   *Check on GitHub*: it says GitHub refuses the old key and the
+   service has let go of its copy.
+
+A key pasted here wins over `CODER_MAKER_APP_KEY` until *Go back to the
+deploy's key*, which first says whether GitHub still takes the deploy's
+key. The page takes no key while `SCHEFF_SIGN_IN=off`, and the service
+turns down more than ten key requests an hour. The pasted key is sealed
+with `CODER_MAKER_KEY_SEAL`, which the deploy generates: **don't
+rotate it.** A new seal can't open the stored key, so the service sets
+it aside and uses the deploy's (the page says so); paste the key again
+to store it under the new seal.
+
 To turn new projects off for good, delete the maker App on GitHub (its
-key is then worthless), `make secrets-delete NAME=CODER_MAKER_APP_KEY`
+key is then worthless), go back to the deploy's key on the setup page
+if one was pasted there, `make secrets-delete NAME=CODER_MAKER_APP_KEY`
 on the server, and remove `scheff_coder_maker_app_id`,
 `scheff_coder_maker_installation_id` and `scheff_coder_new_repo_owner`
 from `settings.yml`; deploy.
