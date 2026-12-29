@@ -839,3 +839,422 @@ func TestDashboardBase_TakesAPlainHTTPSAddressOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestDashboardBase_LowerCaseAndNoEmptyPort(t *testing.T) {
+	if got, err := dashboardBase("https://Dash.EXAMPLE:8444"); err != nil || got != "https://dash.example:8444" {
+		t.Fatalf("mixed case: %q, %v", got, err)
+	}
+	if got, err := dashboardBase("https://dash.example:"); err == nil {
+		t.Fatalf("an empty port taken as %q", got)
+	}
+}
+
+func TestCheckMakerManifest_TheOwnerIsALoginAndTheManifestIsSmall(t *testing.T) {
+	good := makerManifestJSON(nil)
+	for _, owner := range []string{"my-org", "a", "My-Org-2", strings.Repeat("a", 39)} {
+		if _, err := checkMakerManifest(&coder.MakerAppManifest{Owner: owner, Manifest: good}, appReturn); err != nil {
+			t.Errorf("%q: %v", owner, err)
+		}
+	}
+	for _, owner := range []string{"-my-org", strings.Repeat("a", 40), "my_org", "my org", "my-org/"} {
+		if _, err := checkMakerManifest(&coder.MakerAppManifest{Owner: owner, Manifest: good}, appReturn); err == nil {
+			t.Errorf("%q taken as an organisation", owner)
+		}
+	}
+	big := makerManifestJSON(func(m map[string]any) { m["description"] = strings.Repeat("x", maxManifest) })
+	if _, err := checkMakerManifest(&coder.MakerAppManifest{Owner: "my-org", Manifest: big}, appReturn); err == nil ||
+		!strings.Contains(err.Error(), "longer than a manifest") {
+		t.Fatalf("a manifest of %d bytes: %v", len(big), err)
+	}
+}
+
+func TestMakerApp_StartSendsGitHubTheManifestsNameAndNoEvents(t *testing.T) {
+	// A manifest without events: GitHub is told none, as a list. The name
+	// shown is the manifest's, the one GitHub gets.
+	f := appsFake(makerStatus090(nil))
+	f.answerManifest(200, manifestAnswer("my-org", makerManifestJSON(func(m map[string]any) {
+		delete(m, "default_events")
+		m["name"] = "my-org-maker-2"
+	})))
+	srv := appsServer(t, f, gateOn, appDash)
+	_, frag := asOperator(t, http.MethodPost, srv.URL+"/api/coding/maker-app/start", url.Values{}, keyLogin, nil)
+	mustContain(t, frag, `&#34;default_events&#34;:[]}">`, `&#34;name&#34;:&#34;my-org-maker-2&#34;`,
+		`<dt>Name</dt><dd><span class="cs-mono">my-org-maker-2</span>, which you can change there</dd>`)
+}
+
+func TestMakerApp_NothingToDoWithoutTheCodingService(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "04_Projects"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(root, "http://127.0.0.1:1", "", "", "", "", "", "", "", "http://127.0.0.1:1", "", "openai-embed", "http://127.0.0.1:1")
+	a.dashboardURL = appDash
+	gate, err := signin.New(gateOn, a.refuse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate.Logf = func(string, ...any) {}
+	srv := httptest.NewServer(a.handler(gate))
+	t.Cleanup(srv.Close)
+	for _, path := range []string{"/api/coding/maker-app/start", "/api/coding/maker-app/check"} {
+		resp, frag := asOperator(t, http.MethodPost, srv.URL+path, url.Values{}, keyLogin, nil)
+		mustContain(t, frag, `class="form-result err"`, templateEscape(codingOffNote))
+		if stateCookie(resp) != nil {
+			t.Errorf("%s set a state", path)
+		}
+	}
+	resp, page := backFromGitHub(t, srv, url.Values{"code": {appCode}, "state": {"s"}}, keyLogin, "s")
+	if resp.StatusCode != http.StatusBadRequest || !cleared(resp) {
+		t.Fatalf("the return: %d, cookie %+v", resp.StatusCode, stateCookie(resp))
+	}
+	mustContain(t, page, templateEscape(codingOffNote))
+}
+
+func TestMakerApp_TheSignInsRefusalIsTheOnlyAnswer(t *testing.T) {
+	srv := appsServer(t, appsFake(makerStatus090(nil)), signin.Config{Mode: signin.ModeOff}, appDash)
+	_, frag := asOperator(t, http.MethodPost, srv.URL+"/api/coding/maker-app/start", url.Values{}, keyLogin, nil)
+	if n := strings.Count(frag, `class="form-result`); n != 1 {
+		t.Fatalf("%d answers: %s", n, frag)
+	}
+}
+
+func TestMakerApp_ALoginThatCantTravelMakesNoApp(t *testing.T) {
+	// The login goes to the service in a header: plain ASCII only.
+	f := appsFake(makerStatus090(nil))
+	sign := gateOn
+	sign.Login = "opé@example.com"
+	srv := appsServer(t, f, sign, appDash)
+	const sent = "=?utf-8?q?op=C3=A9=40example.com?="
+	_, page := asOperator(t, http.MethodGet, srv.URL+"/coding/setup", nil, sent, nil)
+	mustContain(t, page, `Making the maker App here needs a sign-in login of plain ASCII characters`)
+	if strings.Contains(page, `action="/api/coding/maker-app/start"`) {
+		t.Fatal("the page offers to make the App")
+	}
+	_, frag := asOperator(t, http.MethodPost, srv.URL+"/api/coding/maker-app/start", url.Values{}, sent, nil)
+	mustContain(t, frag, `class="form-result err"`, `plain ASCII`)
+	resp, page := backFromGitHub(t, srv, url.Values{"code": {appCode}, "state": {"s"}}, sent, "s")
+	if resp.StatusCode != http.StatusBadRequest || !cleared(resp) {
+		t.Fatalf("the return: %d, cookie %+v", resp.StatusCode, stateCookie(resp))
+	}
+	mustContain(t, page, `The dashboard didn&#39;t use GitHub&#39;s code.`, `plain ASCII`)
+	if len(f.calls()) != 0 {
+		t.Fatalf("the service was asked: %+v", f.calls())
+	}
+}
+
+func TestMakerApp_AnEmptyStateIsNoStart(t *testing.T) {
+	f := appsFake(makerStatus090(nil))
+	srv := appsServer(t, f, gateOn, appDash)
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/coding/setup/maker-app/created?code="+appCode, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Tailscale-User-Login", keyLogin)
+	req.Header.Set("Cookie", appCookie+"=")
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := body(t, resp)
+	if resp.StatusCode != http.StatusBadRequest || f.codesSent() != 0 {
+		t.Fatalf("%d, %d codes sent", resp.StatusCode, f.codesSent())
+	}
+	mustContain(t, page, `not from a start on this browser`)
+}
+
+func TestMakerApp_ACodeIsWhatTheServiceTakes(t *testing.T) {
+	f := appsFake(makerStatus090(nil))
+	srv := appsServer(t, f, gateOn, appDash)
+	for code, used := range map[string]bool{
+		strings.Repeat("a", 200): true,
+		"abc_DEF-123":            true,
+		strings.Repeat("a", 201): false,
+		"abc.def":                false,
+	} {
+		state := startApp(t, srv)
+		before := f.codesSent()
+		resp, _ := backFromGitHub(t, srv, url.Values{"code": {code}, "state": {state}}, keyLogin, state)
+		if sent := f.codesSent() > before; sent != used || (resp.StatusCode == http.StatusSeeOther) != used {
+			t.Errorf("%q: sent %v, answered %d", code, sent, resp.StatusCode)
+		}
+	}
+}
+
+func TestMakerApp_TheOrganisationsAppsPageOnlyWhereItHelps(t *testing.T) {
+	// GitHub made an App the service names without its slug: nothing to
+	// name it by, so the organisation's Apps page instead.
+	f := appsFake(makerStatus090(nil))
+	f.answerCreate(422, `{"error":"GitHub made an App this service won't use","app":{"owner":"other-org"}}`)
+	srv := appsServer(t, f, gateOn, appDash)
+	state := startApp(t, srv)
+	_, page := backFromGitHub(t, srv, url.Values{"code": {appCode}, "state": {state}}, keyLogin, state)
+	mustContain(t, page, `The coding service didn&#39;t take the App.`, `my-org&#39;s GitHub Apps ↗</a>`)
+	if strings.Contains(page, "The App GitHub made:") {
+		t.Fatal("an App named without a name")
+	}
+	// A named App: its own page, not the organisation's.
+	f.answerCreate(422, strayAnswer)
+	state = startApp(t, srv)
+	_, page = backFromGitHub(t, srv, url.Values{"code": {appCode}, "state": {state}}, keyLogin, state)
+	mustContain(t, page, `other-maker on GitHub ↗</a>`)
+	if strings.Contains(page, "GitHub Apps ↗") {
+		t.Fatal("the organisation's Apps page next to the App's own")
+	}
+	// An owner that isn't a login: no link is made from it.
+	srv = appsServer(t, appsFake(makerStatus090(func(m map[string]any) { m["owner"] = "../elsewhere" })), gateOn, appDash)
+	_, page = backFromGitHub(t, srv, url.Values{"code": {appCode}, "state": {"s"}}, keyLogin, "")
+	mustContain(t, page, `The dashboard didn&#39;t use GitHub&#39;s code.`)
+	if strings.Contains(page, "GitHub Apps ↗") || strings.Contains(page, "elsewhere/settings") {
+		t.Fatal("a link made from an owner that isn't a login")
+	}
+}
+
+func TestMakerApp_TheMadeBoxSaysWhatComesNext(t *testing.T) {
+	srv := appsServer(t, appsFake(makerStatus090(installedHere)), gateOn, appDash)
+	mustContain(t, operatorPage(t, srv.URL+"/coding/setup?made=app"), `<div id="maker-app-done" class="cs-check ok" role="status">`,
+		`It is installed on my-org, and new projects are on.`)
+	// Installed, with something else in the way: the Off line says what.
+	srv = appsServer(t, appsFake(makerStatus090(func(m map[string]any) {
+		madeHere(m)
+		m["installed"], m["installation_id"] = true, "9001"
+		m["off"] = "the maker App's installation on my-org can't administer repositories: give it administration: write on GitHub"
+		delete(m, "install_url")
+	})), gateOn, appDash)
+	mustContain(t, operatorPage(t, srv.URL+"/coding/setup?made=app"),
+		`It is installed on my-org; the line below says what new projects still wait for.`)
+	// The deploy's App in use: no made box, whatever the address says.
+	srv = appsServer(t, appsFake(makerStatus090(deployAppInUse)), gateOn, appDash)
+	if page := operatorPage(t, srv.URL+"/coding/setup?made=app"); strings.Contains(page, `id="maker-app-done"`) {
+		t.Fatal("a made box for the deploy's App")
+	}
+}
+
+func TestMakerApp_OnlyAnAppMadeHereIsNamedBySlug(t *testing.T) {
+	// The deploy's App in use, its status naming a slug all the same: the
+	// page goes by where the App came from.
+	srv := appsServer(t, appsFake(makerStatus090(func(m map[string]any) {
+		deployAppInUse(m)
+		m["app_slug"], m["app_created_by"] = "my-org-maker", keyLogin
+		m["settings_url"] = "https://github.com/organizations/my-org/settings/apps/my-org-maker"
+	})), gateOn, appDash)
+	page := operatorPage(t, srv.URL+"/coding/setup")
+	mustContain(t, page, `It replaces App 7 at once`)
+	if strings.Contains(page, "<dt>Made</dt>") || strings.Contains(page, "my-org-maker ↗") {
+		t.Fatal("the deploy's App drawn as made here")
+	}
+}
+
+func TestMakerApp_TheMadeLine(t *testing.T) {
+	const at = "2026-12-29T14:03:00Z"
+	for _, tc := range []struct{ at, by, want string }{
+		{at, keyLogin, "Here, " + whenLabel(at) + ", by " + keyLogin + "."},
+		{"", keyLogin, "Here, by " + keyLogin + "."},
+		{at, "", "Here, " + whenLabel(at) + "."},
+		{"", "", "Here."},
+	} {
+		if got := madeLine(&coder.MakerStatus{AppCreatedAt: tc.at, AppCreatedBy: tc.by}); got != tc.want {
+			t.Errorf("%q, %q: %q", tc.at, tc.by, got)
+		}
+	}
+}
+
+func TestMakerApp_TheNewAppOfferInEveryState(t *testing.T) {
+	// The deploy's ids set, its key missing: a new App can be made here.
+	srv := appsServer(t, appsFake(makerStatus090(func(m map[string]any) {
+		withDeployApp(m)
+		m["app_id"], m["installation_id"], m["app_source"], m["deploy_fingerprint"] = "7", "77", "deploy", ""
+		m["off"] = "the maker App's key isn't set: paste it on the dashboard's Coding setup page or set it in the secrets store"
+	})), gateOn, appDash)
+	mustContain(t, operatorPage(t, srv.URL+"/coding/setup"), `it needs a key: see <em>The key</em> below.</p>`,
+		`<h3>A new maker App</h3>`, `It replaces App 7 at once`,
+		`and the deploy's App stays configured, to go back to from the key card below.`)
+	// An App made here, installed or still waiting for it: the old one
+	// stays on GitHub.
+	for _, state := range []func(m map[string]any){installedHere, madeHere} {
+		srv = appsServer(t, appsFake(makerStatus090(state)), gateOn, appDash)
+		mustContain(t, operatorPage(t, srv.URL+"/coding/setup"), `<h3>A new maker App</h3>`,
+			`It replaces my-org-maker at once: new projects wait until the new App is installed, and the old one stays on GitHub until you delete it there.`)
+	}
+	// No App yet: the controller's way is the other one, or the way, when
+	// the page can't make it.
+	srv = appsServer(t, appsFake(makerStatus090(nil)), gateOn, appDash)
+	mustContain(t, operatorPage(t, srv.URL+"/coding/setup"), `<p class="cs-note">The other way: <code>make coder-maker-app ORG=…</code>`)
+	srv = appsServer(t, appsFake(makerStatus090(nil)), gateOn, "")
+	mustContain(t, operatorPage(t, srv.URL+"/coding/setup"), `<p class="cs-note">Setting it up: <code>make coder-maker-app ORG=…</code>`)
+	// No owner named: the organisation new projects go to.
+	srv = appsServer(t, appsFake(makerStatus090(func(m map[string]any) { m["owner"] = "" })), gateOn, appDash)
+	mustContain(t, operatorPage(t, srv.URL+"/coding/setup"), `a private App on the organisation new projects go to with the three permissions`)
+}
+
+func TestMakerApp_WithoutADeployAppTheKeyCardStopsUsingTheOneMadeHere(t *testing.T) {
+	srv := appsServer(t, appsFake(makerStatus090(installedHere)), gateOn, appDash)
+	mustContain(t, operatorPage(t, srv.URL+"/coding/setup"), `<h3>Stop using the App made here</h3>`,
+		`the deploy has no App of its own, so new projects are off until a maker App is made again`,
+		`>Stop using the App made here…</button>`)
+}
+
+func TestMakerApp_GoingBackWhenTheDeploysKeyIsMissingOrCantBeChecked(t *testing.T) {
+	ask := func(t *testing.T, edit func(m map[string]any), checkCode int, checkReply string) string {
+		t.Helper()
+		f := appsFake(makerStatus090(edit))
+		f.setCheck(checkCode, checkReply)
+		srv := appsServer(t, f, gateOn, appDash)
+		_, frag := asOperator(t, http.MethodPost, srv.URL+"/api/coding/maker-key/remove", keyStep("check"), keyLogin, nil)
+		return frag
+	}
+	// The deploy's App without a key.
+	frag := ask(t, func(m map[string]any) { installedHere(m); m["deploy_app_id"] = "7" }, 200, appAgrees)
+	mustContain(t, frag, `The deploy&#39;s App has no key.`, `for the deploy&#39;s App 7, which has no key`, `>Go back anyway</button>`)
+	// GitHub couldn't be asked about the deploy's key: the service's words.
+	frag = ask(t, func(m map[string]any) { installedHere(m); withDeployApp(m) }, 200, strings.Replace(appAgrees, `"held":[]`,
+		`"held":[{"role":"deploy","fingerprint":"`+keyFpDeploy+`","accepted":false,"dropped":false,"error":"GitHub didn't answer: timeout"}]`, 1))
+	mustContain(t, frag, `GitHub couldn&#39;t be asked about the deploy&#39;s key.`, `The service couldn&#39;t check it: GitHub didn&#39;t answer: timeout.`,
+		`uses the deploy&#39;s App 7 and its key (`, `>Go back anyway</button>`)
+	// The check itself failed: the dashboard says why.
+	frag = ask(t, func(m map[string]any) { installedHere(m); withDeployApp(m) }, 500, `oops`)
+	mustContain(t, frag, `GitHub couldn&#39;t be asked about the deploy&#39;s key.`, `uses the deploy&#39;s App 7 and its key (`)
+}
+
+func TestMakerApp_GoingBackLinksTheAppMadeHereOnGitHub(t *testing.T) {
+	goBack := func(t *testing.T, settings string) string {
+		t.Helper()
+		f := appsFake(makerStatus090(func(m map[string]any) { installedHere(m); withDeployApp(m); m["settings_url"] = settings }))
+		f.answer(200, `{"ok":true,"changed":true,"dry_run":false,"in_use":"`+keyFpDeploy+`","previous":"`+keyFpNew+`"}`)
+		f.thenStatus(makerStatus090(deployAppInUse))
+		srv := appsServer(t, f, gateOn, appDash)
+		_, frag := asOperator(t, http.MethodPost, srv.URL+"/api/coding/maker-key/remove", keyStep("go", "confirm", keyFpNew), keyLogin, nil)
+		return frag
+	}
+	mustContain(t, goBack(t, "https://github.com/organizations/my-org/settings/apps/my-org-maker"),
+		`<a href="https://github.com/organizations/my-org/settings/apps/my-org-maker" target="_blank" rel="noopener">my-org-maker on GitHub ↗</a>`)
+	if frag := goBack(t, "https://elsewhere.example/apps/my-org-maker"); strings.Contains(frag, "elsewhere.example") || strings.Contains(frag, "my-org-maker on GitHub ↗") {
+		t.Fatalf("a page that isn't GitHub's was linked: %s", frag)
+	}
+}
+
+func TestMakerApp_TheInstallCheckAnswersEveryWay(t *testing.T) {
+	f := appsFake(makerStatus090(madeHere))
+	srv := appsServer(t, f, gateOn, appDash)
+	check := func() (*http.Response, string) {
+		return asOperator(t, http.MethodPost, srv.URL+"/api/coding/maker-app/check", url.Values{}, keyLogin, nil)
+	}
+	// A service without the check.
+	f.setCheck(0, "")
+	_, frag := check()
+	mustContain(t, frag, `class="form-result err"`, `it needs scheff-coder 0.5.0 or later`)
+	// Installed, with notes though GitHub's answer is ok: they come with it.
+	f.setStatus(makerStatus090(installedHere))
+	f.setCheck(200, strings.Replace(appAgrees, `"notes":[]`, `"notes":["the first thing","the second thing"]`, 1))
+	_, frag = check()
+	mustContain(t, frag, `<div id="maker-app-done" class="cs-check warn" role="status">`, `Installed, with 2 things to look at.`,
+		`<li>the first thing</li>`, `<li>the second thing</li>`)
+	// Not ok, and no notes: not "GitHub agrees".
+	f.setCheck(200, strings.Replace(appAgrees, `"ok":true`, `"ok":false`, 1))
+	_, frag = check()
+	mustContain(t, frag, `<div id="maker-app-done" class="cs-check warn" role="status">`)
+	if strings.Contains(frag, "Installed: GitHub agrees") {
+		t.Fatal("not ok, yet GitHub agrees")
+	}
+	// GitHub agrees, but the service's state can't be read now: the word,
+	// and a reload.
+	f.setCheck(200, appAgrees)
+	f.setStatus("")
+	resp, frag := check()
+	if resp.Header.Get("HX-Retarget") != "" {
+		t.Fatalf("retarget %q", resp.Header.Get("HX-Retarget"))
+	}
+	mustContain(t, frag, `<div class="form-result ok">Installed: GitHub agrees, and new projects are on. Reload to see the new state.</div>`)
+}
+
+func TestMakerCheck_TheInstallLinkIsGitHubsOwn(t *testing.T) {
+	f := appsFake(makerStatus090(madeHere))
+	srv := appsServer(t, f, gateOn, appDash)
+	// No App in the answer: the link names GitHub.
+	f.setCheck(502, `{"ok":false,"error":"the maker App isn't installed yet","install_url":"https://github.com/apps/my-org-maker/installations/new","held":[]}`)
+	_, frag := asOperator(t, http.MethodPost, srv.URL+"/api/coding/maker-app/check", url.Values{}, keyLogin, nil)
+	mustContain(t, frag, `data-maker-install>Install it on GitHub ↗</a>`)
+	// A page on another site is never linked.
+	f.setCheck(502, strings.Replace(notInstalledYet, "https://github.com/apps/my-org-maker/installations/new", "https://elsewhere.example/install", 1))
+	_, frag = asOperator(t, http.MethodPost, srv.URL+"/api/coding/maker-app/check", url.Values{}, keyLogin, nil)
+	if strings.Contains(frag, "elsewhere.example") || strings.Contains(frag, "data-maker-install>") {
+		t.Fatalf("a page that isn't GitHub's was linked: %s", frag)
+	}
+}
+
+func TestMakerKey_TheCardBeforeThereIsAnApp(t *testing.T) {
+	// 0.9.0, no App yet: no key in use, and none to set before the App.
+	srv := appsServer(t, appsFake(makerStatus090(nil)), gateOn, appDash)
+	mustContain(t, operatorPage(t, srv.URL+"/coding/setup"), `None: there&#39;s no maker App yet.`,
+		`A new App, made on this page (the maker App card, above) or with <code>make coder-maker-app ORG=… REPLACE=1</code> on the controller, comes with its key`,
+		`go back to the deploy's key here if one was pasted (or stop using an App made here)`)
+	// 0.8.0 without an App's ids: as before, a key to wait for.
+	srv = appsServer(t, appsFake(makerStatus080(func(m map[string]any) {
+		m["on"], m["app_id"], m["installation_id"], m["key"] = false, "", "", ""
+		m["key_source"], m["fingerprint"], m["deploy_fingerprint"] = "", "", ""
+	})), gateOn, appDash)
+	page := operatorPage(t, srv.URL+"/coding/setup")
+	mustContain(t, page, `None: new projects wait for a key, pasted here or set in the secrets store.`, `<textarea`)
+	for _, never := range []string{"no maker App yet", "(or stop using an App made here)", "A new App, made on this page"} {
+		if strings.Contains(page, never) {
+			t.Errorf("an older service, yet the page has %q", never)
+		}
+	}
+}
+
+func TestMakerKey_TheChangesWithoutASlugOrAKey(t *testing.T) {
+	srv := appsServer(t, appsFake(makerStatus090(func(m map[string]any) {
+		m["history"] = []map[string]any{
+			{"at": "2026-12-29T15:10:00Z", "action": "remove", "by": keyLogin, "app": "901", "slug": "my-org-maker", "previous": keyFpNew, "ok": true},
+			{"at": "2026-12-29T14:20:00Z", "action": "installed", "app": "901", "ok": true},
+		}
+	})), gateOn, appDash)
+	mustContain(t, operatorPage(t, srv.URL+"/coding/setup"),
+		`Stopped using the App <span class="cs-mono">my-org-maker</span> made here; no maker App is in use`,
+		`Found the App <span class="cs-mono">901</span> installed`)
+}
+
+func TestMakerKey_FromGitHubOnlyForTheKeyTheAppMadeHereCameWith(t *testing.T) {
+	entry := func(action, fp string) map[string]any {
+		return map[string]any{"at": "2026-12-29T14:03:00Z", "action": action, "by": keyLogin, "app": "901", "slug": "my-org-maker", "fingerprint": fp, "ok": true}
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(m map[string]any)
+		want string
+	}{
+		{"made here, the key set a moment apart", func(m map[string]any) { madeHere(m); m["key_set_at"] = "2026-12-29T14:03:01Z" },
+			"From GitHub, when the App was made here, "},
+		{"made here, before the changes kept", func(m map[string]any) { madeHere(m); m["history"] = []any{} },
+			"From GitHub, when the App was made here, "},
+		{"a key pasted since", func(m map[string]any) {
+			madeHere(m)
+			m["fingerprint"], m["key_set_at"] = keyFpOld, "2026-12-29T15:00:00Z"
+			m["history"] = []map[string]any{entry("replace", keyFpOld), entry("app-created", keyFpNew)}
+		}, "Pasted here, "},
+		{"the App's own key, a newer change about another", func(m map[string]any) {
+			madeHere(m)
+			m["key_set_at"] = "2026-12-29T14:03:01Z"
+			m["history"] = []map[string]any{entry("replace", keyFpOld), entry("app-created", keyFpNew)}
+		}, "From GitHub, when the App was made here, "},
+		{"no times and no changes", func(m map[string]any) {
+			madeHere(m)
+			m["key_set_at"], m["app_created_at"], m["history"] = "", "", []any{}
+		}, "Pasted here"},
+		{"a key pasted for the deploy's App", func(m map[string]any) {
+			deployAppInUse(m)
+			pastedInUse(m)
+			m["history"] = []map[string]any{entry("app-created", keyFpNew)}
+		}, "Pasted here, "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var m coder.MakerStatus
+			if err := json.Unmarshal([]byte(makerStatus090(tc.edit)), &m); err != nil {
+				t.Fatal(err)
+			}
+			if k := setupKeyOf(&m, keyLogin, true); !strings.HasPrefix(k.InUse, tc.want) {
+				t.Fatalf("in use: %q", k.InUse)
+			}
+		})
+	}
+}

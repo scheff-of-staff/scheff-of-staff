@@ -261,3 +261,35 @@ func TestMakerCheck_AnAppNotYetInstalledComesWithItsInstallPage(t *testing.T) {
 		t.Fatalf("not installed: %v (%+v)", err, failed)
 	}
 }
+
+func TestMakerApp_ARefusalWithoutWordsSaysWhatHappened(t *testing.T) {
+	// JSON, but none of the service's words: the status, never a refusal
+	// with nothing to say.
+	s := &appServer{code: 409, reply: `{"app":{"slug":"my-org-maker"}}`}
+	_, err := New(s.start(t).URL, "dash-tok").CreateMakerApp(context.Background(), "op@example.com", appCode)
+	var refused *KeyRefused
+	if errors.As(err, &refused) || err == nil || err.Error() != "the coding service answered HTTP 409" {
+		t.Fatalf("a refusal without words: %v", err)
+	}
+}
+
+func TestMakerApp_AnAnswerThatIsntJSONIsNoApp(t *testing.T) {
+	s := &appServer{code: 200, reply: `<html>ok</html>`}
+	c := New(s.start(t).URL, "dash-tok")
+	if made, err := c.CreateMakerApp(context.Background(), "op@example.com", appCode); made != nil || err == nil ||
+		!strings.HasPrefix(err.Error(), "unexpected reply from the coding service") {
+		t.Fatalf("create: %+v, %v", made, err)
+	}
+	if m, err := c.MakerAppManifest(context.Background(), "op@example.com", appReturn); m != nil || err == nil ||
+		!strings.HasPrefix(err.Error(), "unexpected reply from the coding service") {
+		t.Fatalf("manifest: %+v, %v", m, err)
+	}
+}
+
+func TestMakerApp_ReadsAnInstalledApp(t *testing.T) {
+	srv, _ := makerServer(t, strings.Replace(makerAppStatusReply, `"installed":false`, `"installed":true`, 1), 0, "")
+	m, err := New(srv.URL, "dash-tok").Maker(context.Background())
+	if err != nil || !m.Installed {
+		t.Fatalf("installed: %+v, %v", m, err)
+	}
+}
