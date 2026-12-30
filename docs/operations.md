@@ -563,6 +563,37 @@ them. Setting it up, once:
    GitHub* on the coding setup page says it too. Without the maker App
    the coding agent runs as before; *New project* says it is off and
    why.
+
+   **Or make the maker App on the dashboard** (scheff-coder 0.9.0,
+   signed in; [how it works](coding-agent.md#making-the-maker-app-here)):
+   no key to carry and no ids to write. The organisation still comes
+   from `scheff_coder_new_repo_owner` in `settings.yml` (set it and
+   deploy, if `make coder-maker-app` never ran; the page says when it
+   is missing), and the coding App must still reach it on **all**
+   repositories (`make coder-install ORG=…` once, as above). The deploy
+   sets the dashboard's own address, `SCHEFF_DASHBOARD_URL`, that
+   GitHub sends you back to.
+   1. On the coding setup page, *The maker App* card: **Create the maker
+      App…**. The page shows what GitHub will make: the name, the
+      organisation, the three permissions, and where GitHub sends you
+      back.
+   2. **Continue to GitHub**, then **Create GitHub App** on GitHub's
+      page (change the name there if you like). GitHub sends you back
+      to the setup page, which says the App is made and the coding
+      service holds its key.
+   3. **Install it on …** opens GitHub's install page in a new tab:
+      choose **All repositories**, click **Install**. Back on the setup
+      page it asks GitHub again by itself (or press **Check on
+      GitHub**); once GitHub knows the installation, new projects are
+      on.
+
+   A return that didn't work says why and links the organisation's
+   Apps on GitHub: if GitHub made an App all the same, delete it there
+   and start again. An App made here wins over the deploy's maker App
+   until *Go back to the deploy's App* on the key card; making a new
+   one here replaces the one in use at once (new projects wait for its
+   installation). Either way, delete the App you stopped using on its
+   settings page; nothing here deletes an App.
 3. **Settings** (`ansible/group_vars/control_plane/settings.yml` on the
    controller): the repository allowlist, with each repository's base
    branch, the check commands the engine may run and the sandbox runs
@@ -740,7 +771,9 @@ keys the service holds (the one a pasted key replaced, and the
 deploy's), and the page's *The key* card shows the key in use by its
 fingerprint, where it came from, why a stored key was set aside if one
 was, and the last ten changes. Once you're signed in, it also takes a
-new key: *Rotate*, below.
+new key: *Rotate*, below. With scheff-coder 0.9.0 and no maker App yet,
+it can have GitHub make one (*The maker App*, above); an App made there
+shows with its name, linked to its settings page, and who made it when.
 
 **A task, from the server:** `make coder-task`. It asks for a title, opens your editor (`$VISUAL`,
 `$EDITOR`, nano or vi) for the request — what to change and how you'll
@@ -842,7 +875,7 @@ to store it under the new seal.
 
 To turn new projects off for good, delete the maker App on GitHub (its
 key is then worthless), go back to the deploy's key on the setup page
-if one was pasted there, `make secrets-delete NAME=CODER_MAKER_APP_KEY`
+if one was pasted there (or stop using an App made there), `make secrets-delete NAME=CODER_MAKER_APP_KEY`
 on the server, and remove `scheff_coder_maker_app_id`,
 `scheff_coder_maker_installation_id` and `scheff_coder_new_repo_owner`
 from `settings.yml`; deploy.

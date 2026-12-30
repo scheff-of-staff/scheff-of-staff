@@ -120,6 +120,9 @@
         .cs-actions.htmx-request .htmx-indicator { display: inline; }
         .cs-hint { font-size: 0.8rem; color: var(--color-text-muted); }
         .setup-result:empty { display: none; }
+        /* A confirming button the page brings into view (coding-setup.js)
+           keeps some room below it. */
+        .setup-result .cs-actions button { scroll-margin-bottom: var(--space-6); }
 
         /* GitHub's answer: a headline, the App and the installation, the
            notes. A refusal takes the accent border, as a refused check does. */
@@ -150,8 +153,26 @@
             border-color: var(--color-border);
         }
         .cs-actions button.cs-secondary:hover { background: var(--color-bg-sec); }
-        .cs-check form.cs-actions { margin: 0; }
-        #maker-key-done { margin: 0 0 var(--space-4); }
+        .cs-check form.cs-actions, .cs-check .cs-actions { margin: 0; }
+        #maker-key-done, #maker-app-done { margin: 0 0 var(--space-4); }
+        #maker-app-result { margin: 0 0 var(--space-6); }
+
+        /* A page on GitHub that is the card's next step (installing the
+           App made here): a link drawn as the primary button. */
+        .cs-actions a.cs-button {
+            display: inline-flex;
+            align-items: center;
+            box-sizing: border-box;
+            font-size: 0.9rem;
+            padding: var(--space-2) var(--space-4);
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--color-accent);
+            background: var(--color-accent);
+            color: var(--color-text-light);
+            text-decoration: none;
+        }
+        .cs-actions a.cs-button:hover { background: var(--color-accent-hover); }
+        .cs-actions a.cs-button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 
         /* The paste: the key file's text, masked on screen (a screenshot
            of the page must not carry it), monospace, full width. */
@@ -185,7 +206,7 @@
             section.cs-card { padding: var(--space-4); }
             dl.cs-dl { grid-template-columns: minmax(0, 1fr); gap: var(--space-1) 0; }
             dl.cs-dl dd { margin: 0 0 var(--space-2); }
-            .cs-actions button { min-height: 44px; }
+            .cs-actions button, .cs-actions a.cs-button { min-height: 44px; }
         }
     </style>
     <link rel="stylesheet" href="/static/site.css">
@@ -209,11 +230,19 @@
         <h1 class="page-title">Coding setup</h1>
         <p class="page-hint">
             What the coding service is set to, whether GitHub agrees about the maker App that makes new projects' repositories, and the App's key.
-            Keys are made and revoked on GitHub; a new one reaches the service from this page, once you're signed in, or through the server's secrets store.
+            Once you're signed in, GitHub can make the App from here, and a new key reaches the service from here or through the server's secrets store.
         </p>
         {{if .Off}}
         <p class="page-error">{{.Off}}</p>
         {{else}}
+        {{with .AppResult}}
+        <div id="maker-app-result" class="cs-check bad" role="alert">
+            <p class="cs-check-head">{{.Headline}}</p>
+            <p>{{.Message}}</p>
+            {{with .Stray}}<p>{{if .SettingsURL}}<a href="{{.SettingsURL}}" target="_blank" rel="noopener noreferrer">{{.Slug}} on GitHub ↗</a>{{else}}The App GitHub made: <span class="cs-mono">{{.Slug}}</span>.{{end}}</p>{{end}}
+            {{if .AppsURL}}<p>If GitHub made an App all the same, delete it on <a href="{{.AppsURL}}" target="_blank" rel="noopener noreferrer">{{.AppsLabel}}</a>.</p>{{end}}
+        </div>
+        {{end}}
         <div id="cs-cards">
 
         <section class="cs-card" id="cs-service">
@@ -244,12 +273,15 @@
             {{else if .MakerErr}}
             <p class="page-error">{{.MakerErr}}</p>
             {{else}}{{with .Maker}}
+            {{with .Done}}<div id="maker-app-done" class="cs-check {{.Class}}" role="status"><p class="cs-check-head">{{.Headline}}</p>{{if .Message}}<p>{{.Message}}</p>{{end}}{{if .Notes}}<ul class="cs-notes">{{range .Notes}}<li>{{template "note-words" .}}</li>{{end}}</ul>{{end}}</div>{{end}}
             {{if .On}}
             <dl class="cs-dl">
                 <dt>App id</dt><dd><span class="cs-mono">{{.AppID}}</span></dd>
+                {{if and .MadeHere .Slug}}<dt>App</dt><dd>{{if .SettingsURL}}<a href="{{.SettingsURL}}" target="_blank" rel="noopener">{{.Slug}} ↗</a>{{else}}{{.Slug}}{{end}}</dd>{{end}}
                 <dt>Installation id</dt><dd><span class="cs-mono">{{.InstallationID}}</span></dd>
                 <dt>New projects go to</dt><dd>{{.Owner}}</dd>
-                <dt>Key</dt><dd>{{if not .KeySet}}Not set.{{else if eq .KeySource "dashboard"}}Set from this page; the key card below says which. Its value is never shown here.{{else}}Set, in the server's secrets store. Its value is never shown here.{{end}}</dd>
+                {{if .MadeHere}}<dt>Made</dt><dd>{{.Made}}</dd>{{end}}
+                <dt>Key</dt><dd>{{if not .KeySet}}Not set.{{else if .MadeHere}}From GitHub, when the App was made here; the key card below says which. Its value is never shown here.{{else if eq .KeySource "dashboard"}}Set from this page; the key card below says which. Its value is never shown here.{{else}}Set, in the server's secrets store. Its value is never shown here.{{end}}</dd>
                 <dt>Repositories made here</dt><dd>{{.Created}}</dd>
             </dl>
             <div class="cs-actions">
@@ -259,12 +291,41 @@
                 <span class="cs-hint">The service signs in as the App and asks who it is and where it is installed. It reads; nothing changes.</span>
             </div>
             <div id="maker-check" class="setup-result" aria-live="polite"></div>
+            {{if .Make}}{{template "maker-app-new" .}}{{end}}
             {{else}}
             <p class="cs-note"><span class="cs-off">Off</span>: {{.Off}}</p>
-            {{if .AppID}}
+            {{if .MadeHere}}
+            <dl class="cs-dl">
+                <dt>App</dt><dd>{{if .SettingsURL}}<a href="{{.SettingsURL}}" target="_blank" rel="noopener">{{.Slug}} ↗</a>{{else}}{{.Slug}}{{end}}, id <span class="cs-mono">{{.AppID}}</span></dd>
+                <dt>New projects go to</dt><dd>{{.Owner}}</dd>
+                <dt>Made</dt><dd>{{.Made}}</dd>
+            </dl>
+            <div class="cs-actions">
+                {{if .InstallURL}}<a class="cs-button" href="{{.InstallURL}}" target="_blank" rel="noopener" data-maker-install>Install it on {{.Owner}} ↗</a>{{end}}
+                <button type="button" class="cs-secondary" data-maker-install-check hx-post="/api/coding/maker-app/check" hx-target="#maker-check" hx-swap="innerHTML"
+                        hx-indicator="closest .cs-actions" hx-disabled-elt="this">Check on GitHub</button>
+                <span class="htmx-indicator">Asking GitHub…</span>
+            </div>
+            <p class="cs-hint">On GitHub's page, choose <em>All repositories</em>: a new project's repository doesn't exist yet, so a selection can't hold it. Back on this page, it asks GitHub again by itself.</p>
+            <div id="maker-check" class="setup-result" aria-live="polite"></div>
+            {{if .Make}}{{template "maker-app-new" .}}{{end}}
+            {{else if .AppID}}
             <p class="cs-note">Its ids are set (App <span class="cs-mono">{{.AppID}}</span>, installation <span class="cs-mono">{{.InstallationID}}</span>); it needs a key: see <em>The key</em> below.</p>
+            {{if .Make}}{{template "maker-app-new" .}}{{end}}
             {{else}}
-            <p class="cs-note">Setting it up: <code>make coder-maker-app ORG=…</code> on the controller creates the App, carries its key to the server's store and writes its ids to settings; then deploy (docs/operations.md, "The maker App").</p>
+            {{if .Make}}
+            <h3>Make it here</h3>
+            <p class="cs-note">GitHub makes the App on its own page, from the maker's manifest: a private App on {{if .Owner}}{{.Owner}}{{else}}the organisation new projects go to{{end}} with the three permissions new projects need. Its key goes from GitHub to the coding service, never through this page. Then you install it.</p>
+            <form id="maker-app-form" class="cs-actions" method="post" action="/api/coding/maker-app/start" hx-post="/api/coding/maker-app/start" hx-target="#maker-app-start" hx-swap="innerHTML"
+                  hx-indicator="this" hx-disabled-elt="find button">
+                <button type="submit" class="cs-secondary">Create the maker App…</button>
+                <span class="htmx-indicator">Asking the coding service…</span>
+            </form>
+            <div id="maker-app-start" class="setup-result" aria-live="polite"></div>
+            {{else if .MakeOff}}
+            <p class="cs-note">{{.MakeOff}}</p>
+            {{end}}
+            <p class="cs-note">{{if .Make}}The other way{{else}}Setting it up{{end}}: <code>make coder-maker-app ORG=…</code> on the controller creates the App, carries its key to the server's store and writes its ids to settings; then deploy (docs/operations.md, "The maker App").</p>
             {{end}}
             {{end}}
             {{end}}{{end}}
@@ -286,6 +347,7 @@
         {{end}}
     </main>
     <script src="/static/htmx.min.js"></script>
+    <script src="/static/coding-setup.js"></script>
 </body>
 </html>
 
@@ -293,6 +355,7 @@
 <div class="cs-check {{.Class}}" role="status">
     <p class="cs-check-head">{{.Headline}}</p>
     {{if .Message}}<p>{{.Message}}</p>{{end}}
+    {{if .Install}}<div class="cs-actions"><a class="cs-button" href="{{.Install}}" target="_blank" rel="noopener" data-maker-install>Install it on {{.InstallOn}} ↗</a></div>{{end}}
     {{with .App}}
     <dl class="cs-dl">
         <dt>App</dt><dd>{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noopener">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{if .Slug}} <span class="cs-mono">{{.Slug}}</span>{{end}}{{if .Owner}}, owned by {{.Owner}}{{end}}</dd>
@@ -320,7 +383,7 @@
         <section class="cs-card" id="cs-key">
             <h2>The key</h2>
             <p class="cs-lead">The maker App's private key: GitHub makes it, the coding service signs in with it. A key pasted here is proven with GitHub first, then sealed on the service's own data folder, which the sandbox never sees; it wins over the deploy's key until you go back.</p>
-            {{with .Done}}<div id="maker-key-done" class="cs-check ok" role="status"><p class="cs-check-head">{{.Headline}}</p>{{if .Message}}<p>{{.Message}}</p>{{end}}</div>{{end}}
+            {{with .Done}}<div id="maker-key-done" class="cs-check ok" role="status"><p class="cs-check-head">{{.Headline}}</p>{{if .Message}}<p>{{.Message}}</p>{{end}}{{if .Link}}<p><a href="{{.Link}}" target="_blank" rel="noopener">{{.LinkText}}</a></p>{{end}}</div>{{end}}
             <dl class="cs-dl">
                 <dt>In use</dt><dd>{{.InUse}}</dd>
                 {{if .Fingerprint}}<dt>Fingerprint</dt><dd><span class="cs-mono">{{.Fingerprint}}</span></dd>{{end}}
@@ -348,13 +411,18 @@
             </form>
             <div id="maker-key-result" class="setup-result" aria-live="polite"></div>
             {{if eq .Source "dashboard"}}
+            {{with .Back}}
+            <h3>{{.Title}}</h3>
+            <p class="cs-note">{{.Note}}</p>
+            {{else}}
             <h3>Go back to the deploy's key</h3>
             <p class="cs-note">The service deletes the key pasted here and uses the deploy's again{{if not .Deploy}}; the deploy has none, so new projects would wait for a key{{end}}. GitHub is asked about the deploy's key first.</p>
+            {{end}}
             <form id="maker-key-back-form" method="post" action="/api/coding/maker-key/remove" hx-post="/api/coding/maker-key/remove" hx-target="#maker-key-back" hx-swap="innerHTML"
                   hx-indicator="#maker-key-back-form .cs-actions" hx-disabled-elt="find button">
                 <input type="hidden" name="step" value="check">
                 <div class="cs-actions">
-                    <button type="submit" class="cs-secondary">Go back to the deploy's key…</button>
+                    <button type="submit" class="cs-secondary">{{with .Back}}{{.Button}}{{else}}Go back to the deploy's key…{{end}}</button>
                     <span class="htmx-indicator">Asking GitHub…</span>
                 </div>
             </form>
@@ -367,7 +435,7 @@
             <ul class="cs-steps">
                 <li><strong>The deploy's key.</strong> <code>make secrets-set NAME=CODER_MAKER_APP_KEY</code> on the server (the PEM or its base64) sets the key the service starts with, and restarts it. A key pasted here wins over it until you go back.</li>
                 <li><strong>Revoke.</strong> Delete the key on the App's settings page on GitHub. The service's next call to GitHub fails and Check on GitHub says so; new projects stop, runs are untouched.</li>
-                <li><strong>Start over, or switch off.</strong> On the controller, <code>make coder-maker-app ORG=… REPLACE=1</code> makes a new App and carries its key; then delete the old App. To turn new projects off for good: delete the App on GitHub, go back to the deploy's key here if one was pasted, <code>make secrets-delete NAME=CODER_MAKER_APP_KEY</code> on the server, remove the maker settings and deploy (docs/operations.md, "Rotate").</li>
+                <li><strong>Start over, or switch off.</strong> {{if .Apps}}A new App, made on this page (the maker App card, above) or with <code>make coder-maker-app ORG=… REPLACE=1</code> on the controller, comes with its key; then delete the old App on GitHub.{{else}}On the controller, <code>make coder-maker-app ORG=… REPLACE=1</code> makes a new App and carries its key; then delete the old App.{{end}} To turn new projects off for good: delete the App on GitHub, go back to the deploy's key here if one was pasted{{if .Apps}} (or stop using an App made here){{end}}, <code>make secrets-delete NAME=CODER_MAKER_APP_KEY</code> on the server, remove the maker settings and deploy (docs/operations.md, "Rotate").</li>
             </ul>
             {{if .History}}
             <h3>Changes</h3>
@@ -416,6 +484,41 @@
         <input type="hidden" name="confirm" value="{{.Confirm}}">
         <button type="submit"{{if ne .Class "ok"}} class="cs-secondary"{{end}}>{{.Button}}</button>
         <span class="htmx-indicator">Going back…</span>
+    </form>
+</div>
+{{end}}
+
+{{/* A new maker App when one is in use (scheff-coder 0.9.0): asking
+     first, as Create the maker App… does; the new one replaces the App
+     in use as soon as GitHub makes it. */}}
+{{define "maker-app-new"}}
+            <h3>A new maker App</h3>
+            <p class="cs-note">GitHub makes it on its own page, with its key, from the maker's manifest. It replaces {{.Replaces}} at once: new projects wait until the new App is installed{{if .MadeHere}}, and the old one stays on GitHub until you delete it there{{else}}, and the deploy's App stays configured, to go back to from the key card below{{end}}.</p>
+            <form id="maker-app-form" class="cs-actions" method="post" action="/api/coding/maker-app/start" hx-post="/api/coding/maker-app/start" hx-target="#maker-app-start" hx-swap="innerHTML"
+                  hx-indicator="this" hx-disabled-elt="find button">
+                <button type="submit" class="cs-secondary">Create a new maker App…</button>
+                <span class="htmx-indicator">Asking the coding service…</span>
+            </form>
+            <div id="maker-app-start" class="setup-result" aria-live="polite"></div>
+{{end}}
+
+{{/* The step before GitHub's page: what GitHub will be asked to make,
+     and a form of its own that takes the browser there with the
+     manifest the page checked and the start's state (coding_setup_app.go).
+     GitHub sends it back to the address under Back to. */}}
+{{define "maker-app-start"}}
+<div class="cs-check ok" role="status">
+    <p class="cs-check-head">GitHub makes the App on its own page.</p>
+    <dl class="cs-dl">
+        <dt>Name</dt><dd><span class="cs-mono">{{.Name}}</span>, which you can change there</dd>
+        <dt>On</dt><dd>{{.Owner}}</dd>
+        <dt>Permissions</dt><dd>{{.Permissions}}</dd>
+        <dt>Back to</dt><dd><span class="cs-mono">{{.Return}}</span></dd>
+    </dl>
+    <p>GitHub shows the App first; <em>Create GitHub App</em> there makes it and sends you back here, where the coding service collects the App and its key from GitHub. This start is good for 15 minutes.</p>
+    <form class="cs-actions" method="post" action="{{.Action}}">
+        <input type="hidden" name="manifest" value="{{.Manifest}}">
+        <button type="submit">Continue to GitHub</button>
     </form>
 </div>
 {{end}}

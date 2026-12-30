@@ -501,6 +501,48 @@ the egress proxy.
     on GitHub* then asks GitHub about each key the service still holds,
     deletes a replaced key GitHub refuses, and says whether the
     deploy's key still works before the page offers to go back to it.
+- **Making the maker App on the coding setup page (scheff-coder
+  0.9.0).** GitHub's App manifest flow, as `make coder-maker-app` runs
+  it, with the dashboard in the controller's place; the key goes from
+  GitHub to the service and never through the dashboard
+  ([docs/coding-agent.md](coding-agent.md#making-the-maker-app-here)).
+  - **Who.** The same as for a key: the signed-in operator only, sent as
+    `X-Coder-Operator`, with the dashboard's token only; with
+    `SCHEFF_SIGN_IN=off` the page makes no App.
+  - **What GitHub is asked for.** The service builds the manifest; the
+    dashboard reads it into the fields it knows, refusing anything else
+    (a setup page, user sign-in, a live webhook, events, a public App,
+    a fourth permission, another return address, text after it), and
+    posts GitHub what it read, written out again, so a key the parser
+    saw twice never reaches GitHub. It builds the form's address from
+    the organisation's login, not from a URL in the answer.
+  - **Where GitHub sends the code.** The return address is
+    `SCHEFF_DASHBOARD_URL`, from the deploy's settings, never from a
+    request's `Host`; the service checks it too. The return page sends
+    no referrer and isn't cached, and the browser is sent on to the
+    setup page at once, so the code leaves the address bar.
+  - **Whose return it is.** Each start draws a state of 32 random bytes,
+    in the form and in a `__Host-` cookie (`HttpOnly`, `Secure`,
+    `SameSite=Lax`, so it comes back on GitHub's top-level redirect and
+    on nothing another site embeds; 15 minutes). The code goes to the
+    service only when the cookie and the state match (compared in
+    constant time), the browser is signed in, and the code has a code's
+    shape; the cookie is cleared on every return, so a code is tried
+    once. A return that fails says so and links the organisation's
+    Apps on GitHub, where an App made all the same is deleted.
+  - **What may post where.** The setup page's policy adds
+    `form-action https://github.com` for that one form; every other
+    page keeps `form-action 'self'`. The page's own script (a file:
+    inline scripts stay off) only clicks *Check on GitHub* again when
+    the page is shown after GitHub's install page.
+  - **What the service keeps.** The App's id, slug and owner and its
+    key, sealed like a pasted one; the client and webhook secrets in
+    GitHub's answer aren't read. An App on another account, or the
+    coding App, is refused, audited and named for deletion. Making an
+    App counts toward the ten requests an hour.
+  - **What GitHub learns.** The dashboard's tailnet address, in the
+    manifest's return address; tailnet names are in public certificate
+    logs already.
 - **Nothing starts without approval.** A proposal (the dashboard's
   form, `make coder-task` or a vault file) is `proposed`; only
   `approved` runs, and the approval is the operator's: Approve on the

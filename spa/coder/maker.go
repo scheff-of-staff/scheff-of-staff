@@ -39,6 +39,23 @@ type MakerStatus struct {
 	PreviousFingerprint string          `json:"previous_fingerprint"`
 	KeyProblem          string          `json:"key_problem"` // why a stored key was set aside
 	History             []MakerKeyEntry `json:"history"`     // newest first
+
+	// From 0.9.0 the App itself can be made on the dashboard
+	// (makerapp.go). AppWrites is "on", or "off: why"; empty from an older
+	// service. AppSource says where the App in use came from: dashboard,
+	// deploy, or "" for none. An App made here comes with its slug, who
+	// made it and when, its settings page, and its install page until the
+	// service has found its installation.
+	Installed    bool   `json:"installed"`
+	AppWrites    string `json:"app_writes"`
+	AppSource    string `json:"app_source"`
+	DeployAppID  string `json:"deploy_app_id"`
+	AppSlug      string `json:"app_slug"`
+	AppName      string `json:"app_name"`
+	AppCreatedAt string `json:"app_created_at"`
+	AppCreatedBy string `json:"app_created_by"`
+	SettingsURL  string `json:"settings_url"`
+	InstallURL   string `json:"install_url"`
 }
 
 // MakerApp is the App as GitHub describes it.
@@ -49,6 +66,7 @@ type MakerApp struct {
 	Owner       string            `json:"owner"`
 	URL         string            `json:"url"`
 	SettingsURL string            `json:"settings_url"` // where keys are made and revoked
+	InstallURL  string            `json:"install_url"`  // an App just made here: where it is installed
 	Permissions map[string]string `json:"permissions"`
 }
 
@@ -88,11 +106,13 @@ type MakerHeld struct {
 
 // MakerCheckFailed is GitHub refusing the key, or knowing no such
 // installation (the service's 502): the reason in the service's words,
-// the App when GitHub got that far, and the held keys.
+// the App when GitHub got that far, and the held keys. InstallURL is an
+// App made on the dashboard that isn't installed yet (0.9.0).
 type MakerCheckFailed struct {
-	Reason string
-	App    *MakerApp
-	Held   []MakerHeld
+	Reason     string
+	App        *MakerApp
+	Held       []MakerHeld
+	InstallURL string
 }
 
 func (e *MakerCheckFailed) Error() string { return e.Reason }
@@ -131,14 +151,15 @@ func (c *Client) CheckMaker(ctx context.Context) (*MakerCheck, error) {
 		return nil, ErrNoMaker
 	case http.StatusBadGateway:
 		var e struct {
-			Error string      `json:"error"`
-			App   *MakerApp   `json:"app"`
-			Held  []MakerHeld `json:"held"`
+			Error      string      `json:"error"`
+			App        *MakerApp   `json:"app"`
+			Held       []MakerHeld `json:"held"`
+			InstallURL string      `json:"install_url"`
 		}
 		if json.Unmarshal(raw, &e) != nil || e.Error == "" {
 			return nil, fmt.Errorf("the coding service answered HTTP %d", status)
 		}
-		return nil, &MakerCheckFailed{Reason: e.Error, App: e.App, Held: e.Held}
+		return nil, &MakerCheckFailed{Reason: e.Error, App: e.App, Held: e.Held, InstallURL: e.InstallURL}
 	}
 	var out MakerCheck
 	if err := interpret(status, raw, &out); err != nil {

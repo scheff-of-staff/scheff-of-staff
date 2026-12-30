@@ -35,6 +35,12 @@ import (
 const codingCSP = "default-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; " +
 	"connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
+// setupCSP is the coding setup page's: the coding page's, and one form
+// that posts to GitHub, the maker's manifest to GitHub's new-App page
+// (coding_setup_app.go). No other page may post there.
+const setupCSP = "default-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; " +
+	"connect-src 'self'; form-action 'self' https://github.com; base-uri 'none'; frame-ancestors 'none'"
+
 // Limits checked here for a quick message; the service checks them too.
 const (
 	codingMaxReply  = 4000
@@ -688,6 +694,10 @@ func (a *app) codingWaitingList() []codingWaiting {
 func (a *app) codingRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /coding/live", a.handleCodingLive)
 	mux.HandleFunc("GET /coding/setup", a.handleCodingSetup)
+	// GitHub sends the browser back here from another site: a GET, which
+	// changes nothing unless the state this browser holds says the start
+	// was its own (coding_setup_app.go).
+	mux.HandleFunc("GET "+appReturnPath, a.handleMakerAppCreated)
 	cop := http.NewCrossOriginProtection()
 	post := func(path string, h http.HandlerFunc) { mux.Handle("POST "+path, cop.Handler(h)) }
 	post("/api/coding/propose", a.handleCodingPropose)
@@ -697,6 +707,8 @@ func (a *app) codingRoutes(mux *http.ServeMux) {
 	post("/api/coding/maker-check", a.handleMakerCheck)
 	post("/api/coding/maker-key", a.handleMakerKey)
 	post("/api/coding/maker-key/remove", a.handleMakerKeyRemove)
+	post("/api/coding/maker-app/start", a.handleMakerAppStart)
+	post("/api/coding/maker-app/check", a.handleMakerAppCheck)
 	post("/api/coding/request", a.handleCodingRequest)
 	post("/api/coding/reply", a.handleCodingReply)
 	post("/api/coding/approve", a.handleCodingApprove)
